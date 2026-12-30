@@ -29,9 +29,15 @@ namespace Khaliduo.HR
         private readonly Func<Terminal, CancellationToken, Task<ProbeResult>> driver;
         private readonly Func<bool> hasDriver;
         private bool monitorWithDriver;
+        private bool savedMonitoring, savedDriver, restoring, alternateUsesDriver;
+        private DateTime lastRecoveryUtc;
+        internal bool ExitingForUpdate { get; private set; }
+        internal bool Monitoring { get { return monitor.IsChecked == true; } }
+        internal string Summary { get { return Label("State").Text + (Monitoring ? " · Monitoring" : ""); } }
+        internal event Action SummaryChanged;
         private readonly StackPanel settings, after;
         private bool hasSaved, verified;
-        private const string ReportHelp = "Paste the 10-minute code from the download page to send only the check ID and app version.";
+        private const string ReportHelp = "Optional. Paste the 10-minute code from the download page to send the check ID and app version once.";
         private const string PhotoHelp = "Optional. Choose a photo of “Scan to connect”. The photo stays on this PC.";
 
         private T Get<T>(string name) where T : FrameworkElement { return (T)view.FindName(name); }
@@ -67,8 +73,16 @@ namespace Khaliduo.HR
                 Reset("Manual address");
             };
             key.PasswordChanged += (s, e) => { if (!suppress) Reset("Manual settings"); };
-            monitor.Checked += (s, e) => Schedule(true);
-            monitor.Unchecked += (s, e) => timer.Stop();
+            monitor.Checked += (s, e) => MonitorChanged();
+            monitor.Unchecked += (s, e) => MonitorChanged();
+            remember.Click += (s, e) => RememberVerified();
+            Button("Help").Click += (s, e) =>
+            {
+                var help = Label("HelpText");
+                bool open = help.Visibility != Visibility.Visible;
+                help.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                Button("Help").Content = open ? "Hide help" : "How it works";
+            };
             Button("Edit").Click += (s, e) => Expand(settings.Visibility != Visibility.Visible);
             Button("Defaults").Click += (s, e) => Populate(Terminal.FactoryDefaults(), "Default address");
             Button("Photo").Click += async (s, e) => await Photo();
@@ -90,9 +104,12 @@ namespace Khaliduo.HR
 
             try
             {
-                var saved = profile.Load();
+                bool enabled, vendorMode;
+                var saved = profile.Load(out enabled, out vendorMode);
                 hasSaved = saved != null;
                 Populate(saved ?? Terminal.FactoryDefaults(), hasSaved ? "Saved address" : "Default address");
+                savedMonitoring = enabled;
+                savedDriver = vendorMode;
             }
             catch (Exception)
             {
@@ -104,18 +121,88 @@ namespace Khaliduo.HR
             }
         }
 
+        private void RememberVerified()
+        {
+            if (!verified || busy) return;
+            bool enabled = remember.IsChecked == true;
+            try
+            {
+                if (enabled)
+                    profile.Save(Terminal.Parse(ip.Text.Trim(), Get<TextBox>("Port").Text, key.Password),
+                                 Monitoring, monitorWithDriver);
+                else profile.Forget();
+                hasSaved = savedForMonitor = enabled;
+                Label("AddressSource").Text = enabled ? "Saved address" : "Current address";
+                Button("Forget").Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+                Notice("");
+            }
+            catch (Exception)
+            {
+                remember.IsChecked = savedForMonitor;
+                Notice(Message(Failure.Storage));
+            }
+            ShowMonitorHint();
+        }
+
+        private void MonitorChanged()
+        {
+            timer.Stop();
+            if (savedForMonitor && !restoring)
+            {
+                try
+                {
+                    profile.Save(Terminal.Parse(ip.Text.Trim(), Get<TextBox>("Port").Text, key.Password),
+                                 Monitoring, monitorWithDriver);
+                }
+                catch (Exception)
+                {
+                    savedForMonitor = false;
+                    Notice("This change applies now, but Windows could not save the monitoring preference.");
+                }
+            }
+            if (Monitoring && !busy) Schedule(true);
+            ShowMonitorHint();
+            NotifySummary();
+        }
+
+        private void ShowMonitorHint()
+        {
+            Label("MonitorHint").Text = !Monitoring ? "Local model and clock check only. No attendance upload." :
+                savedForMonitor ? "Local checks resume at Windows sign-in." :
+                    "Checks run until you exit. Remember this terminal to resume at sign-in.";
+        }
+
+        internal async Task RestoreMonitor(string mode)
+        {
+            bool resume = mode == "--resume-monitor" || mode == "--resume-driver";
+            if ((!savedMonitoring && !resume) || !hasSaved || ip.Text.Length == 0 || busy) return;
+            monitorWithDriver = resume ? mode == "--resume-driver" : savedDriver;
+            savedForMonitor = true;
+            restoring = !resume;
+            monitor.IsChecked = true;
+            restoring = false;
+            await Connect(true, monitorWithDriver);
+        }
+
+        // Debounce DHCP changes, Wi-Fi reconnections and resume notifications.
+        // Run only for a previously enabled check and never during a manual action.
+        internal void RecoverNetwork()
+        {
+            if (lifetime.IsCancellationRequested || busy || choosingPhoto || !Monitoring ||
+                DateTime.UtcNow - lastRecoveryUtc < TimeSpan.FromSeconds(20)) return;
+            lastRecoveryUtc = DateTime.UtcNow;
+            timer.Stop();
+            timer.Interval = TimeSpan.FromSeconds(3);
+            timer.Start();
+        }
+
         internal async void StartUpdates(string installed, Version version, string mode)
         {
             if (updatesStarted) return;
             updatesStarted = true;
             var stop = lifetime.Token;
-            if ((mode == "--resume-monitor" || mode == "--resume-driver") && hasSaved && ip.Text.Length != 0)
-            {
-                savedForMonitor = true;
-                await Connect(false, mode == "--resume-driver");
-                if (stop.IsCancellationRequested) return;
-                if (verified) monitor.IsChecked = true;
-            }
+            await RestoreMonitor(mode);
+            if (stop.IsCancellationRequested) return;
             using (var feed = UpdateFeed.Create(installed, version))
             {
                 int delay = mode == "--update-retry" ? 900 : 3;
@@ -135,10 +222,12 @@ namespace Khaliduo.HR
                             feed.Launch(resume, info =>
                             {
                                 if (resume && monitorWithDriver) info.Arguments += " /HRDRIVER";
+                                if (!view.IsVisible) info.Arguments += " /HRTRAY";
                                 using (var started = System.Diagnostics.Process.Start(info))
                                     if (started == null) throw new InvalidOperationException();
                             });
                             timer.Stop();
+                            ExitingForUpdate = true;
                             view.Close();
                             return;
                         }
@@ -162,7 +251,11 @@ namespace Khaliduo.HR
             }
         }
 
-        private bool alternateUsesDriver;
+        private void NotifySummary()
+        {
+            var handler = SummaryChanged;
+            if (handler != null) handler();
+        }
 
         private void Expand(bool open)
         {
@@ -207,11 +300,13 @@ namespace Khaliduo.HR
             Label("DeviceTime").Text = time;
             Label("DeviceTime").Visibility = time == "" ? Visibility.Collapsed : Visibility.Visible;
             Get<Path>("Ridgelines").Stroke = (Brush)new BrushConverter().ConvertFromString(color);
+            NotifySummary();
         }
 
         private void Reset(string source)
         {
             savedForMonitor = false;
+            savedMonitoring = false;
             monitor.IsChecked = false;
             monitorWithDriver = false;
             Button("Alternate").Visibility = Visibility.Collapsed;
@@ -221,6 +316,7 @@ namespace Khaliduo.HR
             ticket.Clear();
             Label("CheckId").Text = "";
             Notice("");
+            Label("ReceiptState").Text = "Server confirmation · Not sent";
             Label("ReportHint").Text = ReportHelp;
             Label("PhotoHint").Text = PhotoHelp;
             Label("Heading").Text = "Connect your MB20";
@@ -296,6 +392,7 @@ namespace Khaliduo.HR
                 after.Visibility = Visibility.Collapsed;
                 ticket.Clear();
                 Label("CheckId").Text = "";
+                Label("ReceiptState").Text = "Server confirmation · Not sent";
                 Label("ReportHint").Text = ReportHelp;
                 Button("Connect").Content = "Connecting…";
                 Status("Connecting", "Checking the selected terminal…", "#F4BEDB", "");
@@ -314,7 +411,7 @@ namespace Khaliduo.HR
                     savedForMonitor = false;
                     try
                     {
-                        if (remember.IsChecked == true) profile.Save(device);
+                        if (remember.IsChecked == true) profile.Save(device, Monitoring, useDriver);
                         else profile.Forget();
                         hasSaved = remember.IsChecked == true;
                         savedForMonitor = hasSaved;
@@ -330,7 +427,8 @@ namespace Khaliduo.HR
                 var reason = failure.Reason;
                 var issue = ConnectionIssue.Explain(failure);
                 verified = false;
-                if (reason != Failure.Network && reason != Failure.Timeout &&
+                bool retryDriver = reason == Failure.DriverConnect && (key.Password.Length == 0 || key.Password == "0");
+                if (!retryDriver && reason != Failure.Network && reason != Failure.Timeout &&
                     reason != Failure.Refused && reason != Failure.Unreachable)
                 {
                     monitor.IsChecked = false;
@@ -386,6 +484,7 @@ namespace Khaliduo.HR
             Label("Fallback").Visibility = Visibility.Collapsed;
             after.Visibility = Visibility.Visible;
             Get<Border>("ReportPanel").Visibility = Visibility.Visible;
+            ShowMonitorHint();
             if (!reported) Label("ReportHint").Text = ReportHelp;
         }
 
@@ -400,11 +499,13 @@ namespace Khaliduo.HR
             timer.Stop();
             string code = ticket.Password.Trim().ToLowerInvariant();
             SetBusy(true);
+            Label("ReceiptState").Text = "Server confirmation · Sending";
             Label("ReportHint").Text = "Sending confirmation…";
             try
             {
                 await reports.ConfirmAsync(currentCheck.Value, code, lifetime.Token);
                 reported = true;
+                Label("ReceiptState").Text = "Server confirmation · Received";
                 Label("ReportHint").Text = "Khaliduo received check " + Reference() + ".";
                 ticket.Clear();
             }
@@ -412,6 +513,7 @@ namespace Khaliduo.HR
             {
                 var failure = ex as CheckFailure;
                 var reason = failure == null ? Failure.Report : failure.Reason;
+                Label("ReceiptState").Text = "Server confirmation · Not confirmed";
                 if (reason == Failure.Rejected) ticket.Clear();
                 if (reason == Failure.Busy) nextReport = DateTime.UtcNow.AddMinutes(1);
                 Label("ReportHint").Text = Message(reason);

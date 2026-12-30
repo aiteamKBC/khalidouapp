@@ -18,12 +18,13 @@ namespace Khaliduo.HR
                 "KhaliduoHR", "terminal.v1"));
         }
 
-        internal void Save(Terminal terminal)
+        internal void Save(Terminal terminal, bool monitor = false, bool driver = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var data = Encoding.ASCII.GetBytes(terminal.Address.ToString() + "|" +
                 terminal.Port.ToString(CultureInfo.InvariantCulture) + "|" +
-                terminal.CommKey.ToString(CultureInfo.InvariantCulture));
+                terminal.CommKey.ToString(CultureInfo.InvariantCulture) + "|" +
+                (monitor ? (driver ? "driver" : "direct") : "off"));
             var encrypted = ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
             Array.Clear(data, 0, data.Length);
             var staged = path + "." + Guid.NewGuid().ToString("N");
@@ -48,13 +49,27 @@ namespace Khaliduo.HR
 
         internal Terminal Load()
         {
+            bool monitor, driver;
+            return Load(out monitor, out driver);
+        }
+
+        internal Terminal Load(out bool monitor, out bool driver)
+        {
+            monitor = driver = false;
             var file = new FileInfo(path);
             if (!file.Exists) return null;
             if (file.Length > 4096) throw new CheckFailure(Failure.Storage);
             var data = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
             var fields = Encoding.ASCII.GetString(data).Split('|');
             Array.Clear(data, 0, data.Length);
-            if (fields.Length != 3) throw new CheckFailure(Failure.Storage);
+            if (fields.Length == 4)
+            {
+                if (fields[3] != "off" && fields[3] != "driver" && fields[3] != "direct")
+                    throw new CheckFailure(Failure.Storage);
+                monitor = fields[3] != "off";
+                driver = fields[3] == "driver";
+            }
+            else if (fields.Length != 3) throw new CheckFailure(Failure.Storage);
             return Terminal.Parse(fields[0], fields[1], fields[2]);
         }
     }

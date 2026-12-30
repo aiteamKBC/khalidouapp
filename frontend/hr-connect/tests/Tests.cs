@@ -34,6 +34,12 @@ namespace Khaliduo.HR
             try
             {
                 Program.Bootstrap();
+                if (args.Length == 2 && args[0] == "--tray-smoke")
+                {
+                    TraySmoke(args[1]);
+                    Console.WriteLine("Windows tray smoke checks passed: " + passed);
+                    return 0;
+                }
                 if (args.Length == 2 && args[0] == "--check-published")
                 {
                     LiveFeed(args[1]);
@@ -63,6 +69,61 @@ namespace Khaliduo.HR
                 Console.Error.WriteLine(e.StackTrace);
                 return 1;
             }
+        }
+
+        private static void TraySmoke(string folder)
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var window = Program.Window();
+            window.Opacity = 0;
+            window.ShowInTaskbar = false;
+            window.ShowActivated = false;
+            app.MainWindow = window;
+            var profile = new LocalProfile(Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tray-test"));
+            profile.Save(Terminal.FactoryDefaults(), true, true);
+            int requests = 0;
+            bool finished = false;
+            Exception fail = null;
+            using (var controller = new ConnectWindow(window, profile,
+                (terminal, stop) => { throw new Exception("unexpected direct request"); },
+                (terminal, stop) =>
+                {
+                    requests++;
+                    if (requests == 1) throw new CheckFailure(Failure.DriverConnect, ReadStage.Driver);
+                    return Task.FromResult(new ProbeResult("MB20", DateTime.Now));
+                }, () => true))
+            using (var tray = new TrayHost(window, controller, Path.Combine(folder, "KhaliduoHR.exe")))
+            {
+                app.Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    try
+                    {
+                        await controller.RestoreMonitor("--tray");
+                        Check(!window.IsVisible && controller.Monitoring && requests == 1, "offline login remains hidden and retries");
+                        Check(controller.Summary.Contains("D2"), "tray indicates network failure");
+                        controller.RecoverNetwork();
+                        controller.RecoverNetwork();
+                        await Task.Delay(3550);
+                        Check(requests == 2 && controller.Summary.Contains("MB20 connected"), "one recovery after repeated network events");
+                        Check(TrayHost.ActivatePrevious(), "second launch signals open");
+                        for (int i = 0; !window.IsVisible && i < 25; i++) await Task.Delay(100);
+                        Check(window.IsVisible, "open from the notification area");
+                        window.Close();
+                        Check(!window.IsVisible && controller.Monitoring, "X keeps checking");
+                        tray.Show();
+                        window.WindowState = WindowState.Minimized;
+                        await Task.Delay(150);
+                        Check(!window.IsVisible && controller.Monitoring, "minimize to tray");
+                        finished = true;
+                    }
+                    catch (Exception error) { fail = error; }
+                    finally { tray.Exit(); }
+                }));
+                app.Run();
+            }
+            profile.Forget();
+            if (fail != null) throw fail;
+            Check(finished, "tray exit terminates application");
         }
 
         private sealed class UpdateServer : HttpMessageHandler
@@ -202,6 +263,12 @@ namespace Khaliduo.HR
             var file = Path.Combine(args[0], Guid.NewGuid().ToString("N") + ".test");
             var profile = new LocalProfile(file);
             Check(profile.Load() == null, "new user");
+            var oldBytes = System.Text.Encoding.ASCII.GetBytes("10.20.4.2|4370|0");
+            File.WriteAllBytes(file, System.Security.Cryptography.ProtectedData.Protect(oldBytes, null,
+                System.Security.Cryptography.DataProtectionScope.CurrentUser));
+            bool legacyMonitor, legacyDriver;
+            Check(profile.Load(out legacyMonitor, out legacyDriver).Address.Equals(terminal.Address) &&
+                !legacyMonitor && !legacyDriver, "Build 4 three-field profile is readable without inventing monitoring");
             profile.Save(terminal);
             Check(!File.ReadAllText(file).Contains("10.20.4.2"), "storage");
             Check(profile.Load().CommKey == terminal.CommKey, "settings readback");
@@ -572,7 +639,77 @@ namespace Khaliduo.HR
             }
             finally { invalid.Close(); File.Delete(invalidPath); }
             DriverView(dir);
+            LoginChecks(dir);
             app.Shutdown();
+        }
+
+        private static void LoginChecks(string dir)
+        {
+            var profile = new LocalProfile(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".login-test"));
+            bool on, vendor;
+            int calls = 0;
+            Func<Terminal,CancellationToken,Task<ProbeResult>> check = (t,c) =>
+            {
+                calls++;
+                return Task.FromResult(new ProbeResult("MB20", DateTime.Now));
+            };
+            var window = Program.Window();
+            using (var controller = new ConnectWindow(window, profile, check, check, () => true))
+            {
+                controller.RestoreMonitor("--tray").GetAwaiter().GetResult();
+                Check(calls == 0, "no automatic request for a default address");
+            }
+            window.Close();
+            profile.Save(Terminal.FactoryDefaults());
+            window = Program.Window();
+            using (var controller = new ConnectWindow(window, profile, check, check, () => true))
+            {
+                controller.RestoreMonitor("--resume-driver").GetAwaiter().GetResult();
+                profile.Load(out on, out vendor);
+                Check(on && vendor && calls == 1, "active driver monitoring survives upgrade");
+                Check(((TextBlock)window.FindName("ReceiptState")).Text.Contains("Not sent"), "local check sends no confirmation");
+                Click(window, "Help");
+                Check(((TextBlock)window.FindName("HelpText")).Visibility == Visibility.Visible, "on-screen help opens");
+                Click(window, "Help");
+                Render(window, Path.Combine(dir, "monitoring.png"), 832, 588);
+                var remember = (CheckBox)window.FindName("Remember");
+                remember.IsChecked = false;
+                remember.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                Check(profile.Load() == null && controller.Monitoring, "forget while active leaves only in-memory monitoring");
+                remember.IsChecked = true;
+                remember.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                profile.Load(out on, out vendor);
+                Check(on && vendor, "remembering a verified connection also saves the selected monitoring mode");
+            }
+            window.Close();
+            window = Program.Window();
+            using (var controller = new ConnectWindow(window, profile,
+                (terminal, stop) => { throw new Exception("expected saved driver"); }, check, () => true))
+            {
+                controller.RestoreMonitor("--tray").GetAwaiter().GetResult();
+                Check(calls == 2 && controller.Monitoring, "restored monitoring on login");
+                ((CheckBox)window.FindName("Monitor")).IsChecked = false;
+                profile.Load(out on, out vendor);
+                Check(!on, "stop preference saved");
+            }
+            window.Close();
+            window = Program.Window();
+            using (var controller = new ConnectWindow(window, profile, check, check, () => true))
+            {
+                controller.RestoreMonitor("--tray").GetAwaiter().GetResult();
+                Check(!controller.Monitoring && calls == 2, "disabled checks do not restart at login");
+            }
+            window.Close();
+            profile.Save(Terminal.FactoryDefaults(), true, true);
+            window = Program.Window();
+            using (var controller = new ConnectWindow(window, profile, check, (t, c) => { throw new CheckFailure(Failure.Key); }, () => true))
+            {
+                controller.RestoreMonitor("--tray").GetAwaiter().GetResult();
+                profile.Load(out on, out vendor);
+                Check(!on && !controller.Monitoring, "key requests stop automatic retries");
+            }
+            window.Close();
+            profile.Forget();
         }
 
         private static void DriverView(string dir)

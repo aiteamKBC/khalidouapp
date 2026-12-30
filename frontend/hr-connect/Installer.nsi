@@ -4,11 +4,11 @@ OutFile "${OUT}\KhaliduoHRSetup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Khaliduo HR"
 Icon "${OUT}\app.ico"
-VIProductVersion "1.0.1.4"
+VIProductVersion "1.0.1.5"
 VIAddVersionKey "CompanyName" "Kent Consultancy"
 VIAddVersionKey "ProductName" "Khaliduo HR"
 VIAddVersionKey "ProductVersion" "1.0.1"
-VIAddVersionKey "FileVersion" "1.0.1.4"
+VIAddVersionKey "FileVersion" "1.0.1.5"
 VIAddVersionKey "FileDescription" "Khaliduo HR installer"
 VIAddVersionKey "LegalCopyright" "Kent Consultancy"
 SetCompressor /SOLID lzma
@@ -27,6 +27,18 @@ Function .onInit
     SetErrorLevel 1
     Abort
   ${EndIf}
+FunctionEnd
+
+; One visible shortcut for the current Windows user. Respect a later opt-out.
+Function ConfigureLogin
+  ReadRegDWORD $9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "StartupConfigured"
+  StrCmp $9 1 done
+  ClearErrors
+  CreateDirectory "$SMSTARTUP"
+  CreateShortcut "$SMSTARTUP\Khaliduo HR.lnk" "$INSTDIR\KhaliduoHR.exe" "--tray"
+  IfErrors done
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "StartupConfigured" 1
+  done:
 FunctionEnd
 
 Section
@@ -51,6 +63,11 @@ Section
   IfErrors locked
   StrCpy $R7 "--resume-driver"
   locked:
+  ClearErrors
+  ${GetOptions} $R8 "/HRTRAY" $R9
+  IfErrors startUpdate
+  StrCpy $R7 "$R7 --tray"
+  startUpdate:
   System::Call 'kernel32::CreateMutexW(p 0,i 0,w "Local\Khaliduo.HR.Terminal.1") p.r5'
   StrCmp $5 0 reject
   System::Call 'kernel32::WaitForSingleObject(p r5, i 15000) i.r6'
@@ -79,7 +96,10 @@ Section
   IntCmp $4 0 recover recover replace
   updated:
   StrCmp "$INSTDIR" "$LOCALAPPDATA\Programs\Khaliduo HR" 0 testDone
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.4"
+  ; Prior versions did not remove the startup shortcut.
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  Call ConfigureLogin
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.5"
   System::Call 'kernel32::ReleaseMutex(p r5)'
   System::Call 'kernel32::CloseHandle(p r5)'
   ClearErrors
@@ -111,11 +131,12 @@ Section
   File "ThirdParty.txt"
   IfSilent done
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  Call ConfigureLogin
   CreateShortcut "$DESKTOP\Khaliduo HR.lnk" "$INSTDIR\KhaliduoHR.exe"
   CreateShortcut "$SMPROGRAMS\Khaliduo HR.lnk" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayName" "Khaliduo HR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "Publisher" "Kent Consultancy"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.4"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.5"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayIcon" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   Exec '"$INSTDIR\KhaliduoHR.exe"'
@@ -124,6 +145,7 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
+  Delete "$SMSTARTUP\Khaliduo HR.lnk"
   Delete "$DESKTOP\Khaliduo HR.lnk"
   Delete "$SMPROGRAMS\Khaliduo HR.lnk"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR"

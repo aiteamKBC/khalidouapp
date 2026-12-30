@@ -77,9 +77,12 @@
           <TextBlock Name="CheckId" TextAlignment="Center" Foreground="#C8F9E9" Margin="0,8,0,0" FontSize="15"/>
         </StackPanel>
         <StackPanel Grid.Row="2">
-          <Border BorderBrush="#5C5077" BorderThickness="0,1,0,0" Padding="0,14,0,0">
-            <TextBlock Foreground="#E2DDF0" TextWrapping="Wrap" FontSize="14"
-                       Text="This check only reads the model and clock. Attendance stays on the terminal."/>
+          <Border BorderBrush="#5C5077" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+            <StackPanel>
+              <TextBlock Foreground="#EFEAF9" FontWeight="SemiBold" FontSize="14" Text="Attendance sync is off"/>
+              <TextBlock Foreground="#E2DDF0" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="13"
+                         Text="Close to keep running in the tray. Use the tray menu to exit."/>
+            </StackPanel>
           </Border>
           <TextBlock Name="Version" Margin="0,10,0,0" FontSize="12.5" Foreground="#C3BAD8"/>
           <TextBlock Name="Updates" Margin="0,3,0,0" FontSize="12.5" Foreground="#E2DDF0"
@@ -89,7 +92,14 @@
     </Border>
     <ScrollViewer Grid.Column="1" Name="Setup" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="35,30,35,24" VerticalAlignment="Center">
-        <TextBlock Name="Heading" FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <DockPanel>
+          <Button Name="Help" DockPanel.Dock="Right" FontSize="12" Content="How it works" Padding="8,3"
+                  Foreground="#653457" VerticalAlignment="Center" MinHeight="29"/>
+          <TextBlock Name="Heading" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </DockPanel>
+        <TextBlock Name="HelpText" Visibility="Collapsed" Margin="0,10,0,5" Padding="12" Background="#F7F5FB"
+                   Style="{StaticResource Hint}" FontSize="13" LineHeight="20"
+                   Text="Connect reads the model and clock. Check again repeats the test.&#10;Remember saves settings for this Windows account. Enable minute checks to resume at sign-in.&#10;Check ID identifies the test. Send confirmation shares its ID and app version once with your company.&#10;Up to date refers to the app version. No employee records are uploaded."/>
         <TextBlock Name="Intro" Margin="0,7,0,20" Style="{StaticResource Hint}" LineHeight="21"/>
         <StackPanel Name="Form">
           <Grid Margin="0,0,0,8">
@@ -150,10 +160,12 @@
                    Text="No QR needed. Edit the address in Connection settings."/>
         <StackPanel Name="AfterCheck" Visibility="Collapsed">
           <CheckBox Name="Monitor" Margin="0,13,0,0" VerticalAlignment="Center" VerticalContentAlignment="Center"
-                    FontSize="13.5" IsEnabled="False" Content="Recheck every minute while Khaliduo HR is open"/>
+                    FontSize="13.5" IsEnabled="False" Content="Recheck the terminal every minute in the background"/>
+          <TextBlock Name="MonitorHint" Style="{StaticResource Hint}" Margin="21,4,0,0" FontSize="12.5"
+                     Text="Checks the model and time locally. No attendance upload."/>
           <Border Name="ReportPanel" BorderBrush="#E3E0EB" BorderThickness="0,1,0,0" Padding="0,15,0,0" Margin="0,18,0,0">
             <StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="Report this check to Khaliduo (optional)"/>
+              <TextBlock Name="ReceiptState" FontWeight="SemiBold" Text="Server confirmation · Not sent"/>
               <TextBlock Name="ReportHint" Margin="0,5,0,7" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
               <Grid Name="ReportForm" IsEnabled="False">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

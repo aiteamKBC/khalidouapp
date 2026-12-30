@@ -44,7 +44,7 @@ $sources = @(Get-ChildItem -LiteralPath $src -Filter '*.cs' -File | Sort-Object 
 $flags = @('/nologo','/warnaserror+','/optimize+','/platform:x86','/codepage:65001',
     "/reference:$fx\WPF\PresentationCore.dll", "/reference:$fx\WPF\PresentationFramework.dll",
     "/reference:$fx\WPF\WindowsBase.dll", '/reference:System.Xaml.dll', '/reference:System.Net.Http.dll',
-    '/reference:System.Drawing.dll', '/reference:System.Security.dll', '/reference:System.Web.Extensions.dll',
+    '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Security.dll', '/reference:System.Web.Extensions.dll',
     '/reference:Microsoft.CSharp.dll', "/reference:$deps\zxing.dll", "/resource:$deps\zxing.dll,zxing.dll",
     "/resource:$src\Window.xaml,Window.xaml", "/resource:$icon,logo.png", "/win32icon:$build\app.ico",
     "/win32manifest:$src\KhaliduoHR.manifest")

@@ -10,8 +10,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyTitle("Khaliduo HR")]
 [assembly: AssemblyCompany("Kent Consultancy")]
 [assembly: AssemblyProduct("Khaliduo HR")]
-[assembly: AssemblyVersion("1.0.1.4")]
-[assembly: AssemblyFileVersion("1.0.1.4")]
+[assembly: AssemblyVersion("1.0.1.5")]
+[assembly: AssemblyFileVersion("1.0.1.5")]
 [assembly: AssemblyInformationalVersion("1.0.1")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
@@ -65,7 +65,8 @@ namespace Khaliduo.HR
             {
                 if (!owns)
                 {
-                    MessageBox.Show("Khaliduo HR is already open. Switch to the existing window.", "Khaliduo HR");
+                    if (Array.IndexOf(args, "--tray") < 0 && !TrayHost.ActivatePrevious())
+                        MessageBox.Show("Khaliduo HR is already open. Check the icon next to the clock.", "Khaliduo HR");
                     return 0;
                 }
                 try
@@ -79,8 +80,18 @@ namespace Khaliduo.HR
                             "Programs", "Khaliduo HR", "KhaliduoHR.exe");
                         if (string.Equals(assembly.Location, installed, StringComparison.OrdinalIgnoreCase))
                         {
-                            string mode = args.Length == 1 ? args[0] : "";
-                            window.Loaded += (s, e) => controller.StartUpdates(installed, assembly.GetName().Version, mode);
+                            string mode = args.Length > 0 ? args[0] : "";
+                            app.MainWindow = window;
+                            app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                            using (var tray = new TrayHost(window, controller, installed))
+                            {
+                                app.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    if (Array.IndexOf(args, "--tray") < 0) tray.Show();
+                                    controller.StartUpdates(installed, assembly.GetName().Version, mode);
+                                }));
+                                return app.Run();
+                            }
                         }
                         return app.Run(window);
                     }

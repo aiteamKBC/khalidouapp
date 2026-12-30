@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 4
+# Khaliduo HR 1.0.1 · Build 5
 
 Windows connection pilot for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -11,9 +11,9 @@ attendance pull, matching, biometric transfer or payroll effect in this release.
    able to reach the selected terminal over its internal network.
 2. Select **Connect**. The English window uses this Windows user's saved
    settings first, or the [ZKTeco Ethernet defaults](https://www.zkteco.me/download-file/1034#page=12).
-   It contacts only the displayed address on TCP port 4370. There is no network
-   scan or automatic attempt on startup. No typing or photo is required when
-   these settings match the terminal.
+   It contacts only the displayed address on TCP port 4370. It never scans
+   the network. Startup checks require a previously verified and remembered
+   terminal with background monitoring enabled.
 3. **MB20 connected** with the terminal time means the device reported the MB20
    model and returned a valid clock. A clock difference is displayed without
    setting the time. This verifies connectivity only. It does not distinguish
@@ -31,10 +31,24 @@ attendance pull, matching, biometric transfer or payroll effect in this release.
    report and compare the short reference. The server records the client report
    and receive time in the company audit trail. It cannot remotely attest the
    terminal from this report. Re-send the same reference on an uncertain reply.
-5. Close the app to stop checking. The local checkbox enables an optional check
-   one minute after the preceding check finishes. It never submits reports
-   automatically. Failures back off to 15 minutes. Local setup uses Windows
-   CurrentUser DPAPI. Use the Forget button to forget a saved endpoint.
+5. Select **Recheck the terminal every minute in the background**. Close or
+   minimize the window to leave the app in the Windows notification area.
+   Click its icon or open the shortcut again to restore the same window.
+   Right-click for **Exit Khaliduo HR** or **Windows startup settings**.
+   Disabling the app in Startup stops sign-in launch. Exiting ends this
+   session. Sleep, power off and signing out suspend or end monitoring.
+6. The per-user installer creates a visible shortcut in the current user's
+   Startup folder. At sign-in, the app starts in the tray. With **Remember**
+   and monitoring selected, the saved driver and terminal are rechecked. The
+   URL for updates is separate. A local check can succeed without internet.
+   The app does not log attendance or send a report during an automatic check.
+
+Local setup uses Windows CurrentUser DPAPI. Profiles from Build 4 have no
+saved monitoring flag. An active saved monitor carries over during the live
+upgrade. Otherwise re-enable the checkbox after connecting. Use Forget to
+remove saved settings. Polls run one minute after the previous check ends.
+Network errors back off to 15 minutes. Resume and network changes can bring
+one attempt forward. Authorization and model failures stop monitoring.
 
 Keep QR photos, addresses, keys and temporary codes private. A nonzero key uses
 the official 32-bit ZKTeco Standalone SDK if already registered on the PC.
@@ -56,7 +70,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.4. Product version and optional
+The signed Windows file version is 1.0.1.5. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
@@ -73,8 +87,7 @@ key, device identifiers or raw response are included in that code.
   configuration error, failed time read, failed name read or interrupted
   driver. S1 means invalid input and L1 means an unexpected local error.
 
-After successful driver use, rechecks use that driver until settings are
-edited or the window is closed. The selected driver is not stored.
+The saved monitor remembers the verified transport across Windows sign-ins.
 
 ## Automatic HR updates
 
@@ -96,7 +109,9 @@ are not persisted. A saved, monitored connection is checked again on restart.
 The signed installer checks the numeric version again, keeps the previous
 binary and replaces the self-contained HR executable in place. It never
 updates employee files. This mechanism assumes the same packaging contract,
-framework and supporting files. If those change, plan a full installation.
+framework and supporting files. Build 5 also updates the uninstaller and
+registers the per-user startup shortcut once. If dependencies change, plan
+a full installation.
 
 Increase the four-part assembly, manifest, installer and publication file
 versions for every release. Leave the API product version unchanged for
