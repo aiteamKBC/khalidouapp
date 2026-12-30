@@ -2,6 +2,7 @@ export type WorkspaceTab =
   | "overview"
   | "tasks"
   | "attendance"
+  | "fingerprints"
   | "requests"
   | "screenshots"
   | "deductions"

@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -26,6 +26,7 @@ from app.schemas.task_delivery import (
     Submission,
 )
 from app.services import task_delivery as delivery
+from app.services.terminal_attendance import latest_today
 
 router = APIRouter(tags=["task-delivery"])
 DB = Annotated[Session, Depends(get_db)]
@@ -175,8 +176,18 @@ def manager_history(
 
 
 @router.get("/agent/task-notifications")
-def agent_notifications(context: Annotated[DeviceAuthContext, Depends(get_current_device)], db: DB):
-    return success_response(data=delivery.device_notifications(db, context.device))
+def agent_notifications(
+    context: Annotated[DeviceAuthContext, Depends(get_current_device)],
+    db: DB,
+    response: Response,
+    include_punch: bool = False,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    device = context.device
+    data = delivery.device_notifications(db, device)
+    if include_punch:
+        data["last_punch"] = latest_today(db, device.company_id, device.employee_id)
+    return success_response(data=data)
 
 
 @router.get("/agent/task-board")

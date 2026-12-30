@@ -18,6 +18,7 @@ import {
   Clock,
   Download,
   FileText,
+  Fingerprint,
   Image,
   ImagePlus,
   Inbox,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 
 const icons = {
+  "ri-fingerprint-line": Fingerprint,
   "ri-translate-line": Languages,
   "ri-add-line": Plus,
   "ri-alarm-warning-line": AlarmClock,
