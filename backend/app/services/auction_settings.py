@@ -59,7 +59,7 @@ from app.services.auction_scope import (
     require_house_admin,
 )
 from app.services.audit import record_audit_log
-from app.services.task_workflow import record_task_activity
+from app.services.task_records import record_task_activity
 
 MANAGERS_BID = "auction.managers_may_bid"
 

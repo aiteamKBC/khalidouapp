@@ -25,7 +25,6 @@ from app.api.v1.team_auth import (
     require_general_admin,
     serialize_team,
 )
-from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
@@ -50,7 +49,6 @@ from app.schemas.admin import (
 from app.services.audit import record_audit_log
 from app.services.employee_archive import current_employee_clause
 from app.services.attendance import accountable_idle_totals, current_idle_contexts
-from app.services.projects import ensure_general_work_project
 from app.services.screenshots import serialize_screenshot
 
 router = APIRouter(prefix="/teams", tags=["teams"])
@@ -140,8 +138,6 @@ def create_team(
     )
     db.add(team)
     db.flush()
-    if not settings.auction_houses_enabled:
-        ensure_general_work_project(db, company_id=current_admin.company_id, team_id=team.id)
     db.commit()
     db.refresh(team)
     record_audit_log(

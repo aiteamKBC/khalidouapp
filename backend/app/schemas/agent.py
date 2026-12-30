@@ -48,6 +48,7 @@ class AgentMeetingStart(BaseModel):
     expected_end_at: datetime
     started_at: datetime | None = None
     work_session_id: UUID | None = None
+    # Trackers installed before M8 send the old project too. It is read and ignored.
     project_id: UUID | None = None
     task_id: UUID | None = None
 
@@ -63,38 +64,6 @@ class AgentLeaveRequestCreate(BaseModel):
     end_date: date
     leave_type: str = Field(default="annual", pattern="^(annual|sick|unpaid)$")
     reason: str | None = Field(default=None, max_length=1000)
-
-
-class AgentTaskCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
-    project_id: UUID | None = None
-    description: str | None = Field(default=None, max_length=1000)
-    stage: str = Field(default="assigned", pattern="^assigned$")
-    start_date: date | None = None
-    deadline: date | None = None
-    estimated_minutes: int | None = Field(default=None, ge=1, le=100000)
-    priority: str = Field(default="medium", pattern="^(low|medium|high|urgent)$")
-
-
-class AgentTaskUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=1000)
-    stage: str | None = Field(
-        default=None,
-        pattern="^(assigned|in_progress|ready_for_review|blocked)$",
-    )
-    start_date: date | None = None
-    deadline: date | None = None
-    estimated_minutes: int | None = Field(default=None, ge=1, le=100000)
-    note: str | None = Field(default=None, max_length=1000)
-
-
-class AgentChecklistItemCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=500)
-
-
-class AgentChecklistItemUpdate(BaseModel):
-    completed: bool | None = None
 
 
 class AgentShiftRescheduleCreate(BaseModel):

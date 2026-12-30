@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AdminUser, AuctionHouse, BiddingBan, Employee, HouseStrike
 from app.services.auction_task_notices import Say, admins_for, named
-from app.services.task_workflow import create_notification
+from app.services.task_records import create_notification
 
 REASON_SHOWN = 500  # a notice holds 1000 characters; the page shows the whole reason
 

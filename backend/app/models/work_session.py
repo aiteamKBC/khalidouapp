@@ -46,9 +46,6 @@ class WorkSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id"), nullable=False, index=True)
     team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id"), nullable=True, index=True)
-    project_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("projects.id"), nullable=True, index=True
-    )
     task_id: Mapped[UUID | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
     timezone: Mapped[str | None] = mapped_column(String(80), nullable=True)
     started_at: Mapped[datetime] = mapped_column(

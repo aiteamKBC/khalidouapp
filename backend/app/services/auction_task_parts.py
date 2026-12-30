@@ -44,7 +44,7 @@ from app.services.auction_task_common import (
 from app.services.auction_task_notices import tell, tell_many
 from app.services.auction_task_rules import field_hidden
 from app.services.task_attachments import stage_task_attachment
-from app.services.task_workflow import mark_task_blocked
+from app.services.task_records import mark_task_blocked
 
 
 def _open(db: Session, actor: Actor, task_id: UUID, *, finished: bool = False):

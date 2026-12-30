@@ -45,7 +45,7 @@ from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit, paged, revision_matches
 from app.services.permissions import TEAM_MANAGER
-from app.services.task_workflow import team_owner_admin_for_employee
+from app.services.team_scope import team_owner_admin_for_employee
 
 OPEN_STATUSES = ("pending_leader", "pending_hr", "approved")
 CLOSED_STATUSES = ("declined", "cancelled", "completed")

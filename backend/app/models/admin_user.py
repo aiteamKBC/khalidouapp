@@ -61,11 +61,6 @@ class AdminUser(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="admin_user",
         cascade="all, delete-orphan",
     )
-    workflow_requests_reviewed = relationship(
-        "TaskWorkflowRequest",
-        back_populates="reviewed_by_admin",
-        foreign_keys="TaskWorkflowRequest.reviewed_by_admin_user_id",
-    )
 
     @property
     def job_title(self) -> str | None:

@@ -30,7 +30,7 @@ from app.models import (
 from app.services import auction_settings
 from app.services.auction_scope import get_managed_task, get_own_work
 from app.services.audit import record_audit_log
-from app.services.task_workflow import record_task_activity
+from app.services.task_records import record_task_activity
 
 Actor = AdminUser | Employee
 WAIT_RULE = "work.dependencies_block_start"
