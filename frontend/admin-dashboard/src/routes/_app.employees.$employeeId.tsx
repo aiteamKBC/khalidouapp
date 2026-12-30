@@ -481,6 +481,7 @@ function EmployeeDetailPage() {
                     <div className="space-y-2">
                       <Row k="Email" v={e.email} />
                       <Row k="Employee code" v={e.code} />
+                      {e.terminalNumber && <Row k="MB20 terminal ID" v={e.terminalNumber} />}
                       <Row k="Job title" v={e.jobTitle || "-"} />
                       <Row k="Teams" v={empTeams.map((team) => team.name).join(", ") || "-"} />
                     </div>

@@ -28,6 +28,7 @@ def upgrade() -> None:
         sa.Column("roster_id", sa.Uuid(), sa.ForeignKey("terminal_rosters.id"), primary_key=True),
         sa.Column("number", sa.String(32), primary_key=True),
         sa.Column("name", sa.String(100), nullable=False),
+        sa.Column("employee_id", sa.Uuid(), sa.ForeignKey("employees.id"), unique=True),
     )
 
 

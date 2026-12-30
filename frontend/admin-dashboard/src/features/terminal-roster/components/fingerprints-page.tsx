@@ -1,3 +1,11 @@
+import { Link } from "@tanstack/react-router";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { useState } from "react";
 import { Copy, Fingerprint, RefreshCw, Search, UsersRound } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -20,7 +28,12 @@ export function FingerprintsPage() {
   return <ReviewPage key={user.id} />;
 }
 
-const reasons = { name: "Same name", code: "Same code", similar: "Similar name" };
+type Registration = { number: string; name: string };
+type Decision = {
+  person: Registration;
+  employee: { id: string; name: string; code: string };
+  action: "link" | "unlink";
+};
 
 function Grant({ code, hide }: { code: string; hide: () => void }) {
   const [copy, setCopy] = useState("Copy code");
@@ -51,6 +64,10 @@ function Grant({ code, hide }: { code: string; hide: () => void }) {
 
 function ReviewPage() {
   const { busy, code, error, filter, data, run, hide } = useReview();
+  const { can } = useAuth();
+  const manage = can(permissions.peopleManage);
+  const [choosing, choose] = useState<Registration>();
+  const [decision, confirm] = useState<Decision>();
   const [search, setSearch] = useState("");
   const terminal = filter.tab === "terminal";
   const ready = Boolean(data?.imported_at);
@@ -58,7 +75,7 @@ function ReviewPage() {
     <div className="space-y-5" aria-busy={busy}>
       <PageHeader
         title="Fingerprints"
-        description="Compare MB20 registrations with employee profiles. All matches need your approval."
+        description="Link each MB20 registration to one employee profile. Attendance sync is off."
         actions={
           <Button variant="outline" disabled={busy} onClick={() => void run(filter)}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
@@ -81,6 +98,7 @@ function ReviewPage() {
                 variant={tab === filter.tab ? "default" : "outline"}
                 aria-pressed={tab === filter.tab}
                 onClick={() => {
+                  choose(undefined);
                   setSearch("");
                   void run({ tab, page: 1, search: "" });
                 }}
@@ -99,6 +117,80 @@ function ReviewPage() {
               </Button>
             ))}
           </div>
+          {choosing && !terminal && (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-primary/5 rounded-lg border p-4">
+              <div>
+                Choose a profile for{" "}
+                <strong>
+                  #{choosing.number} · <bdi>{choosing.name || "Unnamed"}</bdi>
+                </strong>
+              </div>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  choose(undefined);
+                  setSearch("");
+                  void run({ tab: "terminal", page: 1, search: "" });
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+          <Dialog
+            open={Boolean(decision)}
+            onOpenChange={(open) => {
+              if (!busy && !open) confirm(undefined);
+            }}
+          >
+            {decision && (
+              <DialogContent>
+                <DialogTitle>
+                  {decision.action === "link" ? "Confirm profile link" : "Remove profile link?"}
+                </DialogTitle>
+                <DialogDescription>
+                  Check both IDs before you confirm. Recorded hours will stay unchanged.
+                </DialogDescription>
+                <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground">MB20 terminal ID</p>#
+                    {decision.person.number} · <bdi>{decision.person.name || "Unnamed"}</bdi>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Khaliduo profile</p>
+                    {decision.employee.code} · <bdi>{decision.employee.name}</bdi>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" disabled={busy} onClick={() => confirm(undefined)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    variant={decision.action === "link" ? "default" : "destructive"}
+                    onClick={async () => {
+                      const done = await run(
+                        { tab: "terminal", page: 1, search: decision.person.number },
+                        {
+                          action: decision.action,
+                          employee_id: decision.employee.id,
+                          number: decision.person.number,
+                        },
+                      );
+                      if (done) {
+                        setSearch(decision.person.number);
+                        choose(undefined);
+                      }
+                      confirm(undefined);
+                    }}
+                  >
+                    {decision.action === "link" ? "Confirm link" : "Confirm unlink"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            )}
+          </Dialog>
           {terminal && !ready ? (
             <section className="rounded-xl border bg-card p-6 space-y-5">
               <div className="flex items-center gap-3">
@@ -140,13 +232,11 @@ function ReviewPage() {
               <div className="flex flex-wrap items-center gap-3 justify-between p-4">
                 <div>
                   <h2 className="font-semibold">
-                    {terminal ? "Awaiting review" : "Active employees"}
+                    {terminal ? "Terminal registrations" : "Active employees"}
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     {terminal
-                      ? "Received " +
-                        new Date(data.imported_at!).toLocaleString() +
-                        " · No profiles linked"
+                      ? "Received " + new Date(data.imported_at!).toLocaleString()
                       : "Company directory"}
                   </p>
                 </div>
@@ -181,7 +271,7 @@ function ReviewPage() {
                     <tr>
                       <th className="px-4 py-3">{terminal ? "Terminal ID" : "Employee code"}</th>
                       <th className="px-4 py-3">{terminal ? "Terminal name" : "Employee name"}</th>
-                      {terminal && <th className="px-4 py-3">Suggested profiles</th>}
+                      <th className="px-4 py-3">{terminal ? "Employee profile" : "Terminal ID"}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -191,28 +281,74 @@ function ReviewPage() {
                         <td className="p-4 font-medium">
                           <bdi>{row.name || "Unnamed"}</bdi>
                         </td>
-                        {terminal && (
-                          <td className="space-y-1 p-4">
-                            {row.ambiguous && (
-                              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                                Multiple possibilities
-                              </span>
-                            )}
-                            {row.suggestions?.length ? (
-                              row.suggestions.map((p) => (
-                                <div className="flex flex-wrap items-center gap-2" key={p.id}>
-                                  <bdi>{p.name}</bdi>
-                                  <span className="text-muted-foreground">{p.code}</span>
-                                  <span className="rounded bg-muted px-2 py-1 text-xs">
-                                    {reasons[p.reason]}
-                                  </span>
-                                </div>
-                              ))
+                        <td className="p-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {terminal ? (
+                              row.employee ? (
+                                <>
+                                  <Link
+                                    className="font-medium text-primary underline-offset-4 hover:underline"
+                                    to="/employees/$employeeId"
+                                    params={{ employeeId: row.employee.id }}
+                                  >
+                                    <bdi>{row.employee.name}</bdi> · {row.employee.code}
+                                  </Link>
+                                  {manage && (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        confirm({
+                                          person: row,
+                                          employee: row.employee!,
+                                          action: "unlink",
+                                        })
+                                      }
+                                    >
+                                      Unlink
+                                    </Button>
+                                  )}
+                                </>
+                              ) : manage ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    if (await run({ tab: "employees", search: "", page: 1 })) {
+                                      setSearch("");
+                                      choose(row);
+                                    }
+                                  }}
+                                >
+                                  Link profile
+                                </Button>
+                              ) : (
+                                "Unlinked"
+                              )
+                            ) : row.linked ? (
+                              "#" + row.linked
+                            ) : choosing && manage && row.id ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  confirm({
+                                    person: choosing,
+                                    employee: { id: row.id!, name: row.name, code: row.number },
+                                    action: "link",
+                                  })
+                                }
+                              >
+                                Select
+                              </Button>
                             ) : (
-                              <span className="text-muted-foreground">No suggestion</span>
+                              "Unlinked"
                             )}
-                          </td>
-                        )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

@@ -2,6 +2,7 @@
 
 import unicodedata
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import UUID4, BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -103,4 +104,20 @@ def receive(request: Request, db: Database, snapshot: Annotated[Snapshot, Depend
 def review(payload: Review, db: Database, admin: Admin):
     return success_response(
         data=terminal_roster.review(db, admin, payload.tab, payload.page, payload.search)
+    )
+
+
+class Link(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    number: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+    employee_id: UUID
+    action: Literal["link", "unlink"]
+
+
+@router.post("/link")
+def change_link(payload: Link, db: Database, admin: Admin):
+    return success_response(
+        data=terminal_roster.change_link(
+            db, admin, payload.number, payload.employee_id, payload.action
+        )
     )

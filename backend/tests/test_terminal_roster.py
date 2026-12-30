@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from sqlalchemy import select
+from app.services.terminal_roster import include_terminal_number
 from app.models import Company, Employee, TerminalRoster, TerminalRosterPerson
 from test_terminal_checks import office as office_fixture
 
@@ -60,7 +62,7 @@ def test_roster_is_one_company_one_review_no_assignments(office):
     review = client.post(BASE + "/review", json={}).json()["data"]
     assert review["employees"] == 1 and review["count"] == 2
     same = next(row for row in review["rows"] if row["number"] == "002")
-    assert [item["code"] for item in same["suggestions"]] == ["EMP"]
+    assert same == {"name": "Ahmed Ali", "number": "002", "employee": None}
     assert "OUTSIDE" not in str(review)
     admin.company_id = uuid4()
     db.commit()
@@ -94,7 +96,7 @@ def test_invalid_or_untrusted_roster_is_never_staged(office):
     assert client.post(BASE + "/preview", headers=headers).status_code == 403
 
 
-def test_replace_grant_and_surface_ambiguous_transliterations(office):
+def test_replace_grant_and_link_only_on_explicit_action(office):
     client, db, admin = office
     old = setup_review(office)
     new = client.post(BASE + "/codes").json()["data"]["code"]
@@ -112,11 +114,43 @@ def test_replace_grant_and_surface_ambiguous_transliterations(office):
     response = client.post(
         BASE + "/import",
         headers={"X-Khaliduo-Roster": new},
-        json={"request_id": str(uuid4()), "people": [{"number": "091", "name": "خالد مصطفى"}]},
+        json={
+            "request_id": str(uuid4()),
+            "people": [{"number": "091", "name": "خالد مصطفى"}, {"number": "092", "name": "آخر"}],
+        },
     )
     assert response.status_code == 200
     row = client.post(BASE + "/review", json={}).json()["data"]["rows"][0]
-    assert row["ambiguous"] and len(row["suggestions"]) == 2
-    assert {s["reason"] for s in row["suggestions"]} == {"similar"}
+    assert row["employee"] is None and "suggestions" not in row
     directory = client.post(BASE + "/review", json={"tab": "employees", "search": "Khalid"})
-    assert len(directory.json()["data"]["rows"]) == 1
+    employee = directory.json()["data"]["rows"][0]
+    assert employee["linked"] is None
+    url = BASE + "/link"
+    command = {"action": "link", "employee_id": employee["id"], "number": "091"}
+    foreign = Employee(
+        name="Other", employee_code="3", company_id=uuid4(), email="other@example.invalid"
+    )
+    db.add(foreign)
+    db.commit()
+    assert client.post(url, json={**command, "employee_id": str(foreign.id)}).status_code == 404
+    for _ in range(2):
+        assert client.post(url, json=command).status_code == 200
+    assert client.post(url, json={**command, "number": "092"}).status_code == 409
+    other = str(db.query(Employee).filter_by(employee_code="0").one().id)
+    assert client.post(url, json={**command, "employee_id": other}).status_code == 409
+    assert (
+        client.post(url, json={**command, "action": "unlink", "employee_id": other}).status_code
+        == 409
+    )
+    result = client.post(BASE + "/review", json={"search": "091"}).json()["data"]["rows"][0]
+    assert result["employee"]["id"] == employee["id"]
+    statement = select(Employee.id).where(
+        Employee.company_id == admin.company_id, Employee.employee_code == "1"
+    )
+    assert db.execute(include_terminal_number(statement, admin)).one().terminal_number == "091"
+    assert client.post(url, json={**command, "action": "unlink"}).status_code == 200
+    assert db.execute(include_terminal_number(statement, admin)).one().terminal_number is None
+    admin.data_scope = "assigned_teams"
+    db.commit()
+    assert client.post(url, json=command).status_code == 403
+    assert len(db.execute(include_terminal_number(statement, admin)).one()) == 1

@@ -4,12 +4,12 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, insert, or_, select
+from sqlalchemy import and_, func, insert, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.core.security import hash_token
-from app.domain.terminal_names import proposals
+from uuid import UUID
 from app.models import AdminUser, Company, Employee, TerminalRoster, TerminalRosterPerson
 from app.services.audit import record_audit_log
 from app.services.permissions import has_capability, has_company_data_scope, has_hr_authority
@@ -18,15 +18,19 @@ KIND = "terminal_roster"
 LIMIT = 30
 
 
-def _allowed(admin: AdminUser) -> None:
-    if not (
+def _can_review(admin: AdminUser) -> bool:
+    return (
         admin.status == "active"
         and admin.archived_at is None
         and has_hr_authority(admin)
         and has_company_data_scope(admin)
         and has_capability(admin, "devices.manage")
         and has_capability(admin, "people.view")
-    ):
+    )
+
+
+def _allowed(admin: AdminUser) -> None:
+    if not _can_review(admin):
         raise ApiError("FORBIDDEN", "Company HR permissions required.", 403)
 
 
@@ -146,10 +150,29 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
         return data
     if tab == "terminal":
         person = TerminalRosterPerson
-        query = select(person.number, person.name).where(person.roster_id == roster.id)
+        query = (
+            select(
+                person.number,
+                person.name,
+                Employee.id,
+                Employee.name.label("profile"),
+                Employee.employee_code,
+            )
+            .outerjoin(
+                Employee,
+                and_(Employee.id == person.employee_id, Employee.company_id == admin.company_id),
+            )
+            .where(person.roster_id == roster.id)
+        )
         name, number = person.name, person.number
     else:
-        query = employees
+        query = employees.outerjoin(
+            TerminalRosterPerson,
+            and_(
+                TerminalRosterPerson.employee_id == Employee.id,
+                TerminalRosterPerson.roster_id == (roster.id if roster else None),
+            ),
+        ).add_columns(TerminalRosterPerson.number)
         name, number = Employee.name, Employee.employee_code
     if search.strip():
         value = search.strip().lower()
@@ -165,10 +188,87 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
     data["more"] = len(rows) > LIMIT
     if tab == "employees":
         data["rows"] = [
-            {"id": str(e.id), "name": e.name, "number": e.employee_code} for e in rows[:LIMIT]
+            {"id": str(e.id), "name": e.name, "number": e.employee_code, "linked": e.number}
+            for e in rows[:LIMIT]
         ]
-    elif rows:
-        # Two bounded lists, never a query per terminal user. Skip truncated indexes.
-        pool = db.execute(employees.order_by(Employee.id).limit(3000)).all() if size <= 3000 else []
-        data["rows"] = proposals(rows[:LIMIT], pool)
+    else:
+        data["rows"] = [
+            {
+                "number": row.number,
+                "name": row.name,
+                "employee": (
+                    {"id": str(row.id), "name": row.profile, "code": row.employee_code}
+                    if row.id
+                    else None
+                ),
+            }
+            for row in rows[:LIMIT]
+        ]
     return data
+
+
+def include_terminal_number(statement, admin: AdminUser):
+    """Add a single indexed lookup to the authorized profile query only."""
+    if not _can_review(admin):
+        return statement
+    number = (
+        select(TerminalRosterPerson.number)
+        .join(TerminalRoster)
+        .where(
+            TerminalRoster.company_id == admin.company_id,
+            TerminalRosterPerson.employee_id == Employee.id,
+        )
+        .correlate(Employee)
+        .scalar_subquery()
+    )
+    return statement.add_columns(number.label("terminal_number"))
+
+
+def change_link(db: Session, admin: AdminUser, number: str, employee_id: UUID, action: str) -> dict:
+    _allowed(admin)
+    if not has_capability(admin, "people.manage"):
+        raise ApiError("FORBIDDEN", "People management required.", 403)
+    # Serialize edits per company so two administrators cannot steal each other's assignments.
+    roster = db.scalar(
+        select(TerminalRoster)
+        .where(
+            TerminalRoster.company_id == admin.company_id, TerminalRoster.imported_at.is_not(None)
+        )
+        .with_for_update()
+    )
+    if roster is None:
+        raise ApiError("ROSTER_REQUIRED", "Import names first.", 409)
+    person = db.get(TerminalRosterPerson, (roster.id, number))
+    query = select(Employee.id).where(
+        Employee.id == employee_id, Employee.company_id == admin.company_id
+    )
+    if action == "link":
+        query = query.where(Employee.archived_at.is_(None), Employee.status == "active")
+    if not person or db.scalar(query.with_for_update()) is None:
+        raise ApiError("UNAVAILABLE", "Check the terminal ID and employee.", 404)
+    if action == "link":
+        if person.employee_id == employee_id:
+            return {"linked": True}
+        taken = db.scalar(
+            select(TerminalRosterPerson.number).where(
+                TerminalRosterPerson.roster_id == roster.id,
+                TerminalRosterPerson.employee_id == employee_id,
+            )
+        )
+        if person.employee_id or taken:
+            raise ApiError("ALREADY_LINKED", "Unlink the previous assignment first.", 409)
+        person.employee_id = employee_id
+    else:
+        if person.employee_id != employee_id:
+            raise ApiError("STALE_LINK", "Link changed. Refresh and try again.", 409)
+        person.employee_id = None
+    record_audit_log(
+        db,
+        admin,
+        "terminal_" + action,
+        KIND,
+        entity_id=employee_id,
+        details={"roster_id": str(roster.id), "number": number},
+    )
+    db.commit()
+    return {"linked": action == "link"}

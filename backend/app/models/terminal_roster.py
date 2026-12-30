@@ -1,4 +1,4 @@
-"""A review-only MB20 snapshot. No employment or attendance relationship."""
+"""One roster per company with explicit one-to-one employee links."""
 
 from datetime import datetime
 from uuid import UUID
@@ -28,3 +28,4 @@ class TerminalRosterPerson(Base):
     roster_id: Mapped[UUID] = mapped_column(ForeignKey("terminal_rosters.id"), primary_key=True)
     number: Mapped[str] = mapped_column(String(32), primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
+    employee_id: Mapped[UUID | None] = mapped_column(ForeignKey("employees.id"), unique=True)
