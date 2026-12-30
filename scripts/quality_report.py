@@ -75,9 +75,9 @@ CONTRACTS = [
     ("retention-postgres-migration", "postgres-http.xml", "test_postgres_retention_migration_normalizes_90_days_and_enforces_30", 1),
     # Spec 013 review fixes.
     (
-        "survey-unlinkable-postgres",
+        "survey-storage-postgres",
         "postgres-http.xml",
-        "test_moved_survey_answers_share_no_xmin_and_no_order_with_participation",
+        "test_flag_and_response_use_separate_transactions_and_columns_stay_unlinkable",
         1,
     ),
     ("survey-pause-cap", "backend.xml", "test_cumulative_pause_is_capped_per_window", 1),
