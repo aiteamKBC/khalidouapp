@@ -29,8 +29,6 @@ namespace Khaliduo.HR
                 if (state == null) { child.StandardInput.Close(); return; }
                 child.StandardInput.WriteLine(state.Tag);
                 child.StandardInput.WriteLine(state.Through.ToString(CultureInfo.InvariantCulture));
-                child.StandardInput.WriteLine(state.Count.ToString(CultureInfo.InvariantCulture));
-                child.StandardInput.WriteLine(state.RosterTime.ToString(CultureInfo.InvariantCulture));
                 Next(60);
             }
             catch { Dispose(); throw; }

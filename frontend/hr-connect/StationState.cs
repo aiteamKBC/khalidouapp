@@ -35,7 +35,8 @@ namespace Khaliduo.HR
         public long Expires { get; set; }
         public long Through { get; set; }
         public int Count { get; set; }
-        public long RosterTime { get; set; }
+        // Last server-confirmed directory only. Build 7 has no digest and refreshes at startup.
+        public string DirectoryDigest { get; set; }
         public List<Punch> Pending { get; set; }
         public Registration[] DirectoryBatch { get; set; }
         public string BatchId { get; set; }

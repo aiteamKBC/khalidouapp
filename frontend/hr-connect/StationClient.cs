@@ -70,7 +70,7 @@ namespace Khaliduo.HR
             var data = await Post("status", state.Token, new { mode = mode }, stop).ConfigureAwait(false);
             if (object.Equals(data["approved"], false)) return false;
             if (!object.Equals(data["approved"], true) || !(data["needs_directory"] is bool)) throw new HttpRequestException();
-            if ((bool)data["needs_directory"]) state.RosterTime = 0;
+            if ((bool)data["needs_directory"]) state.DirectoryDigest = null;
             return true;
         }
 

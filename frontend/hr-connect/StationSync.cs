@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -82,6 +83,14 @@ namespace Khaliduo.HR
             }
         }
 
+        private static string DirectoryKey(Registration[] items)
+        {
+            var ordered = items.OrderBy(item => item.number, StringComparer.Ordinal).ToArray();
+            var bytes = Convert.FromBase64String(RosterReader.Encode(ordered));
+            using (var hash = SHA256.Create())
+                return Convert.ToBase64String(hash.ComputeHash(bytes));
+        }
+
         internal void Accept(Reading reading)
         {
             if (reading.Mode != null) mode = reading.Mode;
@@ -89,11 +98,19 @@ namespace Khaliduo.HR
             bool changed = false;
             if (reading.People != null)
             {
-                state.DirectoryBatch = RosterReader.Validate(reading.People);
-                state.BatchId = Guid.NewGuid().ToString();
-                state.Count = state.DirectoryBatch.Length;
-                state.RosterTime = DateTime.UtcNow.AddHours(6).Ticks;
-                changed = true;
+                var incoming = RosterReader.Validate(reading.People);
+                if (mode == "waiting") mode = "directory";
+                var previous = state.DirectoryBatch == null
+                    ? state.DirectoryDigest : DirectoryKey(state.DirectoryBatch);
+                // If a receipt was lost, retain its exact batch and request ID on retry.
+                // A later snapshot supersedes it even if the change was reverted offline.
+                if (DirectoryKey(incoming) != previous)
+                {
+                    state.DirectoryBatch = incoming;
+                    state.BatchId = Guid.NewGuid().ToString();
+                    state.Count = incoming.Length;
+                    changed = true;
+                }
             }
             if (reading.Events != null)
             {
@@ -111,11 +128,12 @@ namespace Khaliduo.HR
             if (state.DirectoryBatch != null)
             {
                 await api.UploadDirectory(state, stop);
+                state.DirectoryDigest = DirectoryKey(state.DirectoryBatch);
                 state.DirectoryBatch = null;
                 state.BatchId = null;
                 store.Save(state);
                 nextCheck = DateTime.UtcNow.AddMinutes(10);
-                reportedMode = "directory";
+                if (reportedMode == "" && mode == "directory") reportedMode = "directory";
             }
             if (state.Pending.Count > 0)
             {

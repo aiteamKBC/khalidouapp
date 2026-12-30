@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 7
+# Khaliduo HR 1.0.1 · Build 8
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -72,8 +72,10 @@ clock or advance another reader's record marker.
    compares the user count before and after enumeration and sends only numbers
    and names. The SDK iterator has mandatory out parameters that the helper
    discards. Missing or duplicate IDs, incomplete reads and directories over
-   2,000 people fail closed. Normal refresh is on a count change or after six
-   hours. Missing or changed linked records are marked for review.
+   2,000 people fail closed. The worker reads the complete ID and name list on startup and
+   one minute after each completed check. It compares a stable digest in the
+   encrypted local checkpoint and uploads only changed directories. A lost
+   receipt retains its request ID. An older build refreshes once on upgrade. Missing or changed linked records are marked for review.
 4. Confirm each assignment separately with the owner before using **Link profile**.
    Only administrators with people.manage can confirm or remove a link.
    Check both IDs. An assigned number is on the employee's admin profile.
@@ -93,7 +95,7 @@ No screenshots are taken by this program.
 
 The driver runs in one isolated child process with a watchdog and an STA
 message loop. It listens for OnAttTransactionEx (attendance only) and checks
-the clock and registration count once per minute. When the SDK supports
+the clock and registration names once per minute. When the SDK supports
 ReadTimeGLogData it requests a bounded window starting no earlier than
 26 Dec 2026 00:00 Cairo and advances at most a day per successful cycle.
 The two-minute overlap is deduplicated. Older drivers may only provide
@@ -124,7 +126,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.7. Product version and optional
+The signed Windows file version is 1.0.1.8. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 

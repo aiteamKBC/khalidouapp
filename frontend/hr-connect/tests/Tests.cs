@@ -575,9 +575,13 @@ namespace Khaliduo.HR
                 catch(HttpRequestException){Check(store.Load().Pending.Count==1,"pending kept after outage");}
                 state=store.Load();
                 Check(state.Approved&&state.Through==end.Ticks&&state.DirectoryBatch.Length==2,"durable checkpoint");
+                Check(state.DirectoryDigest==null,"no digest before server receipt");
                 transport.Offline=false;
                 transport.BadReceipt=true;
                 sync=new StationSync(api,state,store,_=>{});
+                string retryId=state.BatchId;
+                sync.Accept(new Reading {People=RosterReader.Read(new DirectoryDriver()).Reverse().ToArray()});
+                Check(retryId==state.BatchId,"preserve pending request across a reordered read");
                 sync.Accept(new Reading {Events=items.ToArray(),Mode="range"});
                 try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("bad receipt accepted");}
                 catch(HttpRequestException){Check(store.Load().DirectoryBatch.Length==2,"bad receipt does not clear batch");}
@@ -588,6 +592,23 @@ namespace Khaliduo.HR
                 sync.Accept(new Reading {Events=items.ToArray(),Mode="range"});
                 sync.Flush(none).GetAwaiter().GetResult();
                 Check(transport.Calls==before && state.Pending.Count==0,"no request on repeat");
+                var sorted=RosterReader.Read(new DirectoryDriver()).Reverse().ToArray();
+                Check(!String.IsNullOrEmpty(store.Load().DirectoryDigest),"confirmed digest persisted");
+                sync.Accept(new Reading {People=sorted});
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Calls==before && state.DirectoryBatch==null,"unchanged names skip upload");
+                sorted[0].name="Renamed";
+                sync.Accept(new Reading {People=sorted});
+                Check(store.Load().DirectoryBatch[0].name=="Renamed","name change detected at equal count");
+                transport.FirstBody=null;
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Calls==before+1 && state.DirectoryBatch==null,"single rename request");
+                sorted[0].number="new-number";
+                sync.Accept(new Reading {People=sorted});
+                Check(store.Load().DirectoryBatch[0].number=="new-number","ID replacement detected at equal count");
+                transport.FirstBody=null;
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Calls==before+2,"single ID change request");
                 transport.Rejected=true;
                 try {api.Check(state,"range",none).GetAwaiter().GetResult();throw new Exception("revocation missed");}
                 catch(StationRejected){Check(true,"revocation");}
@@ -618,7 +639,7 @@ namespace Khaliduo.HR
         {
             if (Console.ReadLine() != Terminal.FactoryDefaults().Address.ToString() ||
                 Console.ReadLine() != "0" || Console.ReadLine() != StationDriver.Tag(new ExampleHistory())) return 9;
-            for (int i=0;i<3;++i) Console.ReadLine();
+            Console.ReadLine(); // Last confirmed punch cursor
             var json = new System.Web.Script.Serialization.JavaScriptSerializer();
             var people = RosterReader.Read(new DirectoryDriver());
             var time = new DateTime(2026,12,26,10,0,0);

@@ -36,8 +36,6 @@ namespace Khaliduo.HR
         private OnAttendance handler;
         private bool live, unsupported, checking;
         private long through;
-        private int count;
-        private DateTime nextDirectory;
         private string mode = "directory";
 
         private StationDriver(object driver, string tag)
@@ -70,9 +68,6 @@ namespace Khaliduo.HR
             if (operation != "--station" || !String.Equals(Console.ReadLine(), tag, StringComparison.Ordinal)) return 9;
             var service = new StationDriver(driver, tag);
             service.through = long.Parse(Console.ReadLine(), CultureInfo.InvariantCulture);
-            service.count = int.Parse(Console.ReadLine(), CultureInfo.InvariantCulture);
-            long validUntil = long.Parse(Console.ReadLine(), CultureInfo.InvariantCulture);
-            service.nextDirectory = new DateTime(validUntil, DateTimeKind.Utc);
             // Do not leave an orphaned SDK session after a crash or Windows logoff.
             int parentGone = 0;
             var parent = new Thread(new ThreadStart(() => {
@@ -160,17 +155,11 @@ namespace Khaliduo.HR
         private void Tick(DateTime clock)
         {
             lock (pending) checking = true;
-            dynamic sdk = driver;
-            int registered = 0;
-            if (count == 0 || DateTime.UtcNow >= nextDirectory ||
-                (sdk.GetDeviceStatus(1, 2, ref registered) && registered != count))
-            {
-                var list = RosterReader.Read(driver);
-                if (Tag(driver) != tag) throw new IOException();
-                count = list.Length;
-                nextDirectory = DateTime.UtcNow.AddHours(6);
-                Send(new Reading { Clock = clock.Ticks, People = list, Mode = "directory" });
-            }
+            // The attendance callback does not report name edits or equal-count replacements.
+            // Tick runs serially on the SDK thread. A partial directory never leaves the helper.
+            var list = RosterReader.Read(driver);
+            if (Tag(driver) != tag) throw new IOException();
+            Send(new Reading { Clock = clock.Ticks, People = list });
             var now = CairoNow();
             var batch = new List<Punch>();
             if (Math.Abs((clock - now).TotalMinutes) > 5) mode = "clock";
