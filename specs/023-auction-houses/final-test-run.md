@@ -191,7 +191,7 @@ cd backend
 python -m mypy app
 ```
 
-It reports no error in the auction house files. The rest are in older code: 538 on 30 Dec 2026, and 7 more that came with `main`'s
+It reports no error in the auction house files. The rest are in older code: 538 on 30 Dec 2026, and 14 more that came with `main`'s
 fingerprint pages.
 
 Backend:

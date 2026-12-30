@@ -16,7 +16,7 @@ import sys; s = sys.stdin.read().replace("\r", ""); i = s.index("<<\x27PY\x27\n"
 print("\n".join(line[10:] for line in s[i : s.index("\n          PY\n", i)].split("\n")))' > /tmp/workflow.py; python3 - "$(commit main)" < /tmp/workflow.py; }
 deploy() { local s=$SECONDS; "$1" > "$2" 2>&1; code=$?; echo "  deploy ended with $code after $((SECONDS - s)) s"; }
 facts() { grep -hE "^(MIGRATION FAILED|DATABASE_REVISION|FAILED_MIGRATION|The old code|The API|THE )" "$1" | sed 's/^/  | /'; }
-smoke() { python3 /r/smoke.py "$1" "${2:-}" | tee /tmp/smoke.txt | sed 's/^/  | /'; grep -q "WRONG: 0" /tmp/smoke.txt && { [ -z "${2:-}" ] || grep -q "before the upgrade: none" /tmp/smoke.txt; } || wrong=1; }
+smoke() { python3 /r/smoke.py "$1" ${2:+"$2"} | tee /tmp/smoke.txt | sed 's/^/  | /'; grep -q "WRONG: 0" /tmp/smoke.txt && { [ -z "${2:-}" ] || grep -q "before the upgrade: none" /tmp/smoke.txt; } || wrong=1; }
 on_the_old_code() { check "code" "$(git -C $R rev-parse HEAD)" "$OLD"; check "revision" "$(revision)" "$1"; health; check "api" "$(systemctl is-active khaliduo-api)" active; smoke /tmp/after.json /tmp/before.json; }
 
 cp /r/systemctl /usr/local/bin/systemctl; chmod 755 /usr/local/bin/systemctl
