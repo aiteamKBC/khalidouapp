@@ -1,4 +1,5 @@
 import { trackingNowMs, trackingNowDate } from "../electron/services/trackingClock";
+import { terminalBadge } from "./ui/shell/terminalBadge";
 import { observeServerTime } from "../electron/services/trackingClock";
 import {
   useCallback,
@@ -1919,6 +1920,10 @@ function App() {
         isOpeningDashboard={isOpeningDashboard}
         statusText={status.trackingHealth?.tracking.state === "interrupted" ? status.trackingHealth.tracking.label : statusText}
         timerLabel={formatDuration(displayedTimerSeconds)}
+        punch={status.enrolled && summaryIsCurrent ? terminalBadge(
+          status.todayTimeline?.terminal_punch, status.deviceId, workdayTimezone,
+          displayNowMs, status.connectionStatus === "online",
+        ) : null}
         tone={status.trackingHealth?.tracking.state === "interrupted" ? "stopped" : timerTone}
         updateLabel={updateButtonLabel}
         updateTitle={

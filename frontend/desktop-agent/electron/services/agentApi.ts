@@ -373,6 +373,7 @@ export type AgentPeriodSummary = {
 };
 
 export type AgentWorkdayTimeline = {
+  terminal_punch?: import("./terminalPunch.js").TerminalPunch | null;
   date: string;
   timezone: string;
   first_started_at: string | null;

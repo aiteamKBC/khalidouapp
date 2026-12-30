@@ -1,6 +1,7 @@
 import logoUrl from "../assets/khaliduo-logo.png";
 import type { Mode, Skin } from "../theme/skin";
 import { ThemePicker } from "./ThemePicker";
+import type { TerminalBadge } from "./terminalBadge";
 
 export type ShellView =
   | "home"
@@ -35,6 +36,7 @@ type Props = {
   statusText: string;
   /** App.tsx formatDuration(displayedTimerSeconds), unchanged. */
   timerLabel: string;
+  punch?: TerminalBadge | null;
   tone: ShellTone;
   updateLabel: string;
   updateTitle: string;
@@ -158,6 +160,13 @@ export function TopBar(props: Props) {
             {enrolled ? <span className="app-num flex-none font-semibold text-ink">{timerLabel}</span> : null}
           </span>
 
+          {enrolled && props.punch ? (
+            <span className="app-terminal-badge" data-punch={props.punch.tone}
+                  title={props.punch.title} aria-label={props.punch.title} role="img" tabIndex={0}>
+              <i className="ri-fingerprint-line" aria-hidden="true" />
+              <span aria-hidden="true">{props.punch.title}</span>
+            </span>
+          ) : null}
           {enrolled ? (
             <button
               type="button"

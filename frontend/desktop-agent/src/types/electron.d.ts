@@ -210,6 +210,7 @@ export type AgentPeriodSummary = {
 };
 
 export type WorkdayTimeline = {
+  terminal_punch?: import("../../electron/services/terminalPunch").TerminalPunch | null;
   date: string;
   timezone: string;
   first_started_at: string | null;
