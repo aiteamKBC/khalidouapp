@@ -178,6 +178,7 @@ Closing that gap means changing the screenshot code, which you asked not to touc
 | The old code comes back after any failure before the migrations are done, not only after a failed migration. | A failed download of packages left the new code on the server for the next restart. |
 | Files changed by hand on the server are never overwritten. The API then stays stopped. | They may matter, and the wrong code must not start. |
 | The fourth migration is called `20261230_000097_lots`. | `main` got a migration with exactly that number on the same day. |
+| The gate's list of required tests now names seven tests as they are called today. | Survey storage and exams were rewritten on `main` in December and the list was not. A full gate run could not pass on `main` either. No test was changed, and one more was added to the list: the lock after wrong exam codes. |
 | The test database does not wait for the disk. | It is thrown away after each run. Waiting caused the stall. |
 
 ## Settings checked against the server
