@@ -97,17 +97,21 @@ def test_employee_task_preview_does_not_load_task_relationships(team_client):
     assert len(queries) <= 5
 
 
-def test_employee_task_preview_leaves_out_archived_work_and_is_empty_while_houses_are_off(
+def test_employee_task_preview_leaves_out_archived_and_finished_work_and_is_empty_while_houses_are_off(
     team_client, monkeypatch
 ):
     client, data = team_client
     employee = data["employee_a"]
     with data["session_factory"]() as db:
-        for name, status in (("Kept", "active"), ("Archived", "archived")):
+        for name, status, stage in (
+            ("Kept", "active", "working"),
+            ("Archived", "archived", "working"),
+            ("Finished", "active", "done"),
+        ):
             db.add(
                 Task(
                     company_id=employee.company_id, house_id=data["house_a"].id, name=name,
-                    status=status, assignee_employee_id=employee.id,
+                    status=status, stage=stage, assignee_employee_id=employee.id,
                 )
             )
         db.commit()

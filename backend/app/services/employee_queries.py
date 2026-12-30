@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.domain.auction_houses.board import DONE
 from app.models import (
     AdminUser,
     AuctionHouse,
@@ -14,7 +15,7 @@ from app.models import (
 
 
 def employee_task_preview(db: Session, admin: AdminUser, employee_id: UUID) -> dict:
-    """House work this person holds. Every manager with rights over them sees it, whatever the team."""
+    """House work this person still has to finish. Every manager with rights over them sees it, whatever the team."""
     if not settings.auction_houses_enabled:
         return {"items": [], "total": 0}
     rows = db.execute(
@@ -26,6 +27,7 @@ def employee_task_preview(db: Session, admin: AdminUser, employee_id: UUID) -> d
         .where(
             Task.company_id == admin.company_id,
             Task.status == "active",
+            Task.stage != DONE,
             Task.assignee_employee_id == employee_id,
         )
         .order_by(Task.deadline.asc().nulls_last(), Task.name, Task.id)

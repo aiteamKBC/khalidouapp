@@ -430,9 +430,11 @@ function EmployeeDetailPage() {
                         <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold capitalize text-primary">
                           {task.stage.replace(/_/g, " ")}
                         </span>
-                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold capitalize text-muted-foreground">
-                          {task.priority}
-                        </span>
+                        {task.priority && (
+                          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold capitalize text-muted-foreground">
+                            {task.priority}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}

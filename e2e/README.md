@@ -357,3 +357,14 @@ The only app change is `KHALIDUO_E2E_USER_DATA_DIR` in `electron/main.ts`. It is
 - **Auto-update and installer:** these only run in a packaged build and install silently. They are covered by unit tests.
 - **Real hardware input-probe checks, real screenshots, and the tray menu UI.** The real input-monitor logic is covered by behavior/property tests with deterministic reports.
 - **Midnight rollover:** covered by backend pytest and desktop timezone/property tests.
+
+## A tracker of an earlier version
+
+People update their trackers over days, so a new server also has to serve the old ones. Build the earlier version in a
+worktree of its own (`npm ci`, then `npm run build` in `frontend/desktop-agent`), start the stack here, and run:
+
+```
+E2E_REUSE_STACK=1 KHALIDUO_E2E_DESKTOP_DIR=<worktree>/frontend/desktop-agent npx playwright test --project=old-tracker
+```
+
+It is not part of the gate: the gate tests one version of the source.

@@ -314,6 +314,8 @@ The deploy, in a local Linux container (needs Docker):
 bash e2e/deploy/rehearse.sh
 ```
 
+An installed tracker of an earlier version against this server: `e2e/README.md`, last section.
+
 ## To check by hand, not yet verified
 
 - **Windows notification click.** In an installed build, hide the tracker to the

@@ -23,6 +23,8 @@ export default defineConfig({
     { name: "desktop", testDir: "./desktop" },
     { name: "web", testDir: "./web" },
     { name: "chaos", testDir: "./chaos" },
+    // By hand, with KHALIDUO_E2E_DESKTOP_DIR: an earlier tracker against this server. See e2e/README.md.
+    { name: "old-tracker", testDir: "./old-tracker" },
     // The full workday runs as one ordered, serial file with a long budget.
     { name: "journey", testDir: "./journey", timeout: 30 * 60_000 },
   ],
