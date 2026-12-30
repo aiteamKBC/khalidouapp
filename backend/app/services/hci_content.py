@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, aliased, undefer
 from app.core.exceptions import ApiError
 from app.core.hci_encryption import decrypt_assessor, encrypt_assessor
 from app.core.hci_content_identity import content_fingerprint
+from app.domain.assessments.families import ai_locked
 from app.domain.hci.content import assessor_matches, preparation_problems
 from app.models.hci_content import (
     HciAssessorMaterial,
@@ -173,6 +174,7 @@ def create_instrument(db: Session, context: HciContext, payload: InstrumentCreat
     instrument = HciInstrument(
         company_id=context.admin.company_id, **payload.model_dump(), is_active=True, revision=1
     )
+    instrument.ai_excluded = ai_locked(instrument.code, instrument.assessment_kind)
     db.add(instrument)
     # Assign the ID before recording the audit, with the shared safe conflict handling.
     from sqlalchemy.exc import IntegrityError

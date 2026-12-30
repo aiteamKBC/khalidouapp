@@ -113,10 +113,10 @@ test("second-level items per role", () => {
     "insights",
     "logs",
   ]);
-  assert.deepEqual(itemKeys(LEADER, "exams"), ["requests", "assignments"]);
+  assert.deepEqual(itemKeys(LEADER, "exams"), ["requests", "assignments", "schedule"]);
   assert.deepEqual(itemKeys(LEADER, "tests"), ["bank", "import"]);
   assert.deepEqual(itemKeys(LEADER, "results"), ["results", "grid", "marking", "plans"]);
-  assert.deepEqual(itemKeys(LEADER_MARKING_ONLY, "exams"), ["assignments"]);
+  assert.deepEqual(itemKeys(LEADER_MARKING_ONLY, "exams"), ["assignments", "schedule"]);
   assert.deepEqual(itemKeys(LEADER_MARKING_ONLY, "results"), ["marking"]);
   assert.deepEqual(itemKeys(HR_NO_CANDIDATES, "candidates"), []);
 });

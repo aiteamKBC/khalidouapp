@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, undefer
 
+from app.domain.assessments.open_schedule import WELLBEING_CODES
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.domain.hci.analytics import MIN_COHORT, aggregate_groups, differencing_safe, valid_entry
@@ -30,7 +31,7 @@ def _scope(context, statement):
     if "hci.results.restricted" not in context.capabilities:
         statement = statement.where(HciReportRelease.classification == "identified")
     if "hci.wellbeing.view" not in context.capabilities:
-        statement = statement.where(HciReportRelease.instrument_code != "MWB")
+        statement = statement.where(HciReportRelease.instrument_code.not_in(WELLBEING_CODES))
     return statement
 
 
@@ -84,7 +85,7 @@ def create_release(db: Session, context: HciContext, campaign_id: UUID):
     campaign = campaign_or_404(db, context, campaign_id, lock=True)
     if campaign.classification == "restricted":
         context.require("hci.results.restricted")
-    if campaign.instrument_code == "MWB":
+    if campaign.instrument_code in WELLBEING_CODES:
         context.require("hci.wellbeing.view")
     if campaign.classification == "anonymous":
         raise ApiError(

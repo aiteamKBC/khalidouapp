@@ -1,0 +1,307 @@
+/* Spec 024: named schedules and the month calendar. Admin tokens only and
+   logical properties, so dark mode and Arabic follow. */
+
+/* ---- the form ---- */
+.admin-ui .qs-chosen {
+  display: grid;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+}
+.admin-ui .qs-chosen li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.admin-ui .qs-chosen li + li {
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .qs-chosen b {
+  display: block;
+  font-weight: 500;
+}
+.admin-ui .qs-chosen small {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-icon-button:hover {
+  background: var(--admin-soft);
+  color: var(--admin-ink);
+}
+.admin-ui .qs-icon-button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+  outline-offset: 1px;
+}
+.admin-ui .qs-preview {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--admin-soft);
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .qs-preview h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.admin-ui .qs-windows {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 18px;
+  list-style: decimal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the list ---- */
+.admin-ui .qs-schedule {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.admin-ui .qs-schedule-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-ui .qs-schedule-head h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.admin-ui .qs-schedule-next {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .qs-schedule-next[data-state="open"] {
+  font-weight: 600;
+  color: var(--admin-green);
+}
+.admin-ui .qs-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-facts b {
+  font-weight: 500;
+  color: var(--admin-ink);
+}
+.admin-ui .qs-schedule[data-status="ended"] {
+  background: transparent;
+}
+.admin-ui .qs-test-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .qs-test-chip small {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-test-chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: -6px;
+  border-radius: 999px;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-test-chip button:hover {
+  background: var(--admin-soft);
+  color: var(--admin-ink);
+}
+.admin-ui .qs-test-chip button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+}
+
+/* ---- the month ---- */
+.admin-ui .qs-month-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.admin-ui .qs-month-bar h2 {
+  min-width: 10rem;
+  margin: 0;
+  font-size: 16px;
+  text-align: center;
+}
+.admin-ui [dir="rtl"] .qs-flip {
+  transform: scaleX(-1);
+}
+.admin-ui .qs-month {
+  overflow: hidden;
+  font-size: 12.5px;
+}
+.admin-ui .qs-month[data-stale="true"] {
+  opacity: 0.6;
+}
+.admin-ui .qs-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  border-top: 1px solid var(--admin-line);
+}
+.admin-ui .qs-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.admin-ui .qs-week-names {
+  border-top: 0;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-week-names span {
+  padding: 8px;
+}
+.admin-ui .qs-day {
+  padding: 4px 8px;
+  border-inline-end: 1px solid var(--admin-line-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-ink-2);
+}
+.admin-ui .qs-day[data-out="true"] {
+  background: var(--admin-hover);
+  color: var(--admin-faint);
+}
+.admin-ui .qs-day[data-today="true"] b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin: -2px 0 0 -4px;
+  border-radius: 999px;
+  background: var(--admin-pink);
+  color: var(--admin-card);
+}
+.admin-ui .qs-open {
+  align-self: center;
+  z-index: 1;
+  margin-inline: 0;
+  padding: 2px 8px;
+  overflow: hidden;
+  background: var(--admin-solid);
+  color: #fff;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* The name cuts at its own end, also when it is written the other way. */
+.admin-ui .qs-open bdi {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-ui .qs-open[data-start="true"] {
+  margin-inline-start: 4px;
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
+}
+.admin-ui .qs-open[data-end="true"] {
+  margin-inline-end: 4px;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+.admin-ui .qs-load {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 8px 14px;
+  border-inline-start: 1px solid var(--admin-line);
+}
+.admin-ui .qs-load b {
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui .qs-load small {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+@media (max-width: 760px) {
+  .admin-ui .qs-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-ui .qs-week-names > span:last-child {
+    display: none;
+  }
+  .admin-ui .qs-load {
+    padding: 6px 8px 10px;
+    border-inline-start: 0;
+  }
+  .admin-ui .qs-day,
+  .admin-ui .qs-week-names span {
+    padding-inline: 4px;
+  }
+}
+
+/* ---- who gets how many: one hue, darker = more; the number is always there ---- */
+.admin-ui .qs-heat td[data-step] {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-ink);
+}
+.admin-ui .qs-heat td[data-step] span {
+  display: block;
+  min-width: 44px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.admin-ui .qs-heat td[data-step="0"] {
+  color: var(--admin-muted);
+}
+.admin-ui .qs-heat td[data-step="1"] span {
+  background: color-mix(in srgb, var(--admin-plum-2) 12%, var(--admin-card));
+}
+.admin-ui .qs-heat td[data-step="2"] span {
+  background: color-mix(in srgb, var(--admin-plum-2) 24%, var(--admin-card));
+}
+.admin-ui .qs-heat td[data-step="3"] span {
+  background: color-mix(in srgb, var(--admin-plum-2) 38%, var(--admin-card));
+}
+.admin-ui .qs-heat td[data-step="4"] span {
+  background: color-mix(in srgb, var(--admin-plum-2) 52%, var(--admin-card));
+}
+.admin-ui .qs-heat th:not(:first-child):not(.qs-text) {
+  text-align: center;
+}
+
+/* ---- choosing a schedule ---- */
+.admin-ui .qs-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.admin-ui .qs-choice + .qs-choice {
+  border-top: 1px solid var(--admin-line-2);
+}
+.admin-ui .qs-choice:hover {
+  background: var(--admin-hover);
+}

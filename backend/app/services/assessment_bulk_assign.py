@@ -9,18 +9,20 @@ from the web (inline up to 200 people, the worker beyond). Validation, the
 leader limits, grants and the audit entry are the
 engine's own:
 
-- HR and General Admin: any test, any people or team.
+- HR and General Admin: any test, any people, teams or everyone.
 - A team leader: only tests he wrote, only people in teams he leads, never
-  candidates, never everyone (the audience is always named people or one team).
+  candidates, never everyone.
 - The author of a test is reached like anyone else (owner, 14 Dec).
 - Nobody archived, deleted or not hired is ever reached (audience engine).
 
-The preview lists per-test refusals; the save refuses the whole request when
-any test is refused, and when the reach differs from the one the screen showed
-(409 ``ASSESSMENT_REACH_CHANGED``).
+Spec 024: a test that cannot be assigned, or is already assigned to the same
+people this month, is listed with its reason and the others are assigned. The
+save still refuses as a whole when the reach differs from the one the screen
+showed (409 ``ASSESSMENT_REACH_CHANGED``) or nothing is left to assign
+(422 ``ASSESSMENT_BULK_NOTHING``).
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -29,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.domain.assessments import assignment_rules as policy
 from app.domain.assessments import audience as audience_rules
+from app.domain.assessments import schedules
 from app.models import Employee, Team, TeamMember
 from app.models.assessments import AssessmentAssignmentRule
 from app.models.hci_content import HciInstrument
@@ -37,101 +40,79 @@ from app.services import assessment_audience as audiences
 from app.services import assessment_delivery as delivery
 from app.services import assessment_exams as exams
 from app.services import assessment_rules as rules
+from app.services import assessment_test_checks as checks
 from app.services.assessment_access import AssessmentAccess
 from app.services.hci_foundation import commit
 
 Rule = AssessmentAssignmentRule
 PREVIEW_PEOPLE = 50
 
-NOT_FOUND = "This test was not found."
-NOT_YOURS = "You can assign only tests you wrote."
-ARCHIVED = "This test is archived."
-STAFF_SURVEY = "The staff survey always goes to everyone."
-UNPUBLISHED = "Publish this test before assigning it."
-
 
 @dataclass
 class Plan:
     scope: audiences.Scope
     audience: audience_rules.Audience
-    accepted: list[HciInstrument] = field(default_factory=list)
-    refused: list[dict] = field(default_factory=list)
-    counts: dict[UUID, int] = field(default_factory=dict)
-    reach: int = 0
+    checked: checks.Checked
+    reach: int
+
+
+def _team_ids(payload: BulkAssign) -> list[UUID]:
+    return [payload.team_id] if payload.team_id is not None else (payload.team_ids or [])
 
 
 def _audience(payload: BulkAssign) -> audience_rules.Audience:
-    if payload.team_id is not None:
-        condition = audience_rules.Condition("teams", team_ids=(payload.team_id,))
+    if payload.everyone:
+        return audience_rules.EVERYONE
+    team_ids = tuple(dict.fromkeys(_team_ids(payload)))
+    if team_ids:
+        condition = audience_rules.Condition("teams", team_ids=team_ids)
     else:
         ids = tuple(dict.fromkeys(payload.employee_ids or ()))
         condition = audience_rules.Condition("people", employee_ids=ids)
     return audience_rules.Audience(include=(audience_rules.Clause((condition,)),))
 
 
-def _check_team(db: Session, access: AssessmentAccess, team_id: UUID | None) -> None:
-    if team_id is None:
+def _check_teams(db: Session, access: AssessmentAccess, team_ids: list[UUID]) -> None:
+    ids = set(team_ids)
+    if not ids:
         return
-    found = db.scalar(
+    found = db.scalars(
         select(Team.id).where(
-            Team.id == team_id, Team.company_id == access.admin.company_id, Team.status == "active"
+            Team.id.in_(ids), Team.company_id == access.admin.company_id, Team.status == "active"
         )
     )
-    if found is None:
+    if set(found) != ids:
         raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
 
 
-def _refusal(access: AssessmentAccess, instrument: HciInstrument | None, published: set) -> str:
-    if instrument is None:
-        return NOT_FOUND if access.is_hr else NOT_YOURS
-    if not (access.is_hr or access.wrote(instrument)):
-        return NOT_YOURS
-    if not instrument.is_active:
-        return ARCHIVED
-    if instrument.assessment_kind == "staff_survey":
-        return STAFF_SURVEY
-    if instrument.id not in published:
-        return UNPUBLISHED
-    return ""
-
-
-def _plan(db: Session, access: AssessmentAccess, payload: BulkAssign) -> Plan:
+def _plan(
+    db: Session, access: AssessmentAccess, payload: BulkAssign, *, lock: bool = False
+) -> Plan:
     """Check the audience against the caller's limits, then each test; count the reach."""
     scope = rules.scope_for(access)
     company = access.admin.company_id
-    _check_team(db, access, payload.team_id)
+    _check_teams(db, access, _team_ids(payload))
     audience = _audience(payload)
     # The engine's own leader checks: his teams only, named people must be
     # current members of them (so never candidates), never everyone.
     audiences.check_scope(audience, scope)
     rules._check_people(db, company, audience, scope)
-
-    found = {
-        row.id: row
-        for row in db.scalars(
-            select(HciInstrument).where(
-                HciInstrument.company_id == company,
-                HciInstrument.id.in_(payload.instrument_ids),
-            )
-        )
-    }
-    published = delivery.published_ids(db, company, list(found))
-    plan = Plan(scope=scope, audience=audience)
-    for instrument_id in payload.instrument_ids:
-        instrument = found.get(instrument_id)
-        reason = _refusal(access, instrument, published)
-        if reason:
-            plan.refused.append({"instrument_id": str(instrument_id), "reason": reason})
-        else:
-            plan.accepted.append(instrument)
-
-    plan.reach = audiences.count(db, company, audience, scope=scope)
-    for instrument in plan.accepted:
-        plan.counts[instrument.id] = plan.reach
-    return plan
+    # Assigned now, so it covers this month only.
+    month = schedules.local_month(delivery.now(), delivery.company_timezone(db, company))
+    checked = checks.check(
+        db,
+        access,
+        payload.instrument_ids,
+        audience,
+        schedules.Months(month),
+        publish_ready=payload.publish_ready,
+        lock=lock,
+    )
+    reach = audiences.count(db, company, audience, scope=scope)
+    return Plan(scope, audience, checked, reach)
 
 
-def _teams(db: Session, company_id: UUID, employee_ids: list[UUID]) -> dict[UUID, str]:
+def team_names_of(db: Session, company_id: UUID, employee_ids: list[UUID]) -> dict[UUID, str]:
     """employee id -> the name of his primary team when he is an active member, else the first."""
     if not employee_ids:
         return {}
@@ -179,7 +160,7 @@ def preview(db: Session, access: AssessmentAccess, payload: BulkAssign) -> dict:
         page_size=PREVIEW_PEOPLE,
         scope=plan.scope,
     )["items"]
-    teams = _teams(db, company, [UUID(row["employee_id"]) for row in listed])
+    teams = team_names_of(db, company, [UUID(row["employee_id"]) for row in listed])
     return {
         "reach": plan.reach,
         "people": [
@@ -190,7 +171,12 @@ def preview(db: Session, access: AssessmentAccess, payload: BulkAssign) -> dict:
             }
             for row in listed
         ],
-        "refused": plan.refused,
+        "refused": plan.checked.refused,
+        "skipped": plan.checked.skipped,
+        "to_publish": plan.checked.publish_rows(),
+        "needs_confirmation": policy.needs_confirmation(
+            plan.reach, plan.audience.is_everyone, None
+        ),
     }
 
 
@@ -208,6 +194,8 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
     rules.scope_for(access)
     company = access.admin.company_id
     ids = _rule_ids(company, payload)
+    # Two saves of the same tests wait here for each other.
+    checks.lock_instruments(db, company, payload.instrument_ids)
     if payload.request_key:
         previous = {
             row.instrument_id: row
@@ -227,16 +215,14 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
                         "reach": row.reached_count,
                     }
                     for row in previous.values()
-                ]
+                ],
+                "refused": [],
+                "skipped": [],
+                "published": [],
             }
-    plan = _plan(db, access, payload)
-    if plan.refused:
-        raise ApiError(
-            "ASSESSMENT_BULK_REFUSED",
-            "Some of these tests cannot be assigned. Remove them and try again.",
-            409,
-            {"refused": plan.refused},
-        )
+    plan = _plan(db, access, payload, lock=True)
+    if not plan.checked.accepted:
+        raise _nothing(plan.checked)
     if payload.confirmed_reach != plan.reach:
         raise ApiError(
             "ASSESSMENT_REACH_CHANGED",
@@ -249,15 +235,19 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
         raise ApiError("ASSESSMENT_AUDIENCE_INVALID", "Choose a due date in the future.", 422)
     exams.check_window(payload.available_from, payload.available_until, current)
 
-    created = []
-    for instrument in plan.accepted:
-        count = plan.counts[instrument.id]
+    # New people get it too, but not a test whose due date or window is fixed to today's people.
+    include_future = payload.everyone and payload.due_at is None and not _has_window(payload)
+
+    total = plan.reach * len(plan.checked.accepted)
+
+    def make(instrument: HciInstrument) -> dict:
         timing = RuleTiming(
             audience=plan.audience.as_json(),
             delivery="assigned",
             due_at=payload.due_at,
+            include_future=include_future,
             # The reach was confirmed above; the engine's own >50 check is met.
-            confirm_count=count,
+            confirm_count=plan.reach,
         )
         _, definition, saved_id, count = rules._prepare(db, access, timing, instrument)
         rule = Rule(
@@ -269,6 +259,7 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
             created_by_admin_user_id=access.admin.id,
             reached_count=0,
             revision=1,
+            created_at=current,
         )
         rules._apply(rule, timing, definition, saved_id)
         db.add(rule)
@@ -281,7 +272,7 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
             delivery.schedule_next(rule, current, outcome)
             delivery.refresh_reached(db, rule, instrument, current)
         else:
-            delivery.after_save(db, rule, instrument, current, audience_count=count)
+            delivery.after_save(db, rule, instrument, current, audience_count=total)
         exams.apply_rule_window(db, rule, payload.available_from, payload.available_until)
         rules._audit(
             db,
@@ -293,8 +284,25 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
             count=count,
             bulk=True,
         )
-        created.append(
-            {"rule_id": str(rule.id), "instrument_id": str(instrument.id), "reach": count}
-        )
+        return {"rule_id": str(rule.id), "instrument_id": str(instrument.id), "reach": count}
+
+    created, published = checks.create_each(db, access, plan.checked, make)
+    if not created:
+        db.rollback()
+        raise _nothing(plan.checked)
     commit(db)
-    return {"rules": created}
+    return {
+        "rules": created,
+        "refused": plan.checked.refused,
+        "skipped": plan.checked.skipped,
+        "published": published,
+    }
+
+
+def _nothing(checked: checks.Checked) -> ApiError:
+    return ApiError(
+        "ASSESSMENT_BULK_NOTHING",
+        "None of these tests can be assigned. See the reason beside each one.",
+        422,
+        {"refused": checked.refused, "skipped": checked.skipped},
+    )

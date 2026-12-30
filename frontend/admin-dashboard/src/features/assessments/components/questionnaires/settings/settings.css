@@ -1,0 +1,28 @@
+/* Spec 024: small parts of the settings page. */
+.admin-ui .qs-setting {
+  display: inline-block;
+  margin-inline-end: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--admin-soft);
+  color: var(--admin-ink);
+}
+.admin-ui .qs-switch {
+  display: flex;
+  gap: 4px;
+}
+.admin-ui .qs-switch button {
+  padding: 3px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--admin-ink-2);
+}
+.admin-ui .qs-switch button[aria-pressed="true"] {
+  border-color: var(--admin-plum-2);
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+.admin-ui .qs-switch button:focus-visible {
+  outline: 2px solid var(--admin-pink);
+}

@@ -5,6 +5,8 @@
 
 import type { AssessmentAccess, AssessmentKind, BankRow, Iso, Track, Uuid } from "./contracts";
 import type { TestDetail } from "./admin-types";
+import type { Family, FamilyGroup, FamilySettings } from "./questionnaire-settings";
+import type { Refused, Skipped, ToPublish } from "./schedules";
 
 // ---- enums -------------------------------------------------------------------
 
@@ -91,6 +93,8 @@ export type Rule = {
   created_at: Iso;
   updated_at: Iso;
   can_edit: boolean;
+  /** Spec 024: the named schedule that owns this rule; it is changed there. */
+  schedule?: { id: Uuid; name: string } | null;
 };
 
 /** The staff survey: always everyone, not a rule, shown read-only first. */
@@ -214,8 +218,14 @@ export type TestLimitsBody = Partial<{
 
 /** Test detail with the part C additions (absent on an older server). */
 export type TestDetailWithRules = TestDetail & { limits?: TestLimits; rules?: Rule[] };
+/** Test detail with spec 024's family settings (absent on an older server). */
+export type TestDetailWithFamily = TestDetail & Partial<FamilySettings>;
 /** Bank list row with the part C phrase (absent on an older server). */
-export type BankRowWithAudience = BankRow & { audience_phrase?: string };
+export type BankRowWithAudience = BankRow & {
+  audience_phrase?: string;
+  family?: Family | null;
+  family_group?: FamilyGroup | null;
+};
 
 // ---- labels -------------------------------------------------------------------
 
@@ -947,12 +957,21 @@ export const limitsChanged = (body: TestLimitsBody) =>
 /** From schemas/assessments.py (BULK_MAX_TESTS, BULK_MAX_PEOPLE). */
 export const BULK_LIMITS = { tests: 20, people: 500 } as const;
 
-export type BulkTarget = { employeeIds: string[] } | { teamId: string };
+export type BulkTarget =
+  | { employeeIds: string[] }
+  | { teamId: string }
+  | { teamIds: string[] }
+  /** Spec 024, HR only: every current employee, and people hired later. */
+  | { everyone: true };
 
 export type BulkAssignBody = {
   instrument_ids: string[];
   employee_ids?: string[];
   team_id?: string;
+  team_ids?: string[];
+  everyone?: boolean;
+  /** Spec 024: ready drafts are published in the same step. */
+  publish_ready?: boolean;
   due_at?: Iso | null;
   /** Spec 022: when an assigned exam can be opened (exams only). */
   available_from?: Iso | null;
@@ -963,52 +982,66 @@ export type BulkAssignSaveBody = BulkAssignBody & { confirmed_reach: number; req
 
 export type BulkPreview = {
   reach: number;
+  needs_confirmation?: boolean;
   /** The first 50 people, by name. */
   people: { employee_id: string; name: string; team: string | null }[];
-  /** Tests this admin may not assign, with the server's reason. */
-  refused: { instrument_id: string; reason: string }[];
+  /** Tests left alone, with the reason; the rest still go out. */
+  refused: Refused[];
+  /** Already assigned to the same people for the same time. */
+  skipped?: Skipped[];
+  to_publish?: ToPublish[];
 };
 
-export type BulkResult = { rules: { rule_id: string; instrument_id: string; reach: number }[] };
+export type BulkResult = {
+  rules: { rule_id: string; instrument_id: string; reach: number }[];
+  refused?: Refused[];
+  skipped?: Skipped[];
+  published?: Uuid[];
+};
 
 /** The preview/save body; `dueOn` is a local day ("" = no due date). */
 export function bulkBody(target: BulkTarget, testIds: string[], dueOn: string): BulkAssignBody {
   const body: BulkAssignBody = { instrument_ids: [...new Set(testIds)] };
-  if ("teamId" in target) body.team_id = target.teamId;
+  if ("everyone" in target) body.everyone = true;
+  else if ("teamIds" in target) body.team_ids = [...new Set(target.teamIds)];
+  else if ("teamId" in target) body.team_id = target.teamId;
   else body.employee_ids = [...new Set(target.employeeIds)];
   const due = dueOn ? dayToIso(dueOn, true) : null;
   if (due) body.due_at = due;
   return body;
 }
 
+export type BulkIssue =
+  | "tests_none"
+  | "tests_many"
+  | "people_none"
+  | "people_many"
+  | "team_none"
+  | "due_format"
+  | "due_past";
+
 /** Why the choice can't be checked yet; `today` is the local day ("YYYY-MM-DD"). */
-export function bulkProblems(
+export function bulkIssues(
   target: BulkTarget,
   testIds: string[],
   dueOn: string,
   today: string,
-): string[] {
-  const problems: string[] = [];
+): BulkIssue[] {
+  const issues: BulkIssue[] = [];
   const tests = new Set(testIds).size;
-  if (tests === 0) problems.push("Choose at least one test.");
-  if (tests > BULK_LIMITS.tests) problems.push(`Choose at most ${BULK_LIMITS.tests} tests.`);
+  if (tests === 0) issues.push("tests_none");
+  if (tests > BULK_LIMITS.tests) issues.push("tests_many");
   if ("employeeIds" in target) {
     const people = new Set(target.employeeIds).size;
-    if (people === 0) problems.push("Choose at least one person.");
-    if (people > BULK_LIMITS.people)
-      problems.push(`Choose at most ${BULK_LIMITS.people} people at a time.`);
-  } else if (!target.teamId) problems.push("Choose a team.");
-  if (dueOn && !dayToIso(dueOn, true)) problems.push("Enter the due date as a full date.");
-  else if (dueOn && dueOn < today) problems.push("Choose a due date from today on.");
-  return problems;
+    if (people === 0) issues.push("people_none");
+    if (people > BULK_LIMITS.people) issues.push("people_many");
+  } else if ("teamIds" in target) {
+    if (target.teamIds.length === 0) issues.push("team_none");
+  } else if ("teamId" in target && !target.teamId) issues.push("team_none");
+  if (dueOn && !dayToIso(dueOn, true)) issues.push("due_format");
+  else if (dueOn && dueOn < today) issues.push("due_past");
+  return issues;
 }
-
-export const peopleCount = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
-export const testsCount = (count: number) => `${count} ${count === 1 ? "test" : "tests"}`;
-
-/** "This reaches 12 people" / "This reaches nobody". */
-export const reachText = (reach: number) =>
-  reach === 0 ? "This reaches nobody" : `This reaches ${peopleCount(reach)}`;
 
 /** The reach the server now counts after 409 ASSESSMENT_REACH_CHANGED, else null. */
 export function changedReach(details: Record<string, unknown> | undefined): number | null {

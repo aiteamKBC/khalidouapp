@@ -1,4 +1,4 @@
-// Access & tests by team: the same rules as Assignments, grouped by the teams
+// Settings, Tests by team: the same rules as Assignments, grouped by the teams
 // they name. Every change goes through the rule editor; there is no separate save.
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -13,20 +13,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/admin/table";
-import {
-  DELIVERY_TEXT,
-  RULE_STATUS_TEXT,
-  rulesByTeam,
-  teamsAudience,
-  type Rule,
-} from "../../model/assignments";
+import type { SettingsStrings } from "../../i18n/questionnaires-settings-en";
+import { rulesByTeam, teamsAudience, type Rule } from "../../model/assignments";
 import { useAudienceOptions, useRules } from "../../queries/assignments";
-import { Empty, ErrorNote } from "./AdminParts";
+import { LoadError } from "../questionnaires/assign/states";
+import { useAssignStrings } from "../questionnaires/assign/strings";
+import { Empty } from "./AdminParts";
 import { RuleEditorDialog } from "./RuleEditor";
 
 const LIMIT = 100;
+type Strings = SettingsStrings["byTeam"];
 
-export function RulesByTeam() {
+export function RulesByTeam({ s }: { s: Strings }) {
+  const { t } = useAssignStrings();
   const rules = useRules({
     status: "",
     delivery: "",
@@ -43,31 +42,31 @@ export function RulesByTeam() {
     <Card className="p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
         <div>
-          <h2 className="text-sm font-semibold">Tests by team</h2>
+          <h2 className="text-sm font-semibold">{s.title}</h2>
           <p className="text-xs text-muted-foreground">
-            Which tests reach each team, and how. Open a test to change who gets it; the full list
-            with counts is in{" "}
+            {s.intro}{" "}
             <Link to="/assessments/assignments" className="underline underline-offset-4">
-              Assignments
+              {s.link}
             </Link>
-            .
           </p>
         </div>
       </div>
       {rules.isPending || options.isPending ? (
         <p role="status" className="p-5 text-sm text-muted-foreground">
-          Loading tests by team…
+          {s.loading}
         </p>
       ) : failed && (!rules.data || !options.data) ? (
         <div className="p-4">
-          <ErrorNote
+          <LoadError
+            t={t}
             error={failed.error}
-            subject="tests by team"
+            subject={s.subject}
             retry={() => void failed.refetch()}
           />
         </div>
       ) : rules.data && options.data ? (
         <Overview
+          s={s}
           rules={rules.data.items.filter((rule) => rule.status !== "ended")}
           total={rules.data.total}
           teams={options.data.teams}
@@ -86,11 +85,13 @@ export function RulesByTeam() {
 }
 
 function Overview({
+  s,
   rules,
   total,
   teams,
   edit,
 }: {
+  s: Strings;
   rules: Rule[];
   total: number;
   teams: { id: string; name: string }[];
@@ -100,7 +101,7 @@ function Overview({
   if (teams.length === 0)
     return (
       <div className="p-4">
-        <Empty title="No teams yet">Create teams in Teams first.</Empty>
+        <Empty title={s.noTeams}>{s.noTeamsHint}</Empty>
       </div>
     );
   return (
@@ -109,19 +110,19 @@ function Overview({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-48">Team</TableHead>
-              <TableHead>Tests</TableHead>
-              <TableHead className="text-right">
-                <span className="sr-only">Add</span>
+              <TableHead className="w-48">{s.team}</TableHead>
+              <TableHead>{s.tests}</TableHead>
+              <TableHead className="text-end">
+                <span className="sr-only">{s.add}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {grouped.everyone.length > 0 ? (
               <TableRow>
-                <TableCell className="font-medium">Everyone</TableCell>
+                <TableCell className="font-medium">{s.everyone}</TableCell>
                 <TableCell>
-                  <Chips rules={grouped.everyone} edit={edit} />
+                  <Chips s={s} rules={grouped.everyone} edit={edit} />
                 </TableCell>
                 <TableCell />
               </TableRow>
@@ -131,19 +132,19 @@ function Overview({
                 <TableCell className="font-medium">{team.name}</TableCell>
                 <TableCell>
                   {teamRules.length === 0 ? (
-                    <span className="text-sm text-muted-foreground">No tests</span>
+                    <span className="text-sm text-muted-foreground">{s.none}</span>
                   ) : (
-                    <Chips rules={teamRules} edit={edit} />
+                    <Chips s={s} rules={teamRules} edit={edit} />
                   )}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-end">
                   <Button
                     size="sm"
                     variant="ghost"
-                    aria-label={`Add a test for ${team.name}`}
+                    aria-label={s.addFor(team.name)}
                     onClick={() => edit({ teamId: team.id })}
                   >
-                    <Plus className="h-4 w-4" /> Add
+                    <Plus className="h-4 w-4" /> {s.add}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -151,13 +152,11 @@ function Overview({
             {grouped.other.length > 0 ? (
               <TableRow>
                 <TableCell className="font-medium">
-                  Other audiences
-                  <div className="text-xs font-normal text-muted-foreground">
-                    Named people, job titles and other conditions
-                  </div>
+                  {s.other}
+                  <div className="text-xs font-normal text-muted-foreground">{s.otherHint}</div>
                 </TableCell>
                 <TableCell>
-                  <Chips rules={grouped.other} edit={edit} />
+                  <Chips s={s} rules={grouped.other} edit={edit} />
                 </TableCell>
                 <TableCell />
               </TableRow>
@@ -166,15 +165,21 @@ function Overview({
         </Table>
       </div>
       {total > LIMIT ? (
-        <p className="px-5 py-3 text-xs text-muted-foreground">
-          Showing the first {LIMIT} of {total} rules. See every one in Assignments.
-        </p>
+        <p className="px-5 py-3 text-xs text-muted-foreground">{s.first(LIMIT, total)}</p>
       ) : null}
     </>
   );
 }
 
-function Chips({ rules, edit }: { rules: Rule[]; edit: (target: { rule: Rule }) => void }) {
+function Chips({
+  s,
+  rules,
+  edit,
+}: {
+  s: Strings;
+  rules: Rule[];
+  edit: (target: { rule: Rule }) => void;
+}) {
   return (
     <ul className="asm-chips">
       {rules.map((rule) => (
@@ -184,14 +189,18 @@ function Chips({ rules, edit }: { rules: Rule[]; edit: (target: { rule: Rule }) 
             className="asm-test-chip"
             data-status={rule.status}
             title={`${rule.instrument.title}: ${rule.audience_phrase}`}
-            aria-label={`${rule.instrument.title} (${rule.instrument.code}), ${DELIVERY_TEXT[rule.delivery].toLowerCase()}. Edit who gets it`}
+            aria-label={
+              rule.schedule
+                ? s.inSchedule(rule.instrument.title, rule.instrument.code, rule.schedule.name)
+                : s.editWho(rule.instrument.title, rule.instrument.code, s.delivery[rule.delivery])
+            }
             onClick={() => edit({ rule })}
             disabled={!rule.can_edit}
           >
             {rule.instrument.code}
             <small>
-              {DELIVERY_TEXT[rule.delivery]}
-              {rule.status !== "active" ? `, ${RULE_STATUS_TEXT[rule.status].toLowerCase()}` : ""}
+              {rule.schedule?.name ?? s.delivery[rule.delivery]}
+              {rule.status !== "active" ? `, ${s.status[rule.status]}` : ""}
             </small>
           </button>
         </li>

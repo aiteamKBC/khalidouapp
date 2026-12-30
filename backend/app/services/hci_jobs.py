@@ -138,6 +138,7 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
         "delivery": "in_app_portal_email",
         "more_work_likely": bool(
             plans.get("more_work_likely")
+            or (open_track.get("assignment_rules") or {}).get("more_work_likely")
             or cycles.get("created")
             or cycles.get("missed_windows")
             or len(expired) == limit

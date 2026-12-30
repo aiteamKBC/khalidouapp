@@ -25,7 +25,7 @@ export function EmployeeSupport() {
         <article>
           <h3>The wellbeing check-in</h3>
           <p>
-            It opens on the 20th of each month. It is optional and private. While it is open,
+            It appears in your list when it opens. It is optional and private. While it is open,
             tracker screenshots pause.
           </p>
         </article>

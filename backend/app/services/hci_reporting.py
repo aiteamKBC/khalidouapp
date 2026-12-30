@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
+from app.domain.assessments.open_schedule import WELLBEING_CODES
 from app.core.exceptions import ApiError
 from app.core.hci_private import seal, unseal
 from app.models import Employee
@@ -33,7 +34,7 @@ def scoped_assignments(db: Session, context: HciContext, employee_id: UUID | Non
     if "hci.results.restricted" not in context.capabilities:
         query = query.where(HciCampaign.classification == "identified")
     if "hci.wellbeing.view" not in context.capabilities:
-        query = query.where(HciCampaign.instrument_code != "MWB")
+        query = query.where(HciCampaign.instrument_code.not_in(WELLBEING_CODES))
     if employee_id:
         query = query.where(HciAssignment.employee_id == employee_id)
     return apply_employee_scope(query, db, context.admin, Employee.id)

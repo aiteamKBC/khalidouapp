@@ -1,45 +1,52 @@
-// "Assign tests" from the People page, a person's profile or a team's Tests tab
-// (spec 015 section 6): several tests at once, one assigned rule per test
-// (POST /assessments/rules/bulk-assign). The reach is shown before saving and
-// always confirmed; the server checks every limit again.
-import { useState } from "react";
-import { Search, X } from "lucide-react";
+// Several tests at once, one assigned rule per test (POST
+// /assessments/rules/bulk-assign, specs 015 and 024). Opened for people or a
+// team (the tests are chosen here) or for tests ticked in the bank (the people
+// are chosen here). A test that can't go out never stops the others: each
+// refusal and each "already assigned" is listed with its reason.
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/admin/dialog";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { ApiClientError } from "../../api/http";
 import {
   BULK_LIMITS,
   bulkBody,
-  bulkProblems,
+  bulkIssues,
   changedReach,
   localDay,
-  peopleCount,
-  reachText,
-  testsCount,
   type BulkAssignBody,
   type BulkPreview,
   type BulkTarget,
 } from "../../model/assignments";
 import { NO_WINDOW, windowBody, ZONE_PENDING } from "../../model/own-device";
-import { useCompanyZone } from "../../queries/own-device";
+import {
+  assignableCount,
+  dayText,
+  listsFromError,
+  newAudience,
+  outcomeOf,
+  type AudienceDraft,
+  type FormTest,
+  type Outcome,
+} from "../../model/schedules";
 import { useAssessmentAccess } from "../../queries/access";
-import { usePublishedTests } from "../../queries/admin-bank";
 import { errorCode, newRequestKey } from "../../queries/admin-common";
-import { ruleErrorText, useBulkPreview, useRuleActions } from "../../queries/assignments";
-import { Field } from "./AdminParts";
-import { formatDay, useDebounced } from "./admin-ui";
-import type { PickedTest } from "./assignments-ui";
+import { useBulkPreview, useRuleActions } from "../../queries/assignments";
+import { useCompanyZone } from "../../queries/own-device";
+import { AudiencePicker } from "../questionnaires/assign/AudiencePicker";
+import { QuestionnaireDialog } from "../questionnaires/assign/dialog";
+import { OutcomeDialog } from "../questionnaires/assign/OutcomeDialog";
+import { failureDetails, failureText, useAssignStrings } from "../questionnaires/assign/strings";
+import { TestChecklist } from "../questionnaires/assign/TestChecklist";
+import { TestLists } from "../questionnaires/assign/TestLists";
 import { ExamWindowFields } from "./ExamWindowFields";
+import { Field } from "./AdminParts";
+
+const targetOf = (audience: AudienceDraft): BulkTarget =>
+  audience.who === "everyone"
+    ? { everyone: true }
+    : audience.who === "teams"
+      ? { teamIds: audience.teamIds }
+      : { employeeIds: audience.employeeIds };
 
 /** Spec 022: the exam window joins the body only when one is set. */
 function withWindow(
@@ -51,423 +58,362 @@ function withWindow(
   return body;
 }
 
-type Step = "choose" | "confirm";
-
 export function AssignTestsDialog({
-  target,
+  target: fixedTarget,
   who,
+  tests: fixedTests,
   close,
   onDone,
 }: {
-  target: BulkTarget;
-  /** "Sara Ali", "12 people" or "Sales", for the title. */
-  who: string;
+  /** People or a team already chosen; the tests are chosen here. */
+  target?: BulkTarget;
+  /** "Sara Ali" or "Sales", for the title; several people are counted instead. */
+  who?: string;
+  /** Tests ticked in the bank; the people are chosen here. */
+  tests?: FormTest[];
   close: () => void;
   onDone?: () => void;
 }) {
+  const { t, language } = useAssignStrings();
+  const s = t.dialog;
+  const isHr = Boolean(useAssessmentAccess().data?.is_hr);
   const actions = useRuleActions();
-  const [tests, setTests] = useState<PickedTest[]>([]);
+  const [tests, setTests] = useState<FormTest[]>(fixedTests ?? []);
+  const [audience, setAudience] = useState(() => newAudience(isHr));
+  const target = fixedTarget ?? targetOf(audience);
   const [dueOn, setDueOn] = useState("");
   const [slot, setSlot] = useState(NO_WINDOW);
   const zone = useCompanyZone();
-  const timing = windowBody(slot.from, slot.until, zone.timeZone);
-  const [step, setStep] = useState<Step>("choose");
+  // The window is for exams; it goes (with what was typed) when none is chosen.
+  const hasExam = tests.some((test) => test.track !== "open");
+  const timing = windowBody(
+    hasExam ? slot.from : "",
+    hasExam ? slot.until : "",
+    hasExam ? zone.timeZone : "UTC",
+  );
+  const [step, setStep] = useState<"choose" | "confirm">("choose");
   const [error, setError] = useState<string | null>(null);
-  const [requestKey, setRequestKey] = useState(newRequestKey);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // One key for the dialog's whole life, and a lock set in the click itself:
+  // neither a double click nor a retry after a lost answer assigns twice.
+  const [requestKey] = useState(newRequestKey);
+  const sending = useRef(false);
+
   const today = localDay(new Date().toISOString());
   const testIds = tests.map((test) => test.id);
-  const problems = [...bulkProblems(target, testIds, dueOn, today), ...timing.problems];
-  // The window fields say themselves that the zone is loading.
-  const shownProblems = problems.filter((problem) => problem !== ZONE_PENDING);
+  const issues = bulkIssues(target, testIds, dueOn, today);
+  const problems = [
+    ...issues.map((issue) => t.issues[issue]),
+    // The window fields say themselves that the zone is loading.
+    ...timing.problems
+      .filter((problem) => problem !== ZONE_PENDING)
+      .map((problem) => t.windowFields.problems[problem] ?? problem),
+  ];
   const body =
-    problems.length === 0 ? withWindow(bulkBody(target, testIds, dueOn), timing.body) : null;
+    issues.length === 0 && timing.problems.length === 0
+      ? withWindow({ ...bulkBody(target, testIds, dueOn), publish_ready: true }, timing.body)
+      : null;
   const preview = useBulkPreview(body);
   const shown = preview.settling ? undefined : preview.data;
-  const ready =
-    body !== null &&
-    shown !== undefined &&
-    !preview.isFetching &&
-    shown.refused.length === 0 &&
-    shown.reach > 0;
+  const going = assignableCount(tests.length, shown);
+  const ready = body !== null && shown !== undefined && !preview.isFetching && going > 0;
   const saving = actions.bulk.isPending;
+  const reach = t.people(shown?.reach ?? 0);
+  const touched = fixedTests
+    ? audience.teamIds.length + audience.employeeIds.length > 0
+    : tests.length > 0;
 
-  const toggle = (test: PickedTest, on: boolean) =>
-    setTests((current) => [...current.filter((row) => row.id !== test.id), ...(on ? [test] : [])]);
+  const title = fixedTarget
+    ? s.title(
+        "employeeIds" in fixedTarget && (fixedTarget.employeeIds.length > 1 || !who)
+          ? t.people(fixedTarget.employeeIds.length)
+          : (who ?? ""),
+      )
+    : s.titleTests(t.tests(tests.length));
 
   const save = () => {
-    if (!body || !shown) return;
+    if (!body || !shown || sending.current) return;
+    sending.current = true;
     setError(null);
     actions.bulk.mutate(
       { ...body, confirmed_reach: shown.reach, request_key: requestKey },
       {
         onSuccess: (result) => {
-          toast.success(`${testsCount(result.rules.length)} assigned to ${who}.`);
+          const done = outcomeOf(tests, {
+            assignedIds: result.rules.map((rule) => rule.instrument_id),
+            published: result.published,
+            skipped: result.skipped,
+            refused: result.refused,
+          });
           onDone?.();
+          if (done.published.length + done.skipped.length + done.refused.length > 0) {
+            setOutcome(done);
+            return;
+          }
+          toast.success(s.done(t.tests(done.assigned.length)));
           close();
         },
         onError: (failure) => {
-          // Nothing was saved: the next try is a new request.
-          setRequestKey(newRequestKey());
-          setStep("choose");
           const code = errorCode(failure);
-          const details = failure instanceof ApiClientError ? failure.details : undefined;
-          if (code === "ASSESSMENT_REACH_CHANGED") {
-            const reach = changedReach(details);
-            setError(
-              reach === null
-                ? "Who this reaches has changed. Check the list and review again."
-                : `Who this reaches has changed: it now reaches ${peopleCount(reach)}. Check the list and review again.`,
-            );
-          } else if (code === "ASSESSMENT_BULK_REFUSED") {
-            setError("Some tests can't be assigned. Remove them and try again.");
-          } else {
-            setError(ruleErrorText(failure, "Couldn't assign the tests."));
+          const details = failureDetails(failure);
+          if (code === "ASSESSMENT_BULK_NOTHING") {
+            setOutcome(outcomeOf(tests, { assignedIds: [], ...listsFromError(details) }));
+            return;
           }
+          setStep("choose");
+          if (code === "ASSESSMENT_REACH_CHANGED") {
+            const count = changedReach(details);
+            setError(s.changed(count === null ? null : t.people(count)));
+          } else setError(failureText(t, failure, s.failed));
           void preview.refetch();
+        },
+        onSettled: () => {
+          sending.current = false;
         },
       },
     );
   };
 
+  if (outcome) return <OutcomeDialog outcome={outcome} close={close} />;
+
+  if (step === "confirm")
+    return (
+      <QuestionnaireDialog
+        wide
+        busy={saving}
+        title={s.confirmTitle(t.tests(going), reach)}
+        description={s.confirmText(dueOn ? dayText(dueOn, language, true) : null)}
+        close={close}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setStep("choose")} disabled={saving}>
+              {t.goBack}
+            </Button>
+            <Button loading={saving} disabled={saving || !shown} onClick={save}>
+              {s.save(t.tests(going), reach)}
+            </Button>
+          </>
+        }
+      >
+        {shown ? <ChosenLists tests={tests} preview={shown} withGoing /> : null}
+      </QuestionnaireDialog>
+    );
+
   return (
-    <Dialog open onOpenChange={(open) => (!open && !saving ? close() : undefined)}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-auto">
-        {step === "choose" ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Assign tests to {who}</DialogTitle>
-              <DialogDescription>
-                Each test is given directly and appears in their to-do. Archived, inactive and
-                not-hired people are skipped. You can change or end each one later in Assessments,
-                Assignments.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-5">
-              <TestChecklist chosen={tests} onToggle={toggle} />
-              <Field label="Due date (optional)" htmlFor="bulk-due-on">
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="bulk-due-on"
-                    type="date"
-                    className="w-44"
-                    min={today}
-                    value={dueOn}
-                    onChange={(event) => setDueOn(event.target.value)}
-                  />
-                  {dueOn ? (
-                    <Button size="sm" variant="ghost" onClick={() => setDueOn("")}>
-                      No due date
-                    </Button>
-                  ) : null}
-                </div>
-              </Field>
-              <ExamWindowFields
-                value={slot}
-                onChange={setSlot}
-                zone={zone}
-                idPrefix="bulk-window"
-              />
-              {tests.length > 0 && shownProblems.length > 0 ? (
-                <ul className="grid list-disc gap-0.5 ps-5 text-sm text-destructive" role="alert">
-                  {shownProblems.map((problem) => (
-                    <li key={problem}>{problem}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {body ? (
-                <ReachPanel
-                  preview={shown}
-                  updating={preview.isFetching}
-                  failed={preview.isError && !preview.settling}
-                  failure={preview.error}
-                  retry={() => void preview.refetch()}
-                  tests={tests}
-                  remove={(id) => setTests((current) => current.filter((row) => row.id !== id))}
-                />
-              ) : null}
-              {error ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
-              ) : null}
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={close}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!ready}
-                onClick={() => {
-                  setError(null);
-                  setStep("confirm");
-                }}
-              >
-                Review
-              </Button>
-            </DialogFooter>
-          </>
+    <QuestionnaireDialog
+      wide
+      title={title}
+      description={s.description}
+      close={close}
+      footer={
+        <>
+          <Button variant="outline" onClick={close}>
+            {t.cancel}
+          </Button>
+          <Button
+            disabled={!ready}
+            onClick={() => {
+              setError(null);
+              setStep("confirm");
+            }}
+          >
+            {s.review}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-5">
+        {fixedTests ? (
+          <AudiencePicker
+            value={audience}
+            onChange={(patch) => setAudience((current) => ({ ...current, ...patch }))}
+          />
         ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>
-                Assign {testsCount(tests.length)} to {peopleCount(shown?.reach ?? 0)}?
-              </DialogTitle>
-              <DialogDescription>
-                Each of them is given these tests directly and sees them in their to-do
-                {body?.due_at ? `, due ${formatDay(body.due_at)}` : ", with no due date"}.
-              </DialogDescription>
-            </DialogHeader>
-            <ul className="grid gap-1 rounded-lg border border-border p-3 text-sm">
-              {tests.map((test) => (
-                <li key={test.id} className="flex justify-between gap-3">
-                  <span className="font-medium">{test.title}</span>
-                  <span className="text-xs text-muted-foreground">{test.code}</span>
-                </li>
-              ))}
-            </ul>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setStep("choose")} disabled={saving}>
-                Go back
-              </Button>
-              <Button loading={saving} onClick={save}>
-                {`Assign ${testsCount(tests.length)} to ${peopleCount(shown?.reach ?? 0)}`}
-              </Button>
-            </DialogFooter>
-          </>
+          <TestChecklist
+            chosen={tests}
+            max={BULK_LIMITS.tests}
+            onToggle={(test, on) =>
+              setTests((current) => [
+                ...current.filter((row) => row.id !== test.id),
+                ...(on ? [test] : []),
+              ])
+            }
+          />
         )}
-      </DialogContent>
-    </Dialog>
+        <Field label={s.due} htmlFor="bulk-due-on">
+          <div className="flex items-center gap-2">
+            <Input
+              id="bulk-due-on"
+              type="date"
+              className="w-44"
+              min={today}
+              value={dueOn}
+              onChange={(event) => setDueOn(event.target.value)}
+            />
+            {dueOn ? (
+              <Button size="sm" variant="ghost" onClick={() => setDueOn("")}>
+                {s.noDue}
+              </Button>
+            ) : null}
+          </div>
+        </Field>
+        {hasExam ? (
+          <ExamWindowFields
+            value={slot}
+            onChange={setSlot}
+            zone={zone}
+            idPrefix="bulk-window"
+            s={t.windowFields}
+          />
+        ) : null}
+        {touched && problems.length > 0 ? (
+          <ul className="grid list-disc gap-0.5 ps-5 text-sm text-destructive" role="alert">
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        ) : null}
+        {body ? (
+          <ReachPanel
+            preview={shown}
+            updating={preview.isFetching}
+            failure={preview.isError && !preview.settling ? preview.error : null}
+            retry={() => void preview.refetch()}
+            tests={tests}
+          />
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </QuestionnaireDialog>
   );
 }
 
-/**
- * Published tests this admin may give, ticked one by one (at most 20).
- * Leaders only get tests they wrote (the bank sends them nothing else);
- * the staff survey never takes a rule.
- */
-function TestChecklist({
-  chosen,
-  onToggle,
+function ChosenLists({
+  tests,
+  preview,
+  withGoing = false,
 }: {
-  chosen: PickedTest[];
-  onToggle: (test: PickedTest, on: boolean) => void;
+  tests: FormTest[];
+  preview: BulkPreview;
+  withGoing?: boolean;
 }) {
-  const access = useAssessmentAccess().data;
-  const [search, setSearch] = useState("");
-  const settled = useDebounced(search, 300);
-  const tests = usePublishedTests("", true, settled);
-  const rows = (tests.data?.data ?? []).filter(
-    (row) =>
-      row.kind !== "staff_survey" && (access?.is_hr || (row.can_edit && !row.content_withheld)),
+  const { t } = useAssignStrings();
+  const left = new Set(
+    [...preview.refused, ...(preview.skipped ?? [])].map((row) => row.instrument_id),
   );
-  const chosenIds = new Set(chosen.map((test) => test.id));
-  const full = chosen.length >= BULK_LIMITS.tests;
+  const going = tests.filter((test) => !left.has(test.id));
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-semibold">Tests</legend>
-      {chosen.length > 0 ? (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Chosen tests">
-          {chosen.map((test) => (
-            <li
-              key={test.id}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 py-0.5 ps-2 pe-1 text-xs"
-            >
-              {test.title}
-              <button
-                type="button"
-                className="rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label={`Remove ${test.title}`}
-                onClick={() => onToggle(test, false)}
-              >
-                <X className="h-3 w-3" />
-              </button>
+    <>
+      {withGoing ? (
+        <ul className="grid gap-1 rounded-lg border border-border p-3 text-sm">
+          {going.map((test) => (
+            <li key={test.id} className="flex justify-between gap-3">
+              <span className="font-medium">{test.title}</span>
+              <span className="text-xs text-muted-foreground">{test.code}</span>
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Tick one or more published tests, up to {BULK_LIMITS.tests}.
-        </p>
-      )}
-      <div className="relative">
-        <Search className="pointer-events-none absolute start-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          aria-label="Search tests"
-          placeholder="Search title or code"
-          className="ps-8"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
-      <div className="max-h-56 overflow-auto rounded-lg border border-border">
-        {tests.isError ? (
-          <p className="p-3 text-sm text-destructive">
-            Couldn't load tests.{" "}
-            <button type="button" className="underline" onClick={() => void tests.refetch()}>
-              Try again
-            </button>
-          </p>
-        ) : tests.isPending ? (
-          <p className="p-3 text-sm text-muted-foreground">Loading tests…</p>
-        ) : rows.length === 0 ? (
-          <p className="p-3 text-sm text-muted-foreground">
-            {settled
-              ? "No published test matches this search."
-              : access?.is_hr
-                ? "No published tests yet."
-                : "You have no published tests yet. Only tests you wrote can be assigned."}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {rows.map((row) => {
-              const on = chosenIds.has(row.instrument_id);
-              return (
-                <li key={row.instrument_id}>
-                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted/40">
-                    <Checkbox
-                      checked={on}
-                      disabled={!on && full}
-                      onCheckedChange={(value) =>
-                        onToggle(
-                          {
-                            id: row.instrument_id,
-                            code: row.code,
-                            title: row.title,
-                            track: row.track,
-                            kind: row.kind,
-                          },
-                          value === true,
-                        )
-                      }
-                    />
-                    <span className="min-w-0 flex-1 truncate">{row.title}</span>
-                    <span className="text-xs text-muted-foreground">{row.code}</span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-      {full ? (
-        <p className="text-xs text-muted-foreground">
-          That's {BULK_LIMITS.tests} tests, the most at once.
-        </p>
       ) : null}
-    </fieldset>
+      <TestLists
+        t={t}
+        before
+        lists={outcomeOf(tests, {
+          assignedIds: [],
+          published: preview.to_publish?.map((row) => row.instrument_id),
+          skipped: preview.skipped,
+          refused: preview.refused,
+        })}
+      />
+    </>
   );
 }
 
-/** "This reaches N people", the list (first 50), and the tests the server refuses. */
+/** "This reaches N people", the list (first 50), and the tests left alone. */
 function ReachPanel({
   preview,
   updating,
-  failed,
   failure,
   retry,
   tests,
-  remove,
 }: {
   preview: BulkPreview | undefined;
   updating: boolean;
-  failed: boolean;
   failure: unknown;
   retry: () => void;
-  tests: PickedTest[];
-  remove: (id: string) => void;
+  tests: FormTest[];
 }) {
+  const { t } = useAssignStrings();
+  const s = t.reach;
   const [open, setOpen] = useState(false);
-  const titles = new Map(tests.map((test) => [test.id, test.title]));
-  if (failed) {
+  if (failure)
     return (
       <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
-        <p className="text-destructive">
-          {ruleErrorText(failure, "Couldn't count who this reaches.")}
-        </p>
+        <p className="text-destructive">{failureText(t, failure, s.failed)}</p>
         <button type="button" className="mt-1 underline" onClick={retry}>
-          Try again
+          {t.tryAgain}
         </button>
       </div>
     );
-  }
-  if (!preview) {
+  if (!preview)
     return (
       <p
         className="rounded-lg border border-border p-3 text-sm text-muted-foreground"
         aria-live="polite"
       >
-        Counting who this reaches…
+        {s.counting}
       </p>
     );
-  }
   const more = preview.reach - preview.people.length;
   return (
     <section
-      className="grid gap-2 rounded-lg border border-border p-3"
+      className="grid gap-3 rounded-lg border border-border p-3"
       aria-live="polite"
-      aria-label="Who this reaches"
+      aria-label={s.label}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">
-          {reachText(preview.reach)}
+          {preview.reach === 0 ? s.nobody : s.reaches(t.people(preview.reach))}
           {updating ? (
-            <span className="ms-2 text-xs font-normal text-muted-foreground">Updating…</span>
+            <span className="ms-2 text-xs font-normal text-muted-foreground">{t.updating}</span>
           ) : null}
         </p>
         {preview.people.length > 0 ? (
-          <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)}>
-            {open ? "Hide the list" : "See the list"}
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? s.hide : s.see}
           </Button>
         ) : null}
       </div>
-      {preview.reach === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Nobody here can be given these tests. They may be archived, not hired or outside your
-          teams.
-        </p>
-      ) : null}
+      {preview.reach === 0 ? <p className="text-sm text-muted-foreground">{s.nobodyHint}</p> : null}
       {open && preview.people.length > 0 ? (
         <>
           <ul className="max-h-48 divide-y divide-border overflow-auto rounded-md border border-border text-sm">
             {preview.people.map((person) => (
               <li key={person.employee_id} className="flex justify-between gap-3 px-3 py-1.5">
                 <span>{person.name}</span>
-                <span className="text-xs text-muted-foreground">{person.team ?? "No team"}</span>
+                <span className="text-xs text-muted-foreground">{person.team ?? s.noTeam}</span>
               </li>
             ))}
           </ul>
           {more > 0 ? (
             <p className="text-xs text-muted-foreground">
-              Showing the first {preview.people.length}, and {peopleCount(more)} more.
+              {s.more(preview.people.length, t.people(more))}
             </p>
           ) : null}
         </>
       ) : null}
-      {preview.refused.length > 0 ? (
-        <div role="alert" className="grid gap-1.5 border-t border-border pt-2">
-          <p className="text-sm font-medium text-destructive">
-            {preview.refused.length === 1
-              ? "One test can't be assigned. Remove it to continue."
-              : `${preview.refused.length} tests can't be assigned. Remove them to continue.`}
-          </p>
-          <ul className="grid gap-1 text-sm">
-            {preview.refused.map((row) => (
-              <li
-                key={row.instrument_id}
-                className="flex flex-wrap items-center justify-between gap-2"
-              >
-                <span>
-                  <span className="font-medium">{titles.get(row.instrument_id) ?? "A test"}</span>
-                  <span className="text-muted-foreground">: {row.reason}</span>
-                </span>
-                <Button size="sm" variant="outline" onClick={() => remove(row.instrument_id)}>
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {assignableCount(tests.length, preview) === 0 ? (
+        <p className="text-sm font-medium text-destructive">{s.nothing}</p>
       ) : null}
+      <ChosenLists tests={tests} preview={preview} />
     </section>
   );
 }

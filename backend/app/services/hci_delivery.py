@@ -11,6 +11,7 @@ from app.core.exceptions import ApiError
 from app.core.config import settings
 from app.core.hci_private import seal
 from app.core.hci_content_identity import question_set_fingerprint
+from app.domain.assessments.open_schedule import is_wellbeing
 from app.domain.hci.blueprint import choose_form
 from app.domain.hci.content import technical_item_eligible, source_item_audience_eligible
 from app.domain.hci.scoring import validate_rules
@@ -209,15 +210,14 @@ def activate_campaign(
             "This deployment uses identity-linked confidential administration. Record an explicit reviewed source-privacy adaptation before allocating an originally anonymous survey.",
             409,
         )
-    if instrument.code == "MWB" and (
-        not row.care_protocol_reference or not row.care_support_contact
-    ):
+    wellbeing = is_wellbeing(instrument.code, instrument.assessment_kind)
+    if wellbeing and (not row.care_protocol_reference or not row.care_support_contact):
         raise ApiError(
             "HCI_WELLBEING_GOVERNANCE_REQUIRED",
             "Record the approved well-being support contact and care protocol before collection.",
             409,
         )
-    if instrument.code == "MWB" and row.classification != "restricted":
+    if wellbeing and row.classification != "restricted":
         raise ApiError(
             "HCI_CONFIDENTIAL_SCOPE_REQUIRED",
             "Well-being responses require the confidential identity-linked access boundary.",

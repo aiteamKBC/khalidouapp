@@ -22,7 +22,7 @@ from app.core.exceptions import ApiError
 from app.core.hci_content_identity import content_fingerprint
 from app.core.hci_encryption import decrypt_assessor, encrypt_assessor
 from app.core.hci_private import seal, unseal
-from app.domain.assessments import bank_rules
+from app.domain.assessments import bank_rules, families
 from app.domain.hci import projection
 from app.domain.hci.scoring import validate_rules
 from app.models import AdminUser, Team, TeamOwner
@@ -587,6 +587,7 @@ def list_bank(
                 "level": instrument.level,
                 "track": instrument.track,
                 "kind": instrument.assessment_kind,
+                "family": instrument.family,
                 "show_sections": bool(instrument.show_sections),
                 "exam_exit_limit": instrument.exam_exit_limit,
                 "state": row_state,
@@ -752,6 +753,8 @@ def _apply_metadata(
         if name in fields and getattr(payload, name) is not None:
             setattr(instrument, name, getattr(payload, name))
     _check_marking_change(db, access, instrument, marking_before)
+    if "assessment_kind" in fields:
+        _follow_kind(instrument)
     if "level" in fields:
         instrument.level = payload.level
     if "time_limit_minutes" in fields:
@@ -765,6 +768,17 @@ def _apply_metadata(
     _apply_exit_limit(instrument, payload, fields)
     if targets is not None:
         _replace_targets(db, access, instrument, targets)
+
+
+def _follow_kind(instrument: HciInstrument) -> None:
+    """After a change of kind: an exam has no family, well-being is never sent to the AI."""
+    kind = instrument.assessment_kind
+    if kind in families.NO_FAMILY_KINDS:
+        instrument.family = instrument.family_group = None
+    elif instrument.family is None:
+        instrument.family, instrument.family_group = families.new_test_family(kind)
+    if families.ai_locked(instrument.code, kind):
+        instrument.ai_excluded = True
 
 
 def _apply_exit_limit(instrument: HciInstrument, payload: TestMetadata, fields: set) -> None:
@@ -816,7 +830,12 @@ def new_instrument(
         exam_exit_limit=bank_rules.default_exam_exit_limit(kind),
         author_admin_user_id=access.admin.id,
     )
+    instrument.family, instrument.family_group = families.new_test_family(kind)
+    instrument.ai_excluded = families.ai_locked(code, kind)
     if copied_from is not None:
+        instrument.family = copied_from.family
+        instrument.family_group = copied_from.family_group
+        instrument.ai_excluded = instrument.ai_excluded or bool(copied_from.ai_excluded)
         instrument.copied_from_instrument_id = copied_from.id
         instrument.subject_id = copied_from.subject_id
         instrument.level = copied_from.level
@@ -872,7 +891,7 @@ def _version_row(version: HciContentVersion) -> dict:
 
 
 def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dict:
-    from app.services import assessment_rules
+    from app.services import assessment_families, assessment_rules
 
     access.require_leader_or_hr()
     company = access.admin.company_id
@@ -891,6 +910,7 @@ def read_test(db: Session, access: AssessmentAccess, instrument_id: UUID) -> dic
         "pass_mark": _float(instrument.pass_mark),
         "track": instrument.track,
         "kind": instrument.assessment_kind,
+        **assessment_families.family_data(db, instrument),
         "time_limit_minutes": instrument.time_limit_minutes,
         "languages": list(instrument.languages or ["en"]),
         "marker_mode": instrument.marker_mode,
@@ -1355,9 +1375,64 @@ def _scoring_rules(db: Session, version: HciContentVersion, keys: dict) -> dict:
     return bank_rules.default_rules(version.items, keys)
 
 
+def _publication(
+    db: Session, instrument: HciInstrument, version: HciContentVersion
+) -> tuple[list[dict], dict | None, dict]:
+    """(what stops this draft being published, its scoring rules, its key package)."""
+    problems = _problems(db, instrument, version)
+    package = read_key_package(db, instrument.company_id, version.id)
+    if problems:
+        return problems, None, package
+    rules = _scoring_rules(db, version, _key_map(package))
+    try:
+        validate_rules(version.items, rules)
+    except ValueError as error:
+        return [{"message": "Scoring cannot be built: " + str(error)}], None, package
+    # Sealed with the rules, never in the employee's copy of the test.
+    settings = item_settings_of(package)
+    present = {item["original_id"] for item in version.items}
+    rules["weights"] = {
+        key: value["weight"]
+        for key, value in settings.items()
+        if key in present and value["weight"] != 1
+    }
+    rules["guides"] = {
+        key: value["marking_guide"]
+        for key, value in settings.items()
+        if key in present and value["marking_guide"]
+    }
+    if instrument.marker_mode == "ai" and instrument.track == "exam":
+        # AI marking needs the range each written answer is marked in.
+        ranges = {
+            key: (dimension.get("mark_min"), dimension.get("mark_max"))
+            for dimension in rules.get("dimensions", [])
+            if dimension.get("method") == "human"
+            for key in dimension["item_ids"]
+        }
+        problems = bank_rules.ai_marking_problems(version.items, rules["guides"], ranges)
+    return problems, rules, package
+
+
+def draft_readiness(db: Session, instrument: HciInstrument) -> tuple[int | None, list[str]]:
+    """(the latest draft's revision or None without a draft, why it cannot be published)."""
+    company = instrument.company_id
+    versions = _versions(db, company, instrument.id)
+    if not versions or not bank_rules.is_draft(versions[0].status):
+        return None, []
+    version = _version(db, company, instrument.id, versions[0].id, items=True)
+    problems, _, _ = _publication(db, instrument, version)
+    return version.revision, [problem["message"] for problem in problems]
+
+
 def publish(
-    db: Session, access: AssessmentAccess, instrument_id: UUID, expected_revision: int
-) -> dict:
+    db: Session,
+    access: AssessmentAccess,
+    instrument_id: UUID,
+    expected_revision: int,
+    *,
+    persist: bool = True,
+) -> dict | None:
+    """Publish the latest draft. ``persist=False`` only flushes, for a caller that commits."""
     company = access.admin.company_id
     instrument = bank_instrument(db, access, instrument_id, lock=True)
     require_edit(access, instrument)
@@ -1366,41 +1441,7 @@ def publish(
         raise ApiError("ASSESSMENT_NOT_DRAFT", "There is no draft to publish.", 409)
     version = _version(db, company, instrument.id, versions[0].id, items=True, lock=True)
     revision_matches(version.revision, expected_revision)
-    problems = _problems(db, instrument, version)
-    package = read_key_package(db, company, version.id)
-    keys = _key_map(package)
-    rules = None
-    if not problems:
-        rules = _scoring_rules(db, version, keys)
-        try:
-            validate_rules(version.items, rules)
-        except ValueError as error:
-            problems.append({"message": "Scoring cannot be built: " + str(error)})
-        else:
-            # Sealed with the rules, never in the employee's copy of the test.
-            settings = item_settings_of(package)
-            present = {item["original_id"] for item in version.items}
-            rules["weights"] = {
-                key: value["weight"]
-                for key, value in settings.items()
-                if key in present and value["weight"] != 1
-            }
-            rules["guides"] = {
-                key: value["marking_guide"]
-                for key, value in settings.items()
-                if key in present and value["marking_guide"]
-            }
-            if instrument.marker_mode == "ai" and instrument.track == "exam":
-                # AI marking needs the range each written answer is marked in.
-                ranges = {
-                    key: (dimension.get("mark_min"), dimension.get("mark_max"))
-                    for dimension in rules.get("dimensions", [])
-                    if dimension.get("method") == "human"
-                    for key in dimension["item_ids"]
-                }
-                problems.extend(
-                    bank_rules.ai_marking_problems(version.items, rules["guides"], ranges)
-                )
+    problems, rules, package = _publication(db, instrument, version)
     if problems:
         raise ApiError(
             "ASSESSMENT_PUBLISH_PROBLEMS",
@@ -1441,6 +1482,9 @@ def publish(
     version.approval_reference = f"bank-publish:{access.admin.id}"
     version.revision += 1
     _audit(db, access, "published", version.id, revision=version.revision)
+    if not persist:
+        db.flush()
+        return None
     commit(db)
     return read_test(db, access, instrument.id)
 

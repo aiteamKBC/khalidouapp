@@ -54,7 +54,7 @@ export function EmployeeOverview({
           <Failed message={errorText(overview.error)} onRetry={() => void overview.refetch()} />
         ) : items.length === 0 ? (
           <Empty title="Nothing is open right now">
-            The staff survey opens on the 10th and the check-in on the 20th of each month.
+            Questionnaires and check-ins appear here on the day they open.
           </Empty>
         ) : (
           <ul className="divide-y divide-ew-line">

@@ -106,7 +106,7 @@ individual score and no list of who answered is ever in the answer. Company-fami
 | `GET /assessments/company-insights/reading?period=&team_id=&language=` | Reading |
 | `POST /assessments/company-insights/reading` | `{period, compare, team_id|null, language}` -> Reading (queued) |
 
-Reading: `{state: none|queued|working|ready|error|not_configured, language, stale, generated_at, error_code,
+Reading: `{state: none|queued|working|ready|error|not_configured|too_small, language, stale, generated_at, error_code,
 result: {summary, changes: [{text}], stands_out: [{text}], watch: [{text}]}|null}`.
 
 ## 4. Own results (service `questionnaire_results.py`, one function `own_view`)
@@ -136,6 +136,21 @@ Never in the payload: another person, any team or company figure, answers, keys.
 rise and fall compare topics on the same 1 to 10 footing and leave out `ai_excluded` tests.
 Profile roles come from the test's own dimensions and `family_group`, see the service.
 
+Details of the payload:
+
+- Every topic also carries `name_ar` ("" when the test has no Arabic topic name). `language` is `en | ar | both`.
+- `notices`: only code `history_stopped` = `{code, period, instrument_id, title, title_ar}`: the test is now
+  answered in the anonymous staff survey, so the person's own history ends after `period` (the last named month).
+  `trends[].stopped_after` is the same month. A test answered by name in one month only has a notice and no trend.
+- `statistics.completed_this_month` counts tests, not attempts. `due_this_month` = open now and not submitted.
+  `lowest` is null when every topic has the same level.
+- `analysis.state` is the state of the newest analysis; `bodies`, `languages`, `generated_at` and `period` are those of
+  the last finished one, so an older text stays readable while a new one is `queued`, `working` or in `error`.
+  `none` = personal tests are answered but nothing was asked for yet. `changes` is "" in the first analysis.
+- `POST .../analysis`: 409 `ASSESSMENT_AI_NOT_CONFIGURED`, 409 `ASSESSMENT_AI_NO_ANSWERS`.
+- Criteria: body 1 to 20000 characters; `versions` (newest first, up to 50) carry `body`; `current` is version 0 when
+  nothing was saved. Test routes: the two 409 codes, 409 `TEAM_TOO_SMALL`, 502 `ASSESSMENT_AI_FAILED`.
+
 | Route | Who |
 | --- | --- |
 | `POST /assessments/people/{employee_id}/analysis` | HR: queue a new analysis -> `analysis` |
@@ -155,7 +170,7 @@ to the plan model for the new readings only.
 ```
 {period, periods, teams: [{key, name, people}], team: Side, other: Side|null, company: Side,
  checkins: [{key, title, name, scale_min, scale_max, months: [{period, team: {mean,count}, other: {..}|null, company: {..}}]}]}
-Side = {key, name, people, too_small,
+Side = {key, name, people, profiled, too_small,
         mix: [{key, group: personality|interests|aspiration|orientation, name, scale_min, scale_max, mean, count, min, max, low, middle, high}]}
 ```
 
@@ -191,3 +206,35 @@ New web files live in `features/assessments/components/questionnaires/`; transla
 
 ## Changes
 
+- 30 Dec, own-results: section 4 details added (additive: `name_ar`, notice fields, error codes).
+- insights-api, sections 2, 3 and 5:
+  - `compare=none` answers without a comparison; absent = the previous calendar month if it has data.
+  - Team keys are the team id or `no_team` (name `""`); the company is `company`.
+  - Participation rows count questionnaires over the company tests, not people. A copy already
+    answered in an earlier month is not counted as asked again.
+  - Same-people change of a team: people who were in that team in both months.
+  - `actions?period=P` lists findings of P and earlier; `progress.now` is the latest month after the
+    finding, up to P.
+  - A reading resting on fewer than 3 answers or people has state `too_small` and the AI is not
+    called. `result` keeps the last ready text while a newer reading waits or has failed.
+  - Every test marked "never sent to the AI" is left out of every reading, also the company one.
+  - Team analysis: `profiled` = people with a profile result; topics with fewer than 3 people are left
+    out of `mix`; check-in points on fewer than 3 answers have `mean: null` with their count;
+    `hidden: ["wellbeing"]` when the viewer lacks the well-being grant. Without `team_id` the first
+    team answers. `PUT team-placement/{employee_id}` answers the refreshed listing.
+  - A month is made final 15 minutes after it ends.
+- 30 Dec, schedules, section 1 (all additive):
+  - Refusal codes also include `exam_track` (an exam cannot be in a schedule; assign it on its own) and
+    `cannot_deliver` (the engine refused that one test; the others are saved).
+  - `POST /schedules` with nothing left to add answers 201 with `schedule: null` and the lists; `bulk-assign`
+    answers 422 `ASSESSMENT_BULK_NOTHING` with `details {refused, skipped}`.
+  - A leader's refused row for a test another person wrote is `not_yours` with an empty title.
+  - `POST /schedules/preview` accepts `schedule_id` (editing: its own rules are not duplicates).
+  - Rule rows carry `schedule: {id, name}|null`; with a schedule `can_edit` is false. One rule saved on its own
+    that repeats another is 409 `ASSESSMENT_RULE_DUPLICATE` with `details {skipped}`.
+  - Errors: 422 `ASSESSMENT_SCHEDULE_INVALID`, 409 `ASSESSMENT_SCHEDULE_ENDED`, 409 `ASSESSMENT_SCHEDULE_STATUS`,
+    409 `ASSESSMENT_RULE_CONFIRM` `{count}`, 422 `ASSESSMENT_CARE_REQUIRED` (a recorded detail is replaced, never
+    emptied), 422 `ASSESSMENT_FAMILY_INVALID`, 409 `ASSESSMENT_AI_EXCLUDED_LOCKED`.
+  - People tab of a test labelled anonymous: `sections` is always empty (who was given it and who answered only).
+- 30 Dec, schedules, section 6: `period` may be left out (newest month); 404 `ASSESSMENT_PERIOD_NOT_FOUND` without
+  results. An action's owner and description are not printed.

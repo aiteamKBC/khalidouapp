@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/admin/dialog";
 import { Input } from "@/components/ui/input";
+import { assignEn, type AssignStrings } from "../../i18n/questionnaires-assign-en";
 import type { ExamRequest } from "../../model/contracts";
 import {
   NO_WINDOW,
@@ -29,6 +30,11 @@ import { errorMessage } from "../../queries/admin-common";
 import { useCompanyZone, useSetRequestWindow, type CompanyZone } from "../../queries/own-device";
 import "./own-device.css";
 
+const WINDOW_ENGLISH = {
+  ...assignEn.windowFields,
+  legend: "When it can be taken (optional)",
+};
+
 /**
  * The two optional inputs; `problems` come from windowBody(). They stay
  * disabled until the company zone is known, so nothing is typed (or saved)
@@ -40,22 +46,23 @@ export function ExamWindowFields({
   zone,
   idPrefix,
   disabled = false,
+  s = WINDOW_ENGLISH,
 }: {
   value: WindowInputs;
   onChange: (next: WindowInputs) => void;
   zone: CompanyZone;
   idPrefix: string;
   disabled?: boolean;
+  /** Spec 024: the assign dialog passes its own language. */
+  s?: Omit<AssignStrings["windowFields"], "problems">;
 }) {
   const timeZone = usableZone(zone.timeZone);
   return (
     <fieldset className="grid gap-1.5" disabled={disabled || !timeZone} aria-busy={!timeZone}>
-      <legend className="text-xs font-medium text-muted-foreground">
-        When it can be taken (optional)
-      </legend>
+      <legend className="text-xs font-medium text-muted-foreground">{s.legend}</legend>
       <div className="asm-window-fields">
         <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`${idPrefix}-from`}>
-          Available from
+          {s.from}
           <Input
             id={`${idPrefix}-from`}
             type="datetime-local"
@@ -65,7 +72,7 @@ export function ExamWindowFields({
           />
         </label>
         <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`${idPrefix}-until`}>
-          Available until
+          {s.until}
           <Input
             id={`${idPrefix}-until`}
             type="datetime-local"
@@ -76,19 +83,16 @@ export function ExamWindowFields({
         </label>
       </div>
       {timeZone ? (
-        <p className="text-xs text-muted-foreground">
-          Times are in the company time zone ({timeZone}). Leave both empty to keep it open until it
-          is taken.
-        </p>
+        <p className="text-xs text-muted-foreground">{s.zone(timeZone)}</p>
       ) : zone.failed ? (
         <p role="alert" className="text-xs text-destructive">
-          Couldn't load the company time zone, so times can't be set yet.{" "}
+          {s.zoneFailed}{" "}
           <button type="button" className="font-medium underline" onClick={zone.retry}>
-            Retry
+            {s.zoneRetry}
           </button>
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">Loading the company time zone…</p>
+        <p className="text-xs text-muted-foreground">{s.zoneLoading}</p>
       )}
     </fieldset>
   );

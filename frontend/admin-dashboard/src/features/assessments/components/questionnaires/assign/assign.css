@@ -1,0 +1,119 @@
+/* Spec 024: assigning several tests and schedules. Admin tokens only, logical
+   properties throughout, so dark mode and Arabic follow. */
+.admin-ui .qs-legend,
+.admin-ui.qs-dialog .qs-legend {
+  margin-bottom: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--admin-ink);
+}
+.admin-ui.qs-dialog[dir="rtl"] {
+  font-family: "Tajawal", Inter, system-ui, sans-serif;
+}
+.admin-ui.qs-dialog > div:first-child {
+  text-align: start;
+}
+.admin-ui.qs-dialog[dir="rtl"] h2 {
+  padding-inline: 0 24px;
+}
+/* The shared close button sits at the physical right. */
+.admin-ui.qs-dialog[dir="rtl"] > button:last-child {
+  right: auto;
+  left: 16px;
+}
+.admin-ui.qs-dialog > div:last-of-type {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-ui.qs-dialog > div:last-of-type > * {
+  margin-inline: 0;
+}
+
+/* ---- what happens to each test ---- */
+.admin-ui .qs-group {
+  display: grid;
+  gap: 4px;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--admin-line);
+  font-size: 13px;
+}
+.admin-ui .qs-group[data-tone="good"] {
+  border-color: var(--admin-green);
+}
+.admin-ui .qs-group[data-tone="bad"] {
+  border-color: var(--admin-rose);
+}
+.admin-ui .qs-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.admin-ui .qs-group[data-tone="good"] h3 {
+  color: var(--admin-green);
+}
+.admin-ui .qs-group[data-tone="bad"] h3 {
+  color: var(--admin-rose);
+}
+.admin-ui .qs-group > p {
+  color: var(--admin-muted);
+}
+.admin-ui .qs-group > ul {
+  display: grid;
+  gap: 4px;
+}
+.admin-ui .qs-group > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.admin-ui .qs-group > ul > li > b {
+  font-weight: 500;
+}
+.admin-ui .qs-group > ul > li > span {
+  color: var(--admin-muted);
+}
+.admin-ui .qs-group > ul > li > ul {
+  flex-basis: 100%;
+  padding-inline-start: 18px;
+  list-style: disc;
+  color: var(--admin-muted);
+}
+
+/* ---- the bar over the bank's list ---- */
+.admin-ui .qs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-card);
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+.admin-ui .qs-bar[data-on="true"] {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  border-color: var(--admin-plum-2);
+  color: var(--admin-ink);
+}
+.admin-ui .qs-bar > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The shared table heads are aligned to the physical left. */
+.admin-ui [dir="rtl"] th.text-left {
+  text-align: right;
+}
+.admin-ui.admin-dialog.qs-dialog[dir="rtl"] h2 {
+  padding-right: 0;
+  padding-left: 24px;
+}

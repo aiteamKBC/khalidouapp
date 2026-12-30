@@ -11,8 +11,8 @@ result, and the existing ``/hci/me/assignments`` player. Spec 013 changes:
   ``assessment_delivery``; this endpoint keeps its path and response shape.
 - Campaigns keep answers until HR or an admin deletes them
   (``retention_days`` / ``purge_after`` are NULL; no automatic purge).
-- The monthly check-in (PSY, RCL, CPC, MWB) opens on the 20th for seven days
-  and repeats monthly; PCO repeats every three months; BFT is assigned once.
+- A rollout opens at once and closes on the chosen date. Check-ins repeat
+  monthly and PCO every three months; named schedules (spec 024) decide both.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -59,12 +59,6 @@ def _iso(value):
     return utc(value).isoformat() if value else None
 
 
-def _scheduling(db: Session, company_id: UUID) -> dict:
-    from app.services.hci_governance import active_catalog
-
-    return active_catalog(db, company_id)["configuration"]["scheduling"]
-
-
 def can_view_wellbeing(db: Session, access: AssessmentAccess) -> bool:
     """MWB answers: HR with the explicit wellbeing grant only, never a leader."""
     if not access.is_hr:
@@ -99,25 +93,29 @@ def _open_track_rows(db: Session, employee: Employee, current: datetime):
     ).all()
 
 
-def _due_dates(db: Session, employee: Employee, attempt_ids: list[UUID]) -> dict[str, str]:
+def _due_dates(
+    db: Session, employee: Employee, attempt_ids: list[UUID], current: datetime
+) -> dict[str, str]:
     """Due dates set by assignment rules, per attempt id (one query)."""
     if not attempt_ids:
         return {}
-    return {
-        str(attempt_id): _iso(due_at)
-        for attempt_id, due_at in db.execute(
-            select(
-                assessment_delivery.Grant.hci_assignment_id,
-                func.min(assessment_delivery.Grant.due_at),
-            )
-            .where(
-                assessment_delivery.Grant.company_id == employee.company_id,
-                assessment_delivery.Grant.employee_id == employee.id,
-                assessment_delivery.Grant.hci_assignment_id.in_(attempt_ids),
-                assessment_delivery.Grant.due_at.is_not(None),
-            )
-            .group_by(assessment_delivery.Grant.hci_assignment_id)
+    grant = assessment_delivery.Grant
+    dates: dict[UUID, list[datetime]] = {}
+    for attempt_id, due_at in db.execute(
+        select(grant.hci_assignment_id, grant.due_at).where(
+            grant.company_id == employee.company_id,
+            grant.employee_id == employee.id,
+            grant.hci_assignment_id.in_(attempt_ids),
+            grant.due_at.is_not(None),
         )
+    ):
+        dates.setdefault(attempt_id, []).append(utc(due_at))
+    # A copy kept from an earlier month can have several: the next one, else the last one.
+    return {
+        str(attempt_id): _iso(
+            min((value for value in values if value > current), default=max(values))
+        )
+        for attempt_id, values in dates.items()
     }
 
 
@@ -127,7 +125,7 @@ def overview(db: Session, employee: Employee) -> dict:
     current = now()
     assignments, checkins = [], []
     rows = _open_track_rows(db, employee, current)
-    due = _due_dates(db, employee, [row.id for row, _campaign, _kind in rows])
+    due = _due_dates(db, employee, [row.id for row, _campaign, _kind in rows], current)
     for row, campaign, kind in rows:
         checkin = open_schedule.is_checkin(campaign.instrument_code, kind)
         state = assignment_data(row, campaign)["status"]
@@ -278,8 +276,8 @@ def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) 
 
     Creates an ``assigned`` rule (source ``rollout``) for everyone (conduct
     papers: the teams its rules name) and delivers this cycle now, in one
-    transaction. Check-ins keep their 20th window and repeat monthly; PCO every
-    three months (the rule repeats, not the campaign). Response shape unchanged.
+    transaction. Check-ins repeat monthly and PCO every three months (the rule
+    repeats, not the campaign). Response shape unchanged.
     """
     from uuid import NAMESPACE_URL, uuid5
 
@@ -307,16 +305,11 @@ def rollout(db: Session, access: AssessmentAccess, payload: OpenRolloutRequest) 
             "survey runs from its own schedule; exams are requested.",
             409,
         )
-    scheduling = assessment_delivery._scheduling(db, company_id)
-    timezone = scheduling["timezone"]
-    checkin = open_schedule.is_checkin(instrument.code, instrument.assessment_kind)
-    if checkin:
-        opens, closes, timezone = assessment_delivery.open_window(db, instrument, now())
-    else:
-        opens = now() - timedelta(minutes=1)
-        closes = open_schedule.end_of_local_day(payload.closes_on, timezone)
-        if closes <= now():
-            raise ApiError("HCI_WINDOW_CLOSED", "Choose a closing date in the future.", 422)
+    timezone = assessment_delivery.company_timezone(db, company_id)
+    opens = now() - timedelta(minutes=1)
+    closes = open_schedule.end_of_local_day(payload.closes_on, timezone)
+    if closes <= now():
+        raise ApiError("HCI_WINDOW_CLOSED", "Choose a closing date in the future.", 422)
     months = open_schedule.repeat_months(instrument.code)
     rule = AssessmentAssignmentRule(
         id=uuid5(NAMESPACE_URL, f"khaliduo:{company_id}:rollout:{payload.request_key}"),
@@ -485,26 +478,27 @@ def notify_assignment_events(db: Session, company_id: UUID, events: list[tuple])
             )
         ).all()
     )
-    codes = dict(
-        db.execute(
-            select(HciAssignment.id, HciCampaign.instrument_code)
+    papers = {
+        identity: (code, assessment_kind)
+        for identity, code, assessment_kind in db.execute(
+            select(HciAssignment.id, HciCampaign.instrument_code, HciInstrument.assessment_kind)
             .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+            .join(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
+            .join(HciInstrument, HciInstrument.id == HciContentVersion.instrument_id)
             .where(
                 HciAssignment.company_id == company_id,
                 HciAssignment.id.in_(list(rows)),
             )
-        ).all()
-        if rows
-        else []
-    )
+        )
+    }
     sent = 0
     for identity, kind in events:
         if identity not in rows:
             continue
-        checkin = open_schedule.is_checkin(codes.get(identity, ""))
+        checkin = open_schedule.is_checkin(*papers.get(identity, ("", None)))
         opening = kind == "available"
         title = (
-            ("Your monthly check-in is open" if checkin else "An assessment is open for you")
+            ("Your check-in is open" if checkin else "An assessment is open for you")
             if opening
             else (
                 "Reminder: your check-in closes soon"

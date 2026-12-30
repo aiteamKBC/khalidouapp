@@ -120,9 +120,11 @@ test("capability gating: leader never sees HR-only sections", () => {
     "plans",
     // Spec 020: leaders see the Employees list, scoped to the teams they lead.
     "employees",
+    // Spec 024: a leader makes schedules with their own tests, for their teams.
+    "schedule",
   ]);
   // Owner decision 2026-12-13: candidates and access & mapping are HR only.
-  for (const hidden of ["sessions", "schedule", "insights", "candidates", "settings", "logs"])
+  for (const hidden of ["sessions", "insights", "candidates", "settings", "logs"])
     assert.ok(!keys.includes(hidden as never), hidden);
   // Spec 015: the Exam devices section is gone.
   // Spec 020 adds the Employees list (13 sections).

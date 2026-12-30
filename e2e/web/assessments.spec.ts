@@ -382,22 +382,16 @@ test("open questionnaire: HR rolls it out, the employee answers on his own devic
   const hr = await asAdmin("hr");
   const paper = await publishOpen(hr, `QN${suffix}`, "questionnaire");
 
-  // H8: roll out from the schedule screen.
+  // H8: tick the paper in the bank and assign it to everyone.
   await signInAs(page, "hr");
-  await page.goto("/assessments/schedule");
-  await page.getByRole("button", { name: "Roll out", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Roll out a paper" });
-  await dialog.getByRole("combobox", { name: "Type" }).click();
-  await page.getByRole("option", { name: /Questionnaire/ }).click();
-  await dialog.getByRole("combobox", { name: "Published paper" }).click();
-  await page.getByRole("option", { name: new RegExp(paper.title) }).click();
-  await dialog.getByLabel("Title employees see").fill(`Team pulse ${suffix}`);
-  const closes = new Date(Date.now() + 7 * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-  await dialog.getByLabel("Closes on").fill(closes);
-  await dialog.getByRole("button", { name: "Roll out", exact: true }).click();
-  await expect(page.getByText(`Team pulse ${suffix}`).first()).toBeVisible();
+  await page.goto("/assessments/bank");
+  await page.getByLabel("Search tests").fill(paper.code);
+  await page.getByRole("checkbox", { name: `Tick ${paper.title}` }).check();
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("radio", { name: "Everyone", exact: true }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.getByRole("button", { name: /^Assign 1 test to/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // E: the employee answers it in the portal.
   const employee = await employeePage(browser, "late");
@@ -405,7 +399,7 @@ test("open questionnaire: HR rolls it out, the employee answers on his own devic
   await openMyAssessments(employee);
   await employee
     .getByRole("listitem")
-    .filter({ hasText: `Team pulse ${suffix}` })
+    .filter({ hasText: paper.title })
     .getByRole("button", { name: /^Open/ })
     .click();
   await expect(
@@ -529,7 +523,7 @@ test("staff survey: anonymous answers, screenshots paused while it is open, coun
 
   // HR sees "1 answered of N eligible", never who.
   await signInAs(page, "hr");
-  await page.goto("/assessments/schedule");
+  await page.goto("/assessments/schedule?tab=survey");
   await expect(
     page.getByText(/1 answered of \d+ eligible/).first(),
   ).toBeVisible();
@@ -537,7 +531,7 @@ test("staff survey: anonymous answers, screenshots paused while it is open, coun
 
   // Results are live; after closing, insights still show the response count next to figures.
   closeSurveyWindowNow(seed().companyId);
-  await page.goto("/assessments/insights");
+  await page.goto("/assessments/insights?source=survey");
   await expect(page.getByText(/read with care/i).first()).toBeVisible();
 });
 

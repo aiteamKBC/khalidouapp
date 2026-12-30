@@ -26,6 +26,16 @@ CHECKIN_NOTICE_AR = (
     "الموارد البشرية أو أحد المسؤولين. المشاركة اختيارية، ويمكنك الاعتذار أو الانسحاب."
 )
 
+# Spec 024: the sentences the personal tests add to the two notices above.
+AI_SUMMARY_SENTENCE_AR = (
+    "يُعدّ ملخص بمساعدة الذكاء الاصطناعي من درجات محاورك في هذا الاختبار، من دون اسمك ومن دون "
+    "إجاباتك عن الأسئلة المفردة. يمكنك أنت وفريق الموارد البشرية والإدارة العامة الاطلاع "
+    "عليه، ولا يمكن لقائد فريقك رؤيته."
+)
+NO_AI_SENTENCE_AR = (
+    "لا تُستخدم إجاباتك ونتائجك في هذا الاختبار في أي ملخص بمساعدة الذكاء الاصطناعي."
+)
+
 DEFAULT_CONSENT_AR = (
     "المشاركة اختيارية. تُحفظ إجاباتك مع ملفك الوظيفي، ولا يطّلع عليها إلا من يسمح لهم "
     "فريق الموارد البشرية."
@@ -89,6 +99,10 @@ def arabic_for(english: str | None) -> str:
     known = {
         privacy.IDENTITY_LINKED_NOTICE: IDENTITY_LINKED_NOTICE_AR,
         privacy.CHECKIN_NOTICE: CHECKIN_NOTICE_AR,
+        privacy.PERSONAL_NOTICE: f"{IDENTITY_LINKED_NOTICE_AR} {AI_SUMMARY_SENTENCE_AR}",
+        privacy.PERSONAL_NO_AI_NOTICE: f"{IDENTITY_LINKED_NOTICE_AR} {NO_AI_SENTENCE_AR}",
+        privacy.PERSONAL_CHECKIN_NOTICE: f"{CHECKIN_NOTICE_AR} {AI_SUMMARY_SENTENCE_AR}",
+        privacy.CHECKIN_NO_AI_NOTICE: f"{CHECKIN_NOTICE_AR} {NO_AI_SENTENCE_AR}",
         survey_anonymity.SURVEY_NOTICE_DEFAULT: SURVEY_NOTICE_DEFAULT_AR,
         "Taking part is voluntary. Your answers are stored with your employee profile and "
         "only people allowed by HR can read them.": DEFAULT_CONSENT_AR,

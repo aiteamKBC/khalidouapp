@@ -125,6 +125,8 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     path: "/assessments/schedule",
     label: "Schedule",
     anyOf: ["assessments.schedule.manage"],
+    // Spec 024: a leader makes schedules with their own tests, for their teams.
+    leaders: true,
   },
   {
     key: "insights",
@@ -135,7 +137,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     key: "settings",
     path: "/assessments/settings",
-    label: "Access & tests by team",
+    label: "Settings",
     anyOf: [],
     hrOnly: true,
   },

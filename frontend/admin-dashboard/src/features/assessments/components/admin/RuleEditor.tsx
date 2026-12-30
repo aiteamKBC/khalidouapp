@@ -70,6 +70,7 @@ import {
   type PreviewChoice,
 } from "../../queries/assignments";
 import { Field, Pager } from "./AdminParts";
+import { PeoplePicker } from "../questionnaires/assign/PeoplePicker";
 import { ConfirmReachDialog, TestPicker, type PickedTest } from "./assignments-ui";
 import "./assessments-admin.css";
 
@@ -732,135 +733,6 @@ function NumberField({
       />
       {unit}
     </label>
-  );
-}
-
-/** Search by name or paste a list of emails. Leaders see their teams' people only. */
-function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
-  const people = usePickerPeople();
-  const [search, setSearch] = useState("");
-  const [pasting, setPasting] = useState(false);
-  const [pasted, setPasted] = useState("");
-  const [pasteNote, setPasteNote] = useState<string | null>(null);
-  const byId = useMemo(
-    () => new Map((people.data ?? []).map((person) => [person.id, person])),
-    [people.data],
-  );
-  const term = search.trim().toLowerCase();
-  const matches = term
-    ? (people.data ?? [])
-        .filter(
-          (person) =>
-            !ids.includes(person.id) &&
-            `${person.name} ${person.email}`.toLowerCase().includes(term),
-        )
-        .slice(0, 20)
-    : [];
-  const addPasted = () => {
-    const { emails, invalid } = parseEmails(pasted);
-    const { ids: found, missing } = matchEmails(emails, people.data ?? []);
-    onChange([...new Set([...ids, ...found])]);
-    const notes = [`Added ${found.length} ${found.length === 1 ? "person" : "people"}.`];
-    if (missing.length)
-      notes.push(
-        `Nobody you can assign has ${missing.length === 1 ? "this email" : "these emails"}: ${missing.join(", ")}.`,
-      );
-    if (invalid.length) notes.push(`Not an email: ${invalid.join(", ")}.`);
-    setPasteNote(notes.join(" "));
-    if (!missing.length && !invalid.length) {
-      setPasted("");
-      setPasting(false);
-    }
-  };
-  if (people.isError)
-    return (
-      <p className="text-sm text-destructive">
-        Couldn't load people.{" "}
-        <button type="button" className="underline" onClick={() => void people.refetch()}>
-          Try again
-        </button>
-      </p>
-    );
-  return (
-    <div className="grid gap-2">
-      {ids.length > 0 ? (
-        <ul className="asm-chips" aria-label="Chosen people">
-          {ids.map((id) => {
-            const name =
-              byId.get(id)?.name ?? (people.isPending ? "Loading…" : "Someone you can't see");
-            return (
-              <li key={id} className="asm-chip">
-                {name}
-                <button
-                  type="button"
-                  aria-label={`Remove ${name}`}
-                  onClick={() => onChange(ids.filter((value) => value !== id))}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          className="w-64"
-          aria-label="Find a person"
-          placeholder={people.isPending ? "Loading people…" : "Find by name or email"}
-          disabled={people.isPending}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <button type="button" className="asm-more" onClick={() => setPasting((open) => !open)}>
-          Paste emails
-        </button>
-      </div>
-      {term ? (
-        matches.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Nobody else matches “{search.trim()}”.</p>
-        ) : (
-          <div className="asm-matches" role="listbox" aria-label="Matching people">
-            {matches.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => {
-                  onChange([...ids, person.id]);
-                  setSearch("");
-                }}
-              >
-                <span>{person.name}</span>
-                <span className="text-xs text-muted-foreground">{person.email}</span>
-              </button>
-            ))}
-          </div>
-        )
-      ) : null}
-      {pasting ? (
-        <div className="grid gap-2">
-          <Textarea
-            rows={3}
-            aria-label="Emails to add"
-            placeholder="One or more emails, separated by commas, spaces or new lines"
-            value={pasted}
-            onChange={(event) => setPasted(event.target.value)}
-          />
-          <div>
-            <Button size="sm" variant="outline" disabled={!pasted.trim()} onClick={addPasted}>
-              Add these people
-            </Button>
-          </div>
-        </div>
-      ) : null}
-      {pasteNote ? (
-        <p className="text-xs text-muted-foreground" role="status">
-          {pasteNote}
-        </p>
-      ) : null}
-    </div>
   );
 }
 

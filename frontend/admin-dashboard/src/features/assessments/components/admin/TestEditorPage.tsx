@@ -65,6 +65,8 @@ import {
 } from "../../queries/admin-bank";
 import { AssessmentsPage, Badge, Field, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
+import type { TestDetailWithFamily } from "../../model/assignments";
+import { FamilyCard } from "../questionnaires/settings/FamilyCard";
 import { AnswerKeysPanel } from "./AnswerKeysPanel";
 import { ProblemList, TestItemsEditor, type DraftState } from "./TestItemsEditor";
 import { PreviewPanel } from "./TestPreview";
@@ -123,7 +125,7 @@ function Editor({
   keysNotFollowed,
   setKeysNotFollowed,
 }: {
-  detail: TestDetail;
+  detail: TestDetailWithFamily;
   tab: string;
   setTab: (tab: string) => void;
   keysNotFollowed: string | null;
@@ -390,6 +392,19 @@ function Editor({
             </Card>
           ) : null}
           <MetadataForm detail={detail} readOnly={readOnly} />
+          {access?.is_hr && detail.family !== undefined && detail.kind !== "staff_survey" ? (
+            <FamilyCard
+              key={detail.revision}
+              instrumentId={detail.instrument_id}
+              revision={detail.revision}
+              settings={{
+                family: detail.family,
+                family_group: detail.family_group ?? null,
+                ai_excluded: detail.ai_excluded ?? false,
+                ai_excluded_locked: detail.ai_excluded_locked ?? false,
+              }}
+            />
+          ) : null}
         </TabsContent>
         {withheld ? null : (
           <TabsContent value="questions">

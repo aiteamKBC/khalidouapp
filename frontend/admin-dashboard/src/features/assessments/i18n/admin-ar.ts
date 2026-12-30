@@ -26,7 +26,7 @@ export const adminAr: AdminStrings = {
     schedule: "الجدول",
     bank: "بنك الاختبارات",
     import: "استيراد",
-    settings: "الصلاحيات والاختبارات حسب الفريق",
+    settings: "الإعدادات",
     results: "كل النتائج",
     grid: "شبكة الفريق",
     marking: "التصحيح",

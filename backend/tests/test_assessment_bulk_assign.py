@@ -249,19 +249,116 @@ def test_leader_is_refused_outside_his_limits(exam):
     candidate = {"instrument_ids": [own], "employee_ids": ids(add_candidate(h))}
     assert preview(h, candidate, "lead", status=403)["code"] == forbidden
     assert save(h, {**candidate, "confirmed_reach": 1}, "lead", status=403)["code"] == forbidden
-    # A test he did not write: listed as refused, and the save refuses everything.
+    # A test he did not write: listed as refused, and the others are assigned (spec 024).
     mixed = {"instrument_ids": [own, hr_test], "team_id": str(h.team_id)}
-    shown = preview(h, mixed, "lead")
-    assert shown["refused"] == [
-        {"instrument_id": hr_test, "reason": "You can assign only tests you wrote."}
+    listed = [
+        {
+            "instrument_id": hr_test,
+            "title": "",
+            "reason": "You can assign only tests you wrote.",
+            "code": "not_yours",
+            "problems": [],
+        }
     ]
-    assert shown["reach"] == 2
-    refused = save(h, {**mixed, "confirmed_reach": 2}, "lead", status=409)
-    assert refused["code"] == "ASSESSMENT_BULK_REFUSED"
-    assert refused["details"]["refused"][0]["instrument_id"] == hr_test
-    assert rules_of(h, own) == [] and rules_of(h, hr_test) == []
-    assert created_audits(h) == []
+    shown = preview(h, mixed, "lead")
+    assert shown["refused"] == listed and shown["reach"] == 2
+    made = save(h, {**mixed, "confirmed_reach": 2}, "lead")
+    assert made["refused"] == listed
+    assert [row["instrument_id"] for row in made["rules"]] == [own]
+    assert len(rules_of(h, own)) == 1 and rules_of(h, hr_test) == []
+    # Nothing left to assign refuses the save, with the same lists.
+    only = {"instrument_ids": [hr_test], "team_id": str(h.team_id), "confirmed_reach": 2}
+    refused = save(h, only, "lead", status=422)
+    assert refused["code"] == "ASSESSMENT_BULK_NOTHING"
+    assert refused["details"] == {"refused": listed, "skipped": []}
+    # Never everyone, and never several teams with one he does not lead.
+    everyone = {"instrument_ids": [own], "everyone": True}
+    assert preview(h, everyone, "lead", status=403)["code"] == forbidden
+    both = {"instrument_ids": [own], "team_ids": ids(h.team_id, h.other_team_id)}
+    assert preview(h, both, "lead", status=403)["code"] == forbidden
     # Another company's admin cannot use this company's tests or teams.
     assert h.api("POST", PREVIEW, "foreign", json=other).status_code in (403, 404)
     # An admin with no assessment role is refused.
     assert h.api("POST", PREVIEW, "empty", json=other).status_code == 403
+
+
+# ---- spec 024: never twice, everyone, several teams, drafts ---------------------------------
+
+
+def test_the_same_test_for_the_same_people_is_skipped_this_month(exam):
+    h = exam
+    first, second = paper(h, "PY-1", team=None), paper(h, "PY-2", team=None)
+    team = {"team_id": str(h.team_id), "confirmed_reach": 2}
+    made = save(h, {"instrument_ids": [first], **team})
+    body = {"instrument_ids": [first, second], "team_id": str(h.team_id)}
+    shown = preview(h, body)
+    assert [row["instrument_id"] for row in shown["skipped"]] == [first]
+    assert shown["skipped"][0]["rule_id"] == made["rules"][0]["rule_id"]
+    assert shown["skipped"][0]["code"] == "already_assigned"
+    saved = save(h, {**body, "confirmed_reach": 2})
+    assert [row["instrument_id"] for row in saved["rules"]] == [second]
+    assert len(rules_of(h, first)) == 1
+    # Everything repeated: nothing is made, and the lists say why.
+    again = save(h, {**body, "confirmed_reach": 2}, status=422)
+    assert [row["instrument_id"] for row in again["details"]["skipped"]] == [first, second]
+    # The single "Who is this for" save has the same guard.
+    audience = {"conditions": [{"type": "teams", "team_ids": [str(h.team_id)]}]}
+    single = h.api(
+        "POST",
+        "/assessments/rules",
+        json={
+            "instrument_id": first,
+            "audience": {"include": [audience]},
+            "delivery": "assigned",
+            "request_key": "single-save-1",
+        },
+    )
+    assert single.status_code == 409
+    assert single.json()["error"]["code"] == "ASSESSMENT_RULE_DUPLICATE"
+    # Another audience is another assignment.
+    other = {"instrument_ids": [first], "team_ids": ids(h.team_id, h.other_team_id)}
+    assert preview(h, other)["skipped"] == []
+
+
+def test_an_exam_nobody_has_left_to_take_can_be_assigned_again(exam):
+    h = exam
+    test = paper(h, "PY-1", team=None)
+    body = {"instrument_ids": [test], "team_id": str(h.team_id), "confirmed_reach": 2}
+    save(h, body)
+    with h.factory() as db:
+        db.execute(AssessmentExamRequest.__table__.update().values(status="completed"))
+        db.commit()
+    assert len(save(h, body)["rules"]) == 1
+
+
+def test_hr_assigns_to_everyone_and_later_hires_get_it(exam):
+    h = exam
+    test = paper(h, "PY-1", team=None)
+    body = {"instrument_ids": [test], "everyone": True}
+    shown = preview(h, body)
+    assert shown["reach"] == 3 and shown["needs_confirmation"] is True
+    save(h, {**body, "confirmed_reach": 3})
+    (rule,) = rules_of(h, test)
+    assert rule.include_future is True and rule.next_run_at is not None
+    # With a due date the assignment is for the people of today.
+    dated = paper(h, "PY-2", team=None)
+    due = (datetime.now(UTC) + timedelta(days=7)).isoformat()
+    save(h, {"instrument_ids": [dated], "everyone": True, "due_at": due, "confirmed_reach": 3})
+    assert rules_of(h, dated)[0].include_future is False
+
+
+def test_bulk_publishes_ready_drafts_and_lists_the_others(exam):
+    from test_questionnaire_schedules import draft
+
+    h = exam
+    ready, empty = draft(h, "NEW-1"), draft(h, "NEW-2", ready=False)
+    body = {"instrument_ids": [ready, empty], "team_id": str(h.team_id), "publish_ready": True}
+    shown = preview(h, body)
+    assert [row["title"] for row in shown["to_publish"]] == ["Draft NEW-1"]
+    assert [row["code"] for row in shown["refused"]] == ["draft_not_ready"]
+    assert shown["refused"][0]["problems"]
+    made = save(h, {**body, "confirmed_reach": 2})
+    assert made["published"] == [ready] and len(made["rules"]) == 1
+    # Nobody published the other one.
+    left = h.api("GET", f"/assessments/bank/{empty}").json()["data"]
+    assert left["state"] == "draft"

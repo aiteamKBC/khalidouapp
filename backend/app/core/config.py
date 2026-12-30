@@ -74,8 +74,8 @@ class Settings(BaseSettings):
     # Owner request 13 Dec (part B): the survey reading has its own model. Empty =
     # the reading shows "not configured". Uses the same key and client as plans.
     openai_survey_model: str = Field(default="", alias="OPENAI_SURVEY_MODEL")
-    # Suggested marks for written exam answers. Empty = "Suggest a mark" shows
-    # "not set up"; marking by hand is unchanged.
+    # Marking of written exam answers. Empty = use OPENAI_PLAN_MODEL; when that is
+    # empty too the page shows "not set up" and people mark by hand.
     openai_marking_model: str = Field(default="", alias="OPENAI_MARKING_MODEL")
     # Owner decision 14 Dec: "ai" marking marks written answers in the worker.
     # Each OpenAI call gives up after this many seconds (3 tries per call).
@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     openai_report_model: str = Field(default="", alias="OPENAI_REPORT_MODEL")
     openai_report_timeout_seconds: float = Field(
         default=90, ge=5, le=180, alias="OPENAI_REPORT_TIMEOUT_SECONDS"
+    )
+    # Spec 024: the AI personal analysis. Empty = use OPENAI_PLAN_MODEL; when that
+    # is empty too the page shows "not set up".
+    openai_personal_model: str = Field(default="", alias="OPENAI_PERSONAL_MODEL")
+    openai_personal_timeout_seconds: float = Field(
+        default=90, ge=5, le=180, alias="OPENAI_PERSONAL_TIMEOUT_SECONDS"
     )
     # Spec 018: bulk result exports. Files live here and are deleted 24 h after
     # they are ready. Up to ASSESSMENT_EXPORT_SYNC_LIMIT people build in the

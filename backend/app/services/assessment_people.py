@@ -473,6 +473,25 @@ def day_bounds(
     return lower, upper
 
 
+def _delivered_with_names(db: Session, instrument: HciInstrument) -> bool:
+    """Spec 024: a test labelled anonymous that people were nevertheless given by name."""
+    return (
+        db.scalar(
+            select(HciCampaign.id)
+            .join(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
+            .where(
+                HciCampaign.company_id == instrument.company_id,
+                HciContentVersion.company_id == instrument.company_id,
+                HciContentVersion.instrument_id == instrument.id,
+                HciCampaign.classification != "anonymous",
+                HciCampaign.status != "draft",
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def _visible_instrument(
     db: Session, access: AssessmentAccess, instrument_id: UUID
 ) -> HciInstrument:
@@ -485,7 +504,9 @@ def _visible_instrument(
     )
     if instrument is None or instrument.assessment_kind in HIDDEN_KINDS:
         raise ApiError("ASSESSMENT_TEST_NOT_FOUND", "This test was not found.", 404)
-    if instrument.classification == "anonymous":
+    if instrument.classification == "anonymous" and not (
+        access.is_hr and _delivered_with_names(db, instrument)
+    ):
         raise ApiError("ASSESSMENT_TEST_NOT_FOUND", "This test was not found.", 404)
     if not access.is_hr and not access.wrote(instrument):
         # A team leader's bank is the tests he wrote (owner decision 2026-12-13).
@@ -563,6 +584,10 @@ def people_for_test(
     pages = max(1, -(-total // page_size))
     start = (page - 1) * page_size
     shown = _with_sections(db, access.admin.company_id, rows[start : start + page_size])
+    if instrument.classification == "anonymous":
+        # Who was given it and who answered, never one person's scores beside the name.
+        for row in shown:
+            row["sections"] = []
     return (
         {
             "test": {

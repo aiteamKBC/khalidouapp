@@ -18,6 +18,7 @@ from app.api.v1 import (
     assessments_report_downloads,
     assessments_reports,
     assessments_rules,
+    assessments_schedules,
     exam_station,
     attendance,
     audit,
@@ -88,6 +89,8 @@ api_router.include_router(assessments_content.router)
 api_router.include_router(assessments_plans.router)
 # Owner request 13 Dec, part C: "Who is this for?" assignment rules.
 api_router.include_router(assessments_rules.router)
+# Spec 024: questionnaire schedules, calendar and care details.
+api_router.include_router(assessments_schedules.router)
 # Spec 014 candidate assessments (CANDIDATES_ENABLED; see its contracts.md).
 api_router.include_router(assessments_candidates.router)
 # Spec 016 assessment report and AI manager summary (HR only).

@@ -30,3 +30,26 @@ CHECKIN_NOTICE = (
 
 # Older callers (hci_delivery) import this name for identity-linked campaigns.
 TRACKED_CONFIDENTIAL_NOTICE = IDENTITY_LINKED_NOTICE
+
+# ---- spec 024: personal tests, with the AI-assisted summary ------------------------------
+
+AI_SUMMARY_SENTENCE = (
+    "An AI-assisted summary is produced from your topic scores in this test, without your "
+    "name or your answers to single questions. You, HR and General Admin can see it; your "
+    "team leader cannot."
+)
+NO_AI_SENTENCE = "Your answers and results in this test are not used for any AI-assisted summary."
+
+PERSONAL_NOTICE = f"{IDENTITY_LINKED_NOTICE} {AI_SUMMARY_SENTENCE}"
+PERSONAL_NO_AI_NOTICE = f"{IDENTITY_LINKED_NOTICE} {NO_AI_SENTENCE}"
+PERSONAL_CHECKIN_NOTICE = f"{CHECKIN_NOTICE} {AI_SUMMARY_SENTENCE}"
+CHECKIN_NO_AI_NOTICE = f"{CHECKIN_NOTICE} {NO_AI_SENTENCE}"
+
+
+def notice_text(*, checkin: bool, family: str | None, ai_excluded: bool) -> str:
+    """The notice of a new campaign. ``checkin`` = screenshots pause while it is open."""
+    if family != "person":
+        return CHECKIN_NOTICE if checkin else IDENTITY_LINKED_NOTICE
+    if ai_excluded:
+        return CHECKIN_NO_AI_NOTICE if checkin else PERSONAL_NO_AI_NOTICE
+    return PERSONAL_CHECKIN_NOTICE if checkin else PERSONAL_NOTICE

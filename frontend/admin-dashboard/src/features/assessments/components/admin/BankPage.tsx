@@ -46,6 +46,21 @@ import { CODE_PATTERN, CopyTestDialog } from "./CopyTestDialog";
 import { AssessmentsPage, Badge, Empty, Field, Pager, QueryState, RtlText } from "./AdminParts";
 import { formatDay, useDebounced } from "./admin-ui";
 import type { BankRowWithAudience } from "../../model/assignments";
+import { familyChoice } from "../../model/questionnaire-settings";
+import { SCHEDULE_LIMITS, untickable, type FormTest } from "../../model/schedules";
+import { assignEn } from "../../i18n/questionnaires-assign-en";
+import { BankSelection } from "../questionnaires/assign/BankSelection";
+import { useAssignStrings } from "../questionnaires/assign/strings";
+
+const formTest = (row: BankRow): FormTest => ({
+  id: row.instrument_id,
+  code: row.code,
+  title: row.title,
+  itemCount: row.item_count,
+  state: row.state,
+  track: row.track,
+  once: false,
+});
 
 /** Active rules joined by the server ("Not assigned" when none). */
 function AudiencePhrase({ row }: { row: BankRowWithAudience }) {
@@ -55,6 +70,42 @@ function AudiencePhrase({ row }: { row: BankRowWithAudience }) {
     <span className="text-muted-foreground">Not assigned</span>
   ) : (
     <>{row.audience_phrase}</>
+  );
+}
+
+/** Spec 024: where a questionnaire's results are shown; empty for exams. */
+function FamilyName({ row }: { row: BankRowWithAudience }) {
+  const name =
+    assignEn.family.short[
+      familyChoice({ family: row.family ?? null, family_group: row.family_group ?? null })
+    ];
+  return name ? <>{name}</> : <span className="text-muted-foreground">None</span>;
+}
+
+function TickCell({
+  row,
+  why,
+  on,
+  full,
+  onChange,
+}: {
+  row: BankRow;
+  why: ReturnType<typeof untickable>;
+  on: boolean;
+  full: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const { t } = useAssignStrings();
+  const reason = why ? t.bar.why[why] : full && !on ? t.bar.full(SCHEDULE_LIMITS.tests) : undefined;
+  return (
+    <span title={reason}>
+      <Checkbox
+        aria-label={reason ? `${t.bar.tick(row.title)}. ${reason}` : t.bar.tick(row.title)}
+        checked={on}
+        disabled={Boolean(reason)}
+        onCheckedChange={(checked) => onChange(checked === true)}
+      />
+    </span>
   );
 }
 
@@ -108,6 +159,17 @@ export function BankPage() {
   const subjects = useSubjects();
   const [copying, setCopying] = useState<BankRow | null>(null);
   const navigate = useNavigate();
+  const { t } = useAssignStrings();
+  // Kept across pages and filters, so tests from several pages go out together.
+  const [ticked, setTicked] = useState<FormTest[]>([]);
+  const tick = (rows: BankRow[], on: boolean) =>
+    setTicked((current) => {
+      const ids = new Set(rows.map((row) => row.instrument_id));
+      const rest = current.filter((test) => !ids.has(test.id));
+      return on ? [...rest, ...rows.map(formTest)].slice(0, SCHEDULE_LIMITS.tests) : rest;
+    });
+  const tickedIds = new Set(ticked.map((test) => test.id));
+  const full = ticked.length >= SCHEDULE_LIMITS.tests;
   const canCreate = has(access, "assessments.bank.create");
   const canCopy = has(access, "assessments.bank.copy");
   const set = (patch: Partial<BankFilters>) =>
@@ -194,10 +256,13 @@ export function BankPage() {
               ) : null}
             </div>
           </Card>
+          <BankSelection tests={ticked} clear={() => setTicked([])} />
           <Card className="p-0">
             <QueryState query={bank} subject="the test bank">
-              {(result) =>
-                result.data.length === 0 ? (
+              {(result) => {
+                const tickable = result.data.filter((row) => !untickable(access, row));
+                const pageTicked = tickable.filter((row) => tickedIds.has(row.instrument_id));
+                return result.data.length === 0 ? (
                   <div className="p-4">
                     <Empty
                       title={
@@ -214,9 +279,22 @@ export function BankPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          <TableHead className="w-8">
+                            <Checkbox
+                              aria-label={t.bar.tickPage}
+                              disabled={tickable.length === 0 || (full && pageTicked.length === 0)}
+                              checked={
+                                pageTicked.length === 0
+                                  ? false
+                                  : pageTicked.length === tickable.length || "indeterminate"
+                              }
+                              onCheckedChange={(checked) => tick(tickable, checked === true)}
+                            />
+                          </TableHead>
                           <TableHead>Test</TableHead>
                           <TableHead>Subject / level</TableHead>
                           <TableHead>Track</TableHead>
+                          <TableHead>{assignEn.family.column}</TableHead>
                           <TableHead>Who gets it</TableHead>
                           <TableHead>State</TableHead>
                           <TableHead>Author</TableHead>
@@ -226,6 +304,15 @@ export function BankPage() {
                       <TableBody>
                         {result.data.map((row) => (
                           <TableRow key={row.instrument_id}>
+                            <TableCell>
+                              <TickCell
+                                row={row}
+                                why={untickable(access, row)}
+                                on={tickedIds.has(row.instrument_id)}
+                                full={full}
+                                onChange={(on) => tick([row], on)}
+                              />
+                            </TableCell>
                             <TableCell>
                               <Link
                                 to="/assessments/bank/$instrumentId"
@@ -248,6 +335,9 @@ export function BankPage() {
                               ) : null}
                             </TableCell>
                             <TableCell className="text-sm">{TRACK_TEXT[row.track]}</TableCell>
+                            <TableCell className="text-sm">
+                              <FamilyName row={row} />
+                            </TableCell>
                             <TableCell className="max-w-xs text-sm">
                               <AudiencePhrase row={row} />
                             </TableCell>
@@ -300,8 +390,8 @@ export function BankPage() {
                       />
                     </div>
                   </>
-                )
-              }
+                );
+              }}
             </QueryState>
           </Card>
         </TabsContent>

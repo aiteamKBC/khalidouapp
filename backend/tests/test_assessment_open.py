@@ -1,9 +1,9 @@
 """Spec 013 open track: HR rollouts, check-ins, schedule, deletion, notifications.
 
 Synthetic data only. Expected values come from spec.md: rollouts reach all
-current employees (conduct: the teams its assignment rules name), the check-in opens on the 20th
-at 09:00 London for seven days and repeats monthly, PCO every three months,
-BFT once; answers are kept until HR or an admin deletes them.
+current employees (conduct: the teams its assignment rules name), open at once and close
+on the chosen date (spec 024: no fixed day for check-ins), check-ins repeat monthly, PCO
+every three months, BFT once; answers are kept until HR or an admin deletes them.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -220,23 +220,19 @@ def test_pco_repeats_every_three_months(h):
     assert result["repeat_months"] == 3 and result["next_cycle_at"]
 
 
-# ---- check-in: 20th for seven days, monthly, screenshot pause ----------------------
+# ---- check-in: opens like any other rollout, monthly, screenshot pause -----------------
 
 
-def checkin_window():
-    _period, opens, closes = open_schedule.current_or_next_window(
-        datetime.now(UTC), 20, 7, "Europe/London"
-    )
-    return opens, closes
-
-
-def test_checkin_opens_on_the_twentieth_repeats_monthly_and_pauses_screenshots(h, monkeypatch):
+def test_checkin_opens_when_it_is_sent_repeats_monthly_and_pauses_screenshots(h, monkeypatch):
     version = source(h, code="PSY", module="M2", classification="restricted")
+    before = datetime.now(UTC)
     result = roll(h, version)
-    opens, closes = checkin_window()
-    assert result["opens_at"] == opens.isoformat() and result["closes_at"] == closes.isoformat()
-    local = opens.astimezone(open_schedule.ZoneInfo("Europe/London"))
-    assert (local.day, local.hour) == (20, 9) and closes - opens <= timedelta(days=7, hours=1)
+    opens = datetime.fromisoformat(result["opens_at"])
+    closes = datetime.fromisoformat(result["closes_at"])
+    assert before - timedelta(minutes=2) <= opens <= before
+    local = closes.astimezone(open_schedule.ZoneInfo("Europe/London"))
+    assert local.date() == london_today() + timedelta(days=14)
+    assert (local.hour, local.minute) == (23, 59)
     assert result["repeat_months"] == 1 and result["pauses_screenshots"] is True
     row = campaign_row(h, result["campaign_id"])
     assert row.privacy_notice == CHECKIN_NOTICE and row.classification == "restricted"

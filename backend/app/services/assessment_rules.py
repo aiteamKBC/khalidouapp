@@ -21,7 +21,7 @@ from datetime import datetime
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import Field
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, union, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -40,6 +40,7 @@ from app.models.assessments import (
 )
 from app.models.hci_content import HciInstrument
 from app.models.hci_delivery import HciAssignment
+from app.models.questionnaires import AssessmentSchedule
 from app.schemas.assessments import (
     AudiencePreview,
     RuleCreate,
@@ -180,14 +181,24 @@ def _counts(db: Session, company_id: UUID, ids: list[UUID], current: datetime) -
         .group_by(AssessmentExamRequest.rule_id)
     ):
         completed[rule_id] = completed.get(rule_id, 0) + count
-    for rule_id, count in db.execute(
-        select(HciAssignment.rule_id, func.count(func.distinct(HciAssignment.employee_id)))
-        .where(
+    # A grant may point to a copy another assignment gave (never two copies of a paper).
+    submitted = union(
+        select(HciAssignment.rule_id.label("rule_id"), HciAssignment.employee_id).where(
             HciAssignment.company_id == company_id,
             HciAssignment.rule_id.in_(ids),
             HciAssignment.status == SUBMITTED_ATTEMPT,
-        )
-        .group_by(HciAssignment.rule_id)
+        ),
+        select(Grant.rule_id, HciAssignment.employee_id)
+        .join(HciAssignment, HciAssignment.id == Grant.hci_assignment_id)
+        .where(
+            Grant.company_id == company_id,
+            Grant.rule_id.in_(ids),
+            HciAssignment.company_id == company_id,
+            HciAssignment.status == SUBMITTED_ATTEMPT,
+        ),
+    ).subquery()
+    for rule_id, count in db.execute(
+        select(submitted.c.rule_id, func.count()).group_by(submitted.c.rule_id)
     ):
         completed[rule_id] = completed.get(rule_id, 0) + count
     overdue = dict(
@@ -212,6 +223,19 @@ def _counts(db: Session, company_id: UUID, ids: list[UUID], current: datetime) -
     return completed, overdue
 
 
+def _schedule_names(db: Session, company_id: UUID, rules: list[Rule]) -> dict[UUID, str]:
+    ids = {rule.schedule_id for rule in rules if rule.schedule_id}
+    if not ids:
+        return {}
+    return dict(
+        db.execute(
+            select(AssessmentSchedule.id, AssessmentSchedule.name).where(
+                AssessmentSchedule.company_id == company_id, AssessmentSchedule.id.in_(ids)
+            )
+        ).all()
+    )
+
+
 def rule_rows(db: Session, access: AssessmentAccess, rules: list[Rule]) -> list[dict]:
     """The contract ``Rule`` JSON for each rule, with a fixed number of queries."""
     if not rules:
@@ -233,6 +257,7 @@ def rule_rows(db: Session, access: AssessmentAccess, rules: list[Rule]) -> list[
             )
         ).all()
     )
+    named = _schedule_names(db, company, rules)
     completed, overdue = _counts(db, company, [rule.id for rule in rules], current)
     output = []
     for rule in rules:
@@ -252,6 +277,10 @@ def rule_rows(db: Session, access: AssessmentAccess, rules: list[Rule]) -> list[
                     "kind": instrument.assessment_kind if instrument else "",
                     "approval_mode": instrument.approval_mode if instrument else "",
                 },
+                # Spec 024: a schedule's rule is changed through the schedule.
+                "schedule": {"id": str(rule.schedule_id), "name": named.get(rule.schedule_id, "")}
+                if rule.schedule_id
+                else None,
                 "audience": rule.audience,
                 "saved_audience": {
                     "id": str(rule.saved_audience_id),
@@ -285,6 +314,7 @@ def rule_rows(db: Session, access: AssessmentAccess, rules: list[Rule]) -> list[
                 "created_at": _iso(rule.created_at),
                 "updated_at": _iso(rule.updated_at),
                 "can_edit": rule.status != "ended"
+                and rule.schedule_id is None
                 and instrument is not None
                 and (access.is_hr or access.wrote(instrument)),
             }
@@ -566,6 +596,31 @@ def _apply(rule: Rule, payload: RuleTiming, definition: dict, saved_id: UUID | N
 # ---- create, update, status, duplicate -------------------------------------------------
 
 
+def _refuse_schedule_rule(rule: Rule) -> None:
+    if rule.schedule_id is not None:
+        raise ApiError(
+            "ASSESSMENT_RULE_IN_SCHEDULE",
+            "This assignment belongs to a schedule. Change the schedule instead.",
+            409,
+        )
+
+
+def _refuse_repeat(db: Session, rule: Rule, instrument: HciInstrument) -> None:
+    """Spec 024: never the same test twice for the same audience and month (409)."""
+    from app.services import assessment_test_checks as checks
+
+    if rule.delivery != "assigned":
+        return
+    checks.refuse_duplicate(
+        db,
+        rule.company_id,
+        [instrument],
+        delivery.rule_audience(db, rule),
+        checks.rule_months(rule, None, delivery.company_timezone(db, rule.company_id)),
+        except_rule_id=rule.id,
+    )
+
+
 def create_rule(db: Session, access: AssessmentAccess, payload: RuleCreate) -> dict:
     scope_for(access)
     company = access.admin.company_id
@@ -587,8 +642,10 @@ def create_rule(db: Session, access: AssessmentAccess, payload: RuleCreate) -> d
         created_by_admin_user_id=access.admin.id,
         reached_count=0,
         revision=1,
+        created_at=delivery.now(),
     )
     _apply(rule, payload, definition, saved_id)
+    _refuse_repeat(db, rule, instrument)
     db.add(rule)
     db.flush()
     delivery.after_save(db, rule, instrument, delivery.now(), audience_count=count)
@@ -626,9 +683,13 @@ def update_rule(db: Session, access: AssessmentAccess, rule_id: UUID, payload: R
         raise ApiError(
             "ASSESSMENT_RULE_ENDED", "An ended rule cannot be changed. Duplicate it instead.", 409
         )
+    _refuse_schedule_rule(rule)
     _refuse_window_rule(db, rule)
     _, definition, saved_id, count = _prepare(db, access, payload, instrument)
+    before = rule.audience
     _apply(rule, payload, definition, saved_id)
+    if definition != before:
+        _refuse_repeat(db, rule, instrument)
     rule.updated_by_admin_user_id = access.admin.id
     rule.revision += 1
     delivery.release_legacy_recurrence(db, rule)
@@ -653,6 +714,7 @@ def change_status(
     scope = scope_for(access)
     rule, instrument = _rule_for(db, access, rule_id, lock=True)
     revision_matches(rule.revision, payload.expected_revision)
+    _refuse_schedule_rule(rule)
     allowed, target, action = TRANSITIONS[payload.action]
     if rule.status not in allowed:
         raise ApiError("ASSESSMENT_RULE_STATUS", f"This rule is {rule.status}.", 409)
@@ -696,6 +758,7 @@ def duplicate_rule(
         _instrument_for(db, access, previous.instrument_id)
         return rule_data(db, access, previous)
     source, _ = _rule_for(db, access, rule_id)
+    _refuse_schedule_rule(source)
     current = delivery.now()
     copy = Rule(
         id=copy_id,

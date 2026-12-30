@@ -247,6 +247,22 @@ def parse(raw) -> Audience:
     )
 
 
+def canonical(audience: Audience) -> str:
+    """The same text for the same audience, whatever order its parts were saved in."""
+
+    def condition(value: Condition) -> str:
+        data = {
+            key: sorted(item) if isinstance(item, list) else item
+            for key, item in value.as_json().items()
+        }
+        return repr(sorted(data.items()))
+
+    def side(clauses: tuple[Clause, ...]) -> list[list[str]]:
+        return sorted(sorted({condition(item) for item in part.conditions}) for part in clauses)
+
+    return repr((side(audience.include), side(audience.exclude)))
+
+
 EVERYONE = Audience(include=(Clause((Condition("everyone"),)),))
 
 

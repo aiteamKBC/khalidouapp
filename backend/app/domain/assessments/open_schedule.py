@@ -1,20 +1,20 @@
 """Open-track schedule rules (spec 013 section 1, track B). Pure, stdlib only.
 
 - Staff survey: opens on the 10th for seven days (survey_anonymity constants).
-- Monthly check-in on the 20th for seven days: PSY, RCL, CPC confidential,
-  MWB optional and private. PCO every three months. BFT once.
+- Everything else opens when its assignment or schedule says so (spec 024). The
+  codes below only recognise a check-in for its notice and the screenshot pause.
 - Screenshots pause only while the survey or the check-in is open.
 """
 
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-CHECKIN_CODES = frozenset({"PSY", "RCL", "CPC", "MWB"})
+WELLBEING_CODES = frozenset({"MWB", "WELLBEING"})
+CHECKIN_CODES = frozenset({"PSY", "RCL", "CPC"}) | WELLBEING_CODES
 CHECKIN_KINDS = frozenset({"checkin", "wellbeing"})
-WELLBEING_CODE = "MWB"
 ONCE_CODES = frozenset({"BFT"})
 # Months between cycles for instruments that repeat; others are assigned once.
-REPEAT_MONTHS = {"PSY": 1, "RCL": 1, "CPC": 1, "MWB": 1, "PCO": 3}
+REPEAT_MONTHS = {"PSY": 1, "RCL": 1, "CPC": 1, "MWB": 1, "WELLBEING": 1, "PCO": 3}
 ROLLOUT_KINDS = frozenset({"questionnaire", "conduct", "checkin", "wellbeing", "reasoning"})
 OPENING_HOUR = 9
 
@@ -25,6 +25,10 @@ PAUSE_REASONS = frozenset({"survey", "wellbeing"})
 
 def is_checkin(code: str, kind: str | None = None) -> bool:
     return code in CHECKIN_CODES or kind in CHECKIN_KINDS
+
+
+def is_wellbeing(code: str, kind: str | None = None) -> bool:
+    return kind == "wellbeing" or (code or "").upper() in WELLBEING_CODES
 
 
 def repeat_months(code: str) -> int | None:
@@ -65,6 +69,11 @@ def current_or_next_window(
         period = add_months(period, 1)
         opens, closes = month_window(period, day, days, timezone)
     return period, opens, closes
+
+
+def start_of_local_day(value: date, timezone: str) -> datetime:
+    zone = ZoneInfo(timezone)
+    return datetime(value.year, value.month, value.day, tzinfo=zone).astimezone(UTC)
 
 
 def end_of_local_day(value: date, timezone: str) -> datetime:

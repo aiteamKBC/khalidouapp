@@ -18,7 +18,9 @@ from app.api.hci_io import read_bounded
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.schemas.assessments import AssessmentKind, SubjectInput, SubjectUpdate, TestCreate, Track
+from app.schemas.questionnaires import TestFamily
 from app.services import assessment_bank as bank
+from app.services import assessment_families
 from app.services import assessment_import as importer
 from app.services import assessment_people as people
 from app.services.audit import record_audit_log
@@ -168,6 +170,11 @@ async def save_keys(
 @router.post("/bank/{instrument_id}/publish")
 def publish(instrument_id: UUID, payload: bank.RevisionBody, db: Database, access: Access):
     return success_response(bank.publish(db, access, instrument_id, payload.expected_revision))
+
+
+@router.patch("/bank/tests/{instrument_id}/family")
+def update_family(instrument_id: UUID, payload: TestFamily, db: Database, access: Access):
+    return success_response(assessment_families.update(db, access, instrument_id, payload))
 
 
 @router.post("/bank/{instrument_id}/retire")

@@ -65,6 +65,7 @@ def save_recurrence(
             "SS": 1,
             "HRE": 1,
             "MWB": 1,
+            "WELLBEING": 1,
         }
         if parent.parent_campaign_id or parent.status != "active" or permitted.get(code) != months:
             raise ApiError(
@@ -78,13 +79,10 @@ def save_recurrence(
             parent.scheduling_snapshot
             or active_catalog(db, context.admin.company_id)["configuration"]["scheduling"]
         )
-        opening_day = (
-            schedule["monthly_organisation_day"]
-            if code in {"JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE"}
-            else schedule["monthly_development_day"]
-        )
+        # Check-ins open on the day HR chose for them (spec 024); no fixed day.
+        opening_day = schedule["monthly_organisation_day"]
         if (
-            months == 1
+            code in {"JS", "PEOU", "PU", "TI", "OJ", "SS", "HRE"}
             and utc(parent.opens_at).astimezone(ZoneInfo(parent.timezone)).day != opening_day
         ):
             raise ApiError(

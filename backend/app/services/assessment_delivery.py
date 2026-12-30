@@ -17,6 +17,13 @@ Every delivery writes one ``assessment_rule_grants`` row per person per cycle,
 so nothing is given twice. Ending or pausing a rule stops new grants only; no
 request, attempt or result is ever deleted or cancelled here.
 
+A rule of a named schedule (spec 024, ``schedule_id``) takes its window, audience
+and months from the schedule: it delivers from the window's opening to its end,
+again every hour for teams and everyone, and its cycle is the window's month.
+
+Nobody gets a second copy of an open-track paper he can still answer, or, under a
+schedule, one he already answered that month: the grant points to the copy he has.
+
 All reads are batched: audiences are evaluated with the engine's ``batches``
 and one union query per group of rules, never one query per person.
 """
@@ -32,10 +39,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
-from app.domain.assessments import arabic, open_schedule
+from app.domain.assessments import arabic, open_schedule, schedules
 from app.domain.assessments import assignment_rules as policy
 from app.domain.assessments import audience as audience_rules
-from app.domain.hci.privacy import CHECKIN_NOTICE, IDENTITY_LINKED_NOTICE
+from app.domain.hci.privacy import notice_text
 from app.models import AdminUser, Employee, Team, TeamMember, TeamOwner
 from app.models.assessments import (
     AssessmentAssignmentRule,
@@ -45,8 +52,9 @@ from app.models.assessments import (
 )
 from app.models.hci_content import HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign
+from app.models.questionnaires import AssessmentSchedule
 from app.services import assessment_audience as audiences
-from app.services import assessment_log, assessment_notifications
+from app.services import assessment_care, assessment_log, assessment_notifications
 from app.services.hci_access import HciContext
 from app.services.permissions import (
     HR_AUTHORITY_ROLES,
@@ -58,6 +66,7 @@ from app.services.permissions import (
 Rule = AssessmentAssignmentRule
 Grant = AssessmentRuleGrant
 BATCH = 500
+ONCE_CYCLE = "once"
 UNION_CHUNK = 20
 RULE_SCAN_LIMIT = 500
 WORKER_RULES = 5
@@ -339,19 +348,8 @@ def _scheduling(db: Session, company_id: UUID) -> dict:
     return active_catalog(db, company_id)["configuration"]["scheduling"]
 
 
-def open_window(db: Session, instrument: HciInstrument, closes: datetime) -> tuple:
-    """(opens, closes, timezone) for a new campaign; check-ins keep the 20th window."""
-    scheduling = _scheduling(db, instrument.company_id)
-    timezone = scheduling["timezone"]
-    if open_schedule.is_checkin(instrument.code, instrument.assessment_kind):
-        _period, opens, window_closes = open_schedule.current_or_next_window(
-            now(),
-            scheduling["monthly_development_day"],
-            scheduling["completion_days"],
-            timezone,
-        )
-        return opens, window_closes, timezone
-    return now() - timedelta(minutes=1), closes, timezone
+def company_timezone(db: Session, company_id: UUID) -> str:
+    return _scheduling(db, company_id)["timezone"]
 
 
 def build_campaign(
@@ -375,6 +373,11 @@ def build_campaign(
     version = _latest_version(db, instrument)
     restricted = instrument.classification in {"restricted", "anonymous"}
     checkin = open_schedule.is_checkin(instrument.code, instrument.assessment_kind)
+    if open_schedule.is_wellbeing(instrument.code, instrument.assessment_kind):
+        # HR records these once in the settings (spec 024); a caller may still give its own.
+        contact, protocol = assessment_care.details(db, instrument.company_id)
+        care_support_contact = care_support_contact.strip() or contact
+        care_protocol_reference = care_protocol_reference.strip() or protocol
     text = (
         instructions.strip()
         or version.source_metadata.get("instructions", "")
@@ -411,7 +414,11 @@ def build_campaign(
     if campaign.status == "draft":
         campaign.retention_days = None
         campaign.purge_after = None
-        campaign.privacy_notice = CHECKIN_NOTICE if checkin else IDENTITY_LINKED_NOTICE
+        campaign.privacy_notice = notice_text(
+            checkin=checkin,
+            family=instrument.family,
+            ai_excluded=instrument.ai_excluded or instrument.assessment_kind == "wellbeing",
+        )
         activate_campaign(db, context, campaign.id, campaign.revision, persist=False)
     return campaign
 
@@ -432,6 +439,16 @@ def _usable(campaign: HciCampaign | None, current: datetime) -> bool:
     )
 
 
+def schedule_plan(schedule: AssessmentSchedule) -> schedules.Plan:
+    return schedules.Plan(
+        open_day=schedule.open_day,
+        open_days=schedule.open_days,
+        first_month=schedule.first_month,
+        repeat_months=schedule.repeat_months if schedule.repeat == "every_months" else None,
+        last_month=schedule.last_month,
+    )
+
+
 def cycle_campaign(
     db: Session,
     context: HciContext,
@@ -440,19 +457,24 @@ def cycle_campaign(
     cycle: str,
     current: datetime,
     next_cycle_at: datetime | None,
+    window: schedules.Window | None = None,
 ) -> HciCampaign | None:
     """The campaign of this rule cycle, created on first use (None: that cycle is closed)."""
-    closes = policy.utc(rule.available_until) or current + policy.OPEN_HORIZON
-    if next_cycle_at is not None:
-        closes = min(closes, next_cycle_at)
-    opens, closes, timezone = open_window(db, instrument, closes)
-    checkin = open_schedule.is_checkin(instrument.code, instrument.assessment_kind)
-    if checkin and rule.campaign_id is not None:
-        # Two cycles never open the same check-in window twice.
-        latest = db.get(HciCampaign, rule.campaign_id)
-        if _usable(latest, current) and policy.utc(latest.opens_at) == opens:
+    if window is not None:
+        latest = db.get(HciCampaign, rule.campaign_id) if rule.campaign_id else None
+        if _usable(latest, current) and window.period == schedules.local_month(
+            policy.utc(latest.opens_at), latest.timezone
+        ):
+            # Also after HR moved the opening day while this month's paper is open.
             return latest
-    key = _key(rule.id, "window", opens.isoformat()) if checkin else _key(rule.id, cycle)
+        opens, closes = window.opens, window.closes
+        key = _key(rule.id, "window", opens.isoformat())
+    else:
+        closes = policy.utc(rule.available_until) or current + policy.OPEN_HORIZON
+        if next_cycle_at is not None:
+            closes = min(closes, next_cycle_at)
+        opens = current - timedelta(minutes=1)
+        key = _key(rule.id, cycle)
     campaign = _campaign_by_key(db, rule.company_id, key)
     if campaign is not None:
         return campaign if _usable(campaign, current) else None
@@ -465,9 +487,12 @@ def cycle_campaign(
         title=instrument.title,
         opens=opens,
         closes=closes,
-        timezone=timezone,
+        timezone=company_timezone(db, rule.company_id),
         request_key=key,
     )
+    if window is not None:
+        # The schedule's own reminders are used, never the general ones on top.
+        campaign.scheduling_snapshot = {**(campaign.scheduling_snapshot or {}), "reminder_days": []}
     rule.campaign_id = campaign.id
     return campaign
 
@@ -519,6 +544,9 @@ class Outcome:
     granted: int = 0
     more: bool = False
     next_cycle_at: datetime | None = None
+    # A rule of a schedule: the worker's next look comes from the schedule.
+    scheduled: bool = False
+    next_run_at: datetime | None = None
 
 
 def _cycles(
@@ -582,6 +610,18 @@ def _cycles(
 
 
 def _existing(db: Session, rule: Rule, employee_ids) -> set[tuple[UUID, str]]:
+    if rule.schedule_id is not None and rule.repeat == "once":
+        # One grant for the schedule's life, whatever month it was given in.
+        return {
+            (employee, ONCE_CYCLE)
+            for employee in db.scalars(
+                select(Grant.employee_id).where(
+                    Grant.company_id == rule.company_id,
+                    Grant.rule_id == rule.id,
+                    Grant.employee_id.in_(list(employee_ids)),
+                )
+            )
+        }
     return set(
         db.execute(
             select(Grant.employee_id, Grant.cycle_key).where(
@@ -745,6 +785,85 @@ def _log_grant(
     )
 
 
+def _allocate(
+    db: Session, context: HciContext, campaign: HciCampaign, people: list[UUID]
+) -> dict[UUID, UUID]:
+    """Give ``people`` this campaign's paper; employee id -> attempt id."""
+    from app.schemas.hci_delivery import AssignInput
+    from app.services.hci_delivery import allocate
+
+    for offset in range(0, len(people), CAMPAIGN_CHUNK):
+        allocate(
+            db,
+            context,
+            campaign.id,
+            AssignInput(
+                employee_ids=people[offset : offset + CAMPAIGN_CHUNK],
+                expected_revision=campaign.revision,
+            ),
+            persist=False,
+        )
+    return dict(
+        db.execute(
+            select(HciAssignment.employee_id, HciAssignment.id).where(
+                HciAssignment.company_id == campaign.company_id,
+                HciAssignment.campaign_id == campaign.id,
+                HciAssignment.employee_id.in_(people),
+            )
+        ).all()
+    )
+
+
+def _copies_held(
+    db: Session,
+    rule: Rule,
+    instrument: HciInstrument,
+    people: list[UUID],
+    current: datetime,
+    answered_since: datetime | None,
+) -> dict[UUID, UUID]:
+    """employee id -> the copy of this paper that already covers him.
+
+    A copy he can still answer; else, when ``answered_since`` is given, one of
+    another assignment that he answered since then.
+    """
+    can_answer = and_(
+        HciAssignment.status.in_(policy.OPEN_ATTEMPT_STATUSES),
+        HciCampaign.status == "active",
+        HciCampaign.closes_at > current,
+        or_(HciAssignment.deadline.is_(None), HciAssignment.deadline > current),
+    )
+    covers = can_answer
+    if answered_since is not None:
+        covers = or_(
+            can_answer,
+            and_(
+                HciAssignment.status == "submitted",
+                HciAssignment.submitted_at >= answered_since,
+                or_(HciAssignment.rule_id.is_(None), HciAssignment.rule_id != rule.id),
+            ),
+        )
+    held: dict[UUID, UUID] = {}
+    for employee, attempt, _status in db.execute(
+        select(HciAssignment.employee_id, HciAssignment.id, HciAssignment.status)
+        .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+        .join(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
+        .where(
+            HciAssignment.company_id == rule.company_id,
+            HciCampaign.company_id == rule.company_id,
+            HciContentVersion.company_id == rule.company_id,
+            HciContentVersion.instrument_id == instrument.id,
+            HciCampaign.classification != "anonymous",
+            HciAssignment.employee_id.in_(people),
+            HciAssignment.reset_at.is_(None),
+            covers,
+        )
+        .order_by(HciAssignment.status == "submitted", HciAssignment.created_at, HciAssignment.id)
+    ):
+        held.setdefault(employee, attempt)
+    return held
+
+
 def _grant_open(
     db: Session,
     rule: Rule,
@@ -755,10 +874,9 @@ def _grant_open(
     context: HciContext,
     campaign: HciCampaign | None,
     next_cycle_at: datetime | None,
+    window: schedules.Window | None = None,
+    answered_since: datetime | None = None,
 ) -> int:
-    from app.schemas.hci_delivery import AssignInput
-    from app.services.hci_delivery import allocate
-
     company = rule.company_id
     staff = set(
         db.scalars(
@@ -775,32 +893,20 @@ def _grant_open(
             by_cycle.setdefault(cycle, []).append(employee)
     granted = 0
     for cycle, people in by_cycle.items():
-        target = campaign or cycle_campaign(
-            db, context, rule, instrument, cycle, current, next_cycle_at
-        )
-        if target is None:
-            continue
         people = list(dict.fromkeys(people))
-        for offset in range(0, len(people), CAMPAIGN_CHUNK):
-            allocate(
-                db,
-                context,
-                target.id,
-                AssignInput(
-                    employee_ids=people[offset : offset + CAMPAIGN_CHUNK],
-                    expected_revision=target.revision,
-                ),
-                persist=False,
-            )
-        attempts = dict(
-            db.execute(
-                select(HciAssignment.employee_id, HciAssignment.id).where(
-                    HciAssignment.company_id == company,
-                    HciAssignment.campaign_id == target.id,
-                    HciAssignment.employee_id.in_(people),
-                )
-            ).all()
+        held = (
+            {}
+            if campaign is not None
+            else _copies_held(db, rule, instrument, people, current, answered_since)
         )
+        fresh = [employee for employee in people if employee not in held]
+        attempts: dict[UUID, UUID] = {}
+        if fresh:
+            target = campaign or cycle_campaign(
+                db, context, rule, instrument, cycle, current, next_cycle_at, window
+            )
+            if target is not None:
+                attempts = _allocate(db, context, target, fresh)
         if attempts:
             db.execute(
                 update(HciAssignment)
@@ -812,7 +918,12 @@ def _grant_open(
                 .values(rule_id=rule.id)
                 .execution_options(synchronize_session=False)
             )
-        due = policy.due_for(current, rule.due_at, rule.due_days)
+        attempts = {**held, **attempts}
+        due = (
+            window.closes
+            if window is not None
+            else policy.due_for(current, rule.due_at, rule.due_days)
+        )
         for employee in people:
             if employee not in attempts:
                 continue
@@ -839,6 +950,33 @@ def current_cycle(rule: Rule, current: datetime) -> tuple[str, datetime | None]:
     return "1", None
 
 
+def _schedule_window(
+    rule: Rule,
+    schedule: AssessmentSchedule,
+    timezone: str,
+    current: datetime,
+    outcome: Outcome,
+) -> schedules.Window | None:
+    """The schedule's window when it is open now; plans the worker's next look."""
+    outcome.scheduled = True
+    outcome.next_cycle_at = None
+    if schedule.status != "active":
+        return None
+    coming = schedules.windows(schedule_plan(schedule), current, timezone, 2)
+    if not coming:
+        return None
+    if not coming[0].is_open(current):
+        outcome.next_run_at = coming[0].opens
+        return None
+    window = coming[0]
+    again = current + policy.REEVALUATE_EVERY
+    if rule.include_future and again < window.closes:
+        outcome.next_run_at = again
+    elif len(coming) > 1:
+        outcome.next_run_at = coming[1].opens
+    return window
+
+
 def deliver(
     db: Session,
     rule: Rule,
@@ -858,7 +996,16 @@ def deliver(
     outcome = Outcome(next_cycle_at=next_cycle_at)
     if rule.status != "active" or rule.delivery != "assigned":
         return outcome
-    if not policy.within_window(current, rule.available_from, rule.available_until):
+    window = answered_since = None
+    if rule.schedule_id is not None:
+        schedule = db.get(AssessmentSchedule, rule.schedule_id)
+        timezone = company_timezone(db, rule.company_id)
+        window = _schedule_window(rule, schedule, timezone, current, outcome)
+        if window is None:
+            return outcome
+        cycle = ONCE_CYCLE if rule.repeat == "once" else window.key
+        answered_since = open_schedule.start_of_local_day(window.period, timezone)
+    elif not policy.within_window(current, rule.available_from, rule.available_until):
         return outcome
     if not published_ids(db, rule.company_id, [instrument.id]):
         raise ApiError("ASSESSMENT_EXAM_UNAVAILABLE", "Publish this test before assigning it.", 409)
@@ -908,6 +1055,8 @@ def deliver(
                     context=context,
                     campaign=campaign,
                     next_cycle_at=next_cycle_at,
+                    window=window,
+                    answered_since=answered_since,
                 )
         if outcome.more:
             break
@@ -941,6 +1090,9 @@ def refresh_reached(db: Session, rule: Rule, instrument: HciInstrument, current:
 
 
 def schedule_next(rule: Rule, current: datetime, outcome: Outcome) -> None:
+    if outcome.scheduled and not outcome.more:
+        rule.next_run_at = outcome.next_run_at
+        return
     rule.next_run_at = (
         current
         if outcome.more
@@ -1234,15 +1386,14 @@ def start_available(db: Session, employee: Employee, instrument_id: UUID, reques
             campaign = shared
     if campaign is None:
         closes = policy.utc(rule.available_until) or current + policy.OPEN_HORIZON
-        opens, closes, timezone = open_window(db, instrument, closes)
         campaign = build_campaign(
             db,
             context,
             instrument,
             title=instrument.title,
-            opens=opens,
+            opens=current - timedelta(minutes=1),
             closes=closes,
-            timezone=timezone,
+            timezone=company_timezone(db, company),
             request_key=campaign_key,
         )
         if rule.campaign_id is None:
@@ -1279,12 +1430,19 @@ def _remind(db: Session, company_id: UUID, current: datetime, limit: int) -> dic
     request = AssessmentExamRequest
     attempt = HciAssignment
     rows = db.execute(
-        select(Grant, Rule.remind_days_before, Rule.remind_overdue, HciInstrument.title)
+        select(
+            Grant,
+            Rule.remind_days_before,
+            Rule.remind_overdue,
+            HciInstrument.title,
+            HciCampaign.closes_at,
+        )
         .join(Rule, Rule.id == Grant.rule_id)
         .join(HciInstrument, HciInstrument.id == Rule.instrument_id)
         .join(Employee, Employee.id == Grant.employee_id)
         .outerjoin(request, request.id == Grant.exam_request_id)
         .outerjoin(attempt, attempt.id == Grant.hci_assignment_id)
+        .outerjoin(HciCampaign, HciCampaign.id == attempt.campaign_id)
         .where(
             Grant.company_id == company_id,
             Rule.company_id == company_id,
@@ -1297,6 +1455,8 @@ def _remind(db: Session, company_id: UUID, current: datetime, limit: int) -> dic
             or_(
                 request.status.in_(policy.OPEN_REQUEST_STATUSES),
                 attempt.status.in_(policy.OPEN_ATTEMPT_STATUSES),
+                # A schedule's paper closes on its due date, so it may already be expired.
+                and_(Rule.schedule_id.is_not(None), attempt.status == "expired"),
             ),
             or_(
                 and_(
@@ -1317,7 +1477,7 @@ def _remind(db: Session, company_id: UUID, current: datetime, limit: int) -> dic
         .with_for_update(of=Grant, skip_locked=True)
     ).all()
     reminded = overdue = 0
-    for grant, days_before, remind_overdue, title in rows:
+    for grant, days_before, remind_overdue, title, closes_at in rows:
         due = policy.utc(grant.due_at)
         if policy.reminder_due(due, current, days_before, grant.reminded_at is not None):
             assessment_notifications.notify(
@@ -1342,8 +1502,12 @@ def _remind(db: Session, company_id: UUID, current: datetime, limit: int) -> dic
                 employee_id=grant.employee_id,
                 kind="assignment_overdue",
                 title="A test is overdue",
-                body=f"{title} was due on {due.date().isoformat()}. "
-                "Open Khaliduo and go to My assessments.",
+                body=f"{title} was due on {due.date().isoformat()}"
+                + (
+                    " and is now closed. Ask HR if you still want to answer it."
+                    if closes_at is not None and policy.utc(closes_at) <= current
+                    else ". Open Khaliduo and go to My assessments."
+                ),
                 link=OPEN_LINK,
                 dedupe_key=f"rule-overdue:{grant.id}",
             )
@@ -1423,6 +1587,8 @@ def maintain(
             .with_for_update(skip_locked=True)
         )
     )
+    # Tests are locked while they are given: the same order as the web saves use.
+    rules.sort(key=lambda rule: rule.instrument_id)
     instruments = _instruments(db, company_id, {rule.instrument_id for rule in rules})
     granted = attention = 0
     more = False

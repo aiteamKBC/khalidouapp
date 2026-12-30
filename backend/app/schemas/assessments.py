@@ -394,11 +394,16 @@ BULK_MAX_PEOPLE = 500
 
 
 class BulkAssign(HciInput):
-    """Several tests at once to named people or one team: one assigned rule per test."""
+    """Several tests at once to named people, teams or everyone: one assigned rule per test."""
 
     instrument_ids: list[UUID] = Field(min_length=1, max_length=BULK_MAX_TESTS)
     employee_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=BULK_MAX_PEOPLE)
     team_id: UUID | None = None
+    # Spec 024: several teams, or everyone (HR only).
+    team_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=100)
+    everyone: bool = False
+    # Spec 024: publish the chosen drafts that are ready in the same step.
+    publish_ready: bool = False
     due_at: datetime | None = None
     # Spec 022: optional window on every exam request this creates (UTC).
     available_from: datetime | None = None
@@ -406,8 +411,14 @@ class BulkAssign(HciInput):
 
     @model_validator(mode="after")
     def one_audience(self):
-        if (self.employee_ids is None) == (self.team_id is None):
-            raise ValueError("Choose the people or one team, not both.")
+        chosen = (
+            self.employee_ids is not None,
+            self.team_id is not None,
+            self.team_ids is not None,
+            self.everyone,
+        )
+        if sum(chosen) != 1:
+            raise ValueError("Choose named people, teams or everyone, and only one of them.")
         if len(set(self.instrument_ids)) != len(self.instrument_ids):
             raise ValueError("Each test can be chosen once.")
         return self
