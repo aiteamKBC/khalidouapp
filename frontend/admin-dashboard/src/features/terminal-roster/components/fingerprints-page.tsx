@@ -7,7 +7,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useState } from "react";
-import { Copy, Fingerprint, RefreshCw, Search, UsersRound } from "lucide-react";
+import { Fingerprint, RefreshCw, Search, UsersRound } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,35 +35,8 @@ type Decision = {
   action: "link" | "unlink";
 };
 
-function Grant({ code, hide }: { code: string; hide: () => void }) {
-  const [copy, setCopy] = useState("Copy code");
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted p-3">
-      <code className="select-all break-all font-semibold tracking-wide">{code}</code>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(code);
-            setCopy("Copied");
-          } catch {
-            setCopy("Select code to copy");
-          }
-        }}
-      >
-        <Copy />
-        {copy}
-      </Button>
-      <Button variant="ghost" size="sm" onClick={hide}>
-        Hide
-      </Button>
-    </div>
-  );
-}
-
 function ReviewPage() {
-  const { busy, code, error, filter, data, run, hide } = useReview();
+  const { busy, error, filter, data, run } = useReview();
   const { can } = useAuth();
   const manage = can(permissions.peopleManage);
   const [choosing, choose] = useState<Registration>();
@@ -71,11 +44,23 @@ function ReviewPage() {
   const [search, setSearch] = useState("");
   const terminal = filter.tab === "terminal";
   const ready = Boolean(data?.imported_at);
+  const [digits, setDigits] = useState("");
+  const [disconnect, setDisconnect] = useState<string>();
+  const station = data?.connection;
+  const status: Record<string, string> = {
+    waiting: "Waiting for the HR computer",
+    directory: "Directory received",
+    range: "Minute sync enabled",
+    live: "Live events enabled",
+    gap: "Live events only. Earlier records may be missing.",
+    offline: "Terminal unavailable",
+    clock: "Check terminal time",
+  };
   return (
     <div className="space-y-5" aria-busy={busy}>
       <PageHeader
         title="Fingerprints"
-        description="Link each MB20 registration to one employee profile. Attendance sync is off."
+        description="Connect one HR computer and link MB20 registrations to employee profiles. Punches are for review only."
         actions={
           <Button variant="outline" disabled={busy} onClick={() => void run(filter)}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
@@ -191,43 +176,124 @@ function ReviewPage() {
               </DialogContent>
             )}
           </Dialog>
-          {terminal && !ready ? (
-            <section className="rounded-xl border bg-card p-6 space-y-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-primary/10 p-3 text-primary">
-                  <Fingerprint size={30} />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold">Import terminal names</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Only registration numbers and names are collected.
-                  </p>
-                </div>
-              </div>
-              <ol className="list-decimal pl-5 space-y-2 text-sm">
-                <li>
-                  On the HR computer, get a private pairing code here. It expires in 10 minutes.
-                </li>
-                <li>
-                  Paste it into Khaliduo HR (Build 6 or newer). Select <strong>Import names</strong>{" "}
-                  and confirm your company.
-                </li>
-                <li>
-                  Return here and select <strong>Refresh</strong> to review the list.
-                </li>
-              </ol>
-              {code ? (
-                <Grant key={code} code={code} hide={hide} />
+          {terminal && (
+            <section className="rounded-xl border bg-card p-5 space-y-3">
+              {station ? (
+                <>
+                  <div className="flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-3">
+                      <Fingerprint className="text-primary" size={28} />
+                      <div>
+                        <h2 className="font-semibold">HR computer approved</h2>
+                        <p role="status" className="text-sm text-muted-foreground">
+                          {status[station.mode] || "Waiting for the HR computer"}
+                          {station.last_seen &&
+                            " · Last contact " + new Date(station.last_seen).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setDisconnect(station.id)}
+                    >
+                      Disconnect
+                    </Button>
+                  </div>
+                  {!station.directory_at && (
+                    <p className="text-sm text-muted-foreground">
+                      Keep Khaliduo HR running. Names will appear here after the first upload.
+                      Select Refresh to check again.
+                    </p>
+                  )}
+                  <Dialog
+                    open={disconnect === station.id}
+                    onOpenChange={(v) => {
+                      if (!v) setDisconnect(undefined);
+                    }}
+                  >
+                    <DialogContent>
+                      <DialogTitle>Disconnect this HR computer?</DialogTitle>
+                      <DialogDescription>
+                        New uploads will stop. Existing names, profile links and punches will
+                        remain. A new device number will be needed to reconnect.
+                      </DialogDescription>
+                      <DialogFooter>
+                        <Button
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setDisconnect(undefined)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={async () => {
+                            if (disconnect) await run(filter, { connection_id: disconnect });
+                            setDisconnect(undefined);
+                          }}
+                        >
+                          Confirm disconnect
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                </>
               ) : (
-                <Button disabled={busy} onClick={() => void run("issue")}>
-                  Get pairing code
-                </Button>
+                <>
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-lg bg-primary/10 text-primary p-2">
+                      <Fingerprint size={28} />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-semibold">Approve an HR computer</h2>
+                      <p className="text-sm text-muted-foreground">
+                        In Khaliduo HR (Build 7 or later), connect the MB20 and select Get device
+                        number.
+                      </p>
+                    </div>
+                  </div>
+                  <form
+                    className="flex flex-wrap items-end gap-3"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (digits.length !== 10 || busy) return;
+                      setDigits("");
+                      setSearch("");
+                      await run(
+                        { tab: "terminal", page: 1, search: "" },
+                        { device_number: digits },
+                      );
+                    }}
+                  >
+                    <label className="space-y-1 text-sm font-medium">
+                      Device number
+                      <Input
+                        className="max-w-full font-mono text-base tracking-widest"
+                        autoComplete="off"
+                        inputMode="numeric"
+                        value={digits}
+                        onChange={(e) =>
+                          setDigits(e.target.value.replace(/[^0-9]/g, "").slice(0, 10))
+                        }
+                        placeholder="00000 00000"
+                        disabled={busy}
+                      />
+                    </label>
+                    <Button disabled={busy || digits.length !== 10} type="submit">
+                      Approve
+                    </Button>
+                  </form>
+                  <p className="text-sm text-muted-foreground">
+                    The number expires in 10 minutes. Approve only your own HR computer. Approval
+                    allows it to send terminal IDs, names and punch times until disconnected.
+                  </p>
+                </>
               )}
-              <p className="text-xs text-muted-foreground">
-                A new code replaces the previous one. Use it only on your HR computer.
-              </p>
             </section>
-          ) : (
+          )}
+          {(!terminal || ready) && (
             <section className="overflow-hidden rounded-xl border bg-card">
               <div className="flex flex-wrap items-center gap-3 justify-between p-4">
                 <div>
@@ -271,6 +337,7 @@ function ReviewPage() {
                     <tr>
                       <th className="px-4 py-3">{terminal ? "Terminal ID" : "Employee code"}</th>
                       <th className="px-4 py-3">{terminal ? "Terminal name" : "Employee name"}</th>
+                      {terminal && <th className="px-4 py-3">Last punch · Cairo</th>}
                       <th className="px-4 py-3">{terminal ? "Employee profile" : "Terminal ID"}</th>
                     </tr>
                   </thead>
@@ -280,7 +347,17 @@ function ReviewPage() {
                         <td className="p-4 font-mono">{row.number}</td>
                         <td className="p-4 font-medium">
                           <bdi>{row.name || "Unnamed"}</bdi>
+                          {terminal && row.present === false && (
+                            <p className="text-xs text-muted-foreground">
+                              Registration missing or changed
+                            </p>
+                          )}
                         </td>
+                        {terminal && (
+                          <td className="p-4 tabular-nums">
+                            {row.last_punch?.replace("T", " ") || "—"}
+                          </td>
+                        )}
                         <td className="p-4">
                           <div className="flex flex-wrap items-center gap-2">
                             {terminal ? (
@@ -310,7 +387,7 @@ function ReviewPage() {
                                     </Button>
                                   )}
                                 </>
-                              ) : manage ? (
+                              ) : manage && row.present !== false ? (
                                 <Button
                                   size="sm"
                                   variant="outline"

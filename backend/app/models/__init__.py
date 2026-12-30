@@ -1,5 +1,5 @@
 from app.models.activity_event import ActivityEvent
-from app.models.terminal_roster import TerminalRoster, TerminalRosterPerson
+from app.models.terminal_roster import TerminalEvent, TerminalPair, TerminalRoster, TerminalRosterPerson
 from app.models.audit_log import AuditLog
 from app.models.admin_refresh_token import AdminRefreshToken
 from app.models.admin_password_reset_token import AdminPasswordResetToken
@@ -62,6 +62,8 @@ from app.models.work_session import WorkSession
 
 __all__ = [
     "TerminalRoster",
+    "TerminalPair",
+    "TerminalEvent",
     "TerminalRosterPerson",
     "HciAccessPolicy",
     "HciDepartment",
