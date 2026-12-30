@@ -51,6 +51,7 @@ REFUSED = [
     ("contract", "You may worry about job security."),
     ("dismissal", "People like this are often laid off."),
     ("comparison", "You are more open than your colleagues."),
+    ("comparison", "You may notice possibilities that others may miss."),
     ("comparison", "You are more careful than most people."),
     ("comparison", "Your score is above average."),
     ("comparison", "Compared with other team members you plan well."),

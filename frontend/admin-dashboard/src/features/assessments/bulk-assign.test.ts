@@ -1,6 +1,8 @@
 // Bulk assignment helpers (spec 015 section 6). Run by `npm run test:assessments-admin`.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { assignAr } from "./i18n/questionnaires-assign-ar.ts";
+import { assignEn } from "./i18n/questionnaires-assign-en.ts";
 import { BULK_LIMITS, bulkBody, bulkIssues, changedReach, dayToIso } from "./model/assignments.ts";
 
 const TODAY = "2026-12-14";
@@ -38,6 +40,16 @@ test("problems: tests, people, team and the due date", () => {
   assert.deepEqual(bulkIssues({ teamId: "x" }, ["t1"], "2026-12-13", TODAY), ["due_past"]);
   assert.deepEqual(bulkIssues({ teamId: "x" }, ["t1"], TODAY, TODAY), []);
   assert.deepEqual(bulkIssues({ teamId: "x" }, ["t1"], "2026-1", TODAY), ["due_format"]);
+});
+
+test("reach wording, singular and plural", () => {
+  assert.equal(assignEn.reach.nobody, "This reaches nobody");
+  assert.equal(assignEn.reach.reaches(assignEn.people(1)), "This reaches 1 person");
+  assert.equal(assignEn.reach.reaches(assignEn.people(12)), "This reaches 12 people");
+  assert.equal(assignEn.people(2), "2 people");
+  assert.equal(assignEn.tests(1), "1 test");
+  assert.equal(assignEn.tests(3), "3 tests");
+  assert.match(assignAr.reach.reaches(assignAr.people(12)), /^يصل هذا إلى .*12/);
 });
 
 test("the changed reach from a 409", () => {

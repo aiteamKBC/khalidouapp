@@ -98,7 +98,7 @@ def ask(payload: dict, kind: str, language: str, criteria: str = "") -> dict:
                 schema_name="questionnaire_reading",
                 model=model(),
             )
-            return {"result": rules.validate(reply, payload, kind)}
+            return {"result": rules.validate(reply, payload, kind, language)}
         except assessment_openai.OpenAIUnavailable as error:
             code = error.code
             if code == "not_configured":

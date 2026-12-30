@@ -22,7 +22,10 @@ MONTH_LISTS = ("changes", "stands_out", "watch")
 MIX_LISTS = ("strengths", "gaps", "watch")
 MIX = "team_mix"
 
-_LANGUAGE_NAMES = {"en": "simple, plain English", "ar": "natural Modern Standard Arabic"}
+_LANGUAGE_NAMES = {
+    "en": "simple, plain English",
+    "ar": "natural Modern Standard Arabic (low = منخفضة, middle = متوسطة, high = مرتفعة)",
+}
 # Arabic-Indic and Eastern Arabic-Indic digits, and the Arabic decimal sign.
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "01234567890123456789.")
 
@@ -251,6 +254,24 @@ def _moves(payload: dict) -> dict[tuple[str, str], set[str]]:
     return found
 
 
+_ENGLISH_LEVELS = re.compile(r"\b(?:low|middle|high)\b", re.IGNORECASE)
+
+
+def _check_language(texts: list[str], payload: dict, language: str) -> None:
+    """Arabic text may hold the names of teams, tests and topics, not English levels."""
+    if language != "ar":
+        return
+    names = {payload.get("team") or ""}
+    for topics in (payload["topics"], *(row["topics"] for row in payload.get("teams", []))):
+        names |= {topic.get(key) or "" for topic in topics for key in ("topic", "test")}
+    names |= {row["team"] for row in payload.get("teams", [])}
+    for text in texts:
+        for name in sorted(names - {""}, key=len, reverse=True):
+            text = text.replace(name, " ")
+        if _ENGLISH_LEVELS.search(text):
+            raise InvalidReply("mixed_language")
+
+
 def _change(item, moves: dict, allowed: set[str], main: str) -> dict:
     if not isinstance(item, dict) or set(item) != set(CHANGE_KEYS):
         raise InvalidReply()
@@ -283,7 +304,7 @@ def _check_text(result: dict, moves: dict, main: str) -> None:
                 raise InvalidReply("wrong_direction")
 
 
-def validate(reply, payload: dict, kind: str) -> dict:
+def validate(reply, payload: dict, kind: str, language: str = "en") -> dict:
     """The checked reading, ready to store, or ``InvalidReply``."""
     fields = lists_of(kind)
     if not isinstance(reply, dict) or set(reply) != {"summary", *fields}:
@@ -305,12 +326,17 @@ def validate(reply, payload: dict, kind: str) -> dict:
             continue
         texts = [_text(point, POINT_MAX, allowed) for point in points]
         result[field] = texts if kind == MIX else [{"text": text} for text in texts]
+    texts = [
+        row if isinstance(row, str) else row["text"] for name in fields for row in result[name]
+    ]
+    _check_language([result["summary"], *texts], payload, language)
     if kind != MIX:
         _check_text(result, moves, main)
     return result
 
 
 REFUSALS = {
+    "mixed_language": "it used the English words low, middle or high in an Arabic text",
     "invalid_reply": "it did not have exactly the agreed fields and lengths",
     "invented_number": "it stated a number that is not allowed",
     "unnamed_topic": "the text of a change did not name its topic, or its team, as "

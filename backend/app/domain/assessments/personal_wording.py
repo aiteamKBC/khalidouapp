@@ -76,6 +76,8 @@ _EN = {
     ),
     "comparison": (
         rf"(?<!rather )than (?:{_OTHERS})|"
+        # "ideas that others may miss" ranks as surely as "better than others".
+        r"\bothers (?:\w+ ){0,2}(?:miss|overlook|avoid|lack|fail|struggle)\b|"
         rf"(?:compared?|comparison|relative) (?:to|with) (?:{_OTHERS})|"
         rf"(?:unlike|outperform\w*|ahead of|behind) (?:{_OTHERS})|"
         r"(?:above|below)[ -](?:the )?(?:\w+ )?average|"

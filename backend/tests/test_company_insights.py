@@ -441,6 +441,14 @@ def test_a_change_told_the_wrong_way_round_is_refused(world, model, wrong):
     )
 
 
+def test_arabic_text_does_not_use_the_english_levels(world, model):
+    arabic = {"summary": "الإجابات في Pay متباينة.", "changes": [], "stands_out": [], "watch": []}
+    model.replies = [{**arabic, "stands_out": ["في Pay إجابة low."]}, arabic]
+    ask(world, language="ar")
+    assert work(world) == {"ready": 1}
+    assert "English words" in model.calls[1][1]
+
+
 def test_a_change_must_name_its_topic(world, model):
     unnamed = {**GOOD["changes"][0], "text": "انخفض متوسط هذا الموضوع."}
     model.replies = [{**GOOD, "changes": [unnamed]}, GOOD]

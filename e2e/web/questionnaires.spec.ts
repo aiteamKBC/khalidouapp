@@ -110,6 +110,46 @@ test("phase 1: two schedules in one month, a once test, a duplicate skipped, a l
   })).toBeGreaterThanOrEqual(400);
 });
 
+test("assign: a title of your own, and Everyone says who is included before saving", async ({ page, browser }) => {
+  const hr = await asAdmin("hr");
+  const code = `TTL${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  const scale = { kind: "scale", section: "Clarity", scale_min: 1, scale_max: 10, scale_labels: { min: "No", max: "Yes" } };
+  let paper = await hr.post("/assessments/bank", { code, title: `Synthetic ${code}`, track: "open", assessment_kind: "questionnaire" });
+  await hr.put(`/assessments/bank/${paper.instrument_id}/draft`, {
+    expected_revision: paper.current_version?.revision ?? 0, instructions: "There are no right answers.", passages: [],
+    items: ["S1", "S2"].map((id) => ({ ...scale, original_id: id, prompt: `Synthetic statement ${id}` })),
+  });
+  paper = await hr.get(`/assessments/bank/${paper.instrument_id}`);
+
+  // A ready draft: published in the same step.
+  await signInAs(page, "hr");
+  await page.goto("/assessments/bank");
+  await page.getByLabel("Search tests").fill(code);
+  await page.getByRole("checkbox", { name: `Tick ${paper.title}` }).check();
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Everyone", exact: true }).click();
+  await expect(dialog.getByRole("note")).toHaveText("People hired later get these tests too.");
+  const due = new Intl.DateTimeFormat("en-CA").format(new Date(Date.now() + 10 * 86_400_000));
+  await dialog.getByLabel("Due date (optional)").fill(due);
+  await expect(dialog.getByRole("note")).toContainText("People hired before the due date get these tests too.");
+  const own = `January pulse ${code}`;
+  await dialog.getByLabel(`Title employees see for ${paper.title}`).fill(own);
+  await shot(page, "assign-title");
+  await dialog.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(dialog).toContainText(`Shown as “${own}”`);
+  await expect(dialog.getByRole("note")).toContainText("People hired before the due date");
+  await dialog.getByRole("button", { name: /^Assign 1 test to/ }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const context = await browser.newContext();
+  const employee = await context.newPage();
+  await openPortal(employee, "other");
+  await expect(employee.getByRole("listitem").filter({ hasText: own })).toBeVisible();
+  await expect(employee.getByText(paper.title, { exact: true })).toHaveCount(0);
+  await context.close();
+});
+
 test("phase 2: both months exist, the earlier one is final, and each person has one team", async ({ page }) => {
   const hr = await asAdmin("hr");
   const data = await hr.get("/assessments/company-insights");
