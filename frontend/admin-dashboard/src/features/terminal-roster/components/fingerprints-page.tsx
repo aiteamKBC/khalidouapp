@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { permissions, hasHrAuthority } from "@/lib/permissions";
+import { PunchLedger } from "./punch-ledger";
 import { useReview } from "../use-review";
 
 export function FingerprintsPage() {
@@ -65,7 +66,8 @@ function ReviewPage() {
     employee_id?: string;
     label: string;
   }>();
-  const paused = Boolean(choosing || decision || editing || resolving);
+  const [ledger, showLedger] = useState(false);
+  const paused = Boolean(ledger || choosing || decision || editing || resolving);
   useEffect(() => {
     if (paused || !data?.connection?.directory_at) return;
     const timer = window.setInterval(() => {
@@ -77,6 +79,15 @@ function ReviewPage() {
   const [digits, setDigits] = useState("");
   const [disconnect, setDisconnect] = useState<string>();
   const station = data?.connection;
+  if (ledger)
+    return (
+      <PunchLedger
+        onBack={() => {
+          showLedger(false);
+          void run(filter);
+        }}
+      />
+    );
   const status: Record<string, string> = {
     waiting: "Waiting for the HR computer",
     directory: "Directory received",
@@ -106,6 +117,10 @@ function ReviewPage() {
       {data && (
         <>
           <div className="flex items-center flex-wrap gap-2">
+            <Button disabled={busy} variant="outline" onClick={() => showLedger(true)}>
+              <Fingerprint />
+              Attendance
+            </Button>
             {(["terminal", "employees", "changes"] as const).map((tab) => (
               <Button
                 key={tab}

@@ -382,3 +382,85 @@ def test_name_edit_and_number_reuse_are_reviewed_before_linking(office):
     db.commit()
     assert client.post(BASE + "/label", json=label).status_code == 403
     assert client.post(BASE + "/acknowledge", json=review).status_code == 403
+
+
+def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, monkeypatch):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from app.services import terminal_attendance
+
+    monkeypatch.setattr(terminal_attendance, "wall_now", lambda: datetime(2026, 12, 30, 18))
+    client, db, admin = office
+    setup_review(office)
+    pending = client.post(PAIR + "/start", json={"terminal_tag": "a" * 64}).json()["data"]
+    headers = {"X-Khaliduo-Station": pending["token"]}
+    assert (
+        client.post(PAIR + "/approve", json={"device_number": pending["device_number"]}).status_code
+        == 200
+    )
+    names = {"request_id": str(uuid4()), "people": [{"number": "007", "name": "Test"}]}
+    assert client.post(PAIR + "/directory", headers=headers, json=names).status_code == 200
+    for i in (1, 2):
+        db.add(
+            Employee(
+                company_id=admin.company_id,
+                name=f"=Test{i}",
+                employee_code=f"E{i}",
+                email=f"e{i}@example.invalid",
+            )
+        )
+    db.commit()
+    a, b = [str(row.id) for row in db.scalars(select(Employee).order_by(Employee.employee_code))]
+    event = {"number": "007", "occurred_at": "2026-12-26T15:00:00", "kind": 0}
+
+    def upload(items):
+        return client.post(PAIR + "/import-file", json={"events": items})
+
+    def rows(**kw):
+        return client.post(PAIR + "/ledger", json={"period": "2026-12", **kw}).json()["data"]
+
+    for bad in [
+        {**event, "number": "9"},
+        {**event, "occurred_at": "2026-12-25T23:59:59"},
+        {**event, "occurred_at": "2026-12-31T00:00:00"},
+        {**event, "photo": "x"},
+    ]:
+        assert upload([event, bad]).status_code == 422
+    assert rows()["total"] == 0
+    assert upload([event, event]).json()["data"] == {"added": 1, "duplicates": 1}
+    assert rows()["rows"][0]["employee"] is None
+    assert client.post(PAIR + "/ledger", json={"period": "2026-11"}).status_code == 422
+    assert rows(period="2026-12-27")["total"] == 0
+
+    def link(employee, action):
+        assert (
+            client.post(
+                BASE + "/link", json={"employee_id": employee, "number": "007", "action": action}
+            ).status_code
+            == 200
+        )
+
+    link(a, "link")
+    assert rows(employee_id=a)["total"] == 1
+    assert rows(employee_id=b)["total"] == 0
+    more = [{**event, "occurred_at": f"2026-12-27T10:00:{i:02d}"} for i in range(51)]
+    assert upload(more).json()["data"]["added"] == 51
+    assert rows()["more"] and rows(page=2)["rows"][0]["punches"] == 51
+    assert rows(search="missing")["total"] == 0
+    assert rows(search="007")["rows"][0]["position"] == 1
+    file = client.post(PAIR + "/ledger.xlsx", json={"period": "2026-12-26"})
+    assert "no-store" in file.headers["cache-control"]
+    tab = load_workbook(BytesIO(file.content)).active
+    assert tab["C2"].value == "007" and tab["D2"].data_type == "s" and tab["D2"].value == "=Test1"
+    link(a, "unlink")
+    link(b, "link")
+    assert upload([{**event, "occurred_at": "2026-12-28T09:00:00"}]).status_code == 200
+    assert rows(employee_id=a)["total"] == 52 and rows(employee_id=b)["total"] == 0
+    assert rows()["rows"][0]["id"] is None
+    admin.company_id = uuid4()
+    db.commit()
+    assert rows()["total"] == 0
+    admin.data_scope = "assigned_teams"
+    db.commit()
+    assert client.post(PAIR + "/ledger", json={"period": "2026-12"}).status_code == 403
+    assert upload([event]).status_code == 403

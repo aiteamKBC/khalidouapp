@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, true
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -36,6 +36,7 @@ class TerminalRosterPerson(Base):
     change_kind: Mapped[str | None] = mapped_column(String(16))
     change_token: Mapped[UUID | None]
     changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    eligible_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
 
 
 class TerminalProfileLabel(Base):
@@ -68,6 +69,14 @@ class TerminalEvent(Base):
     """Raw device time in Cairo. Never updates a work session or payroll."""
 
     __tablename__ = "terminal_events"
+    __table_args__ = (
+        Index("ix_terminal_event_dates", "roster_id", "occurred_at"),
+        Index("ix_terminal_event_owner", "roster_id", "employee_id", "occurred_at"),
+    )
+    employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL")
+    )
+    origin: Mapped[str] = mapped_column(String(16), server_default="terminal")
     roster_id: Mapped[UUID] = mapped_column(ForeignKey("terminal_rosters.id"), primary_key=True)
     number: Mapped[str] = mapped_column(String(32), primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), primary_key=True)

@@ -4,13 +4,13 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import UUID4, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.api.v1.terminal_roster import Admin, Database, Snapshot, private, parse_snapshot
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
-from app.services import terminal_pairs
+from app.services import terminal_pairs, terminal_attendance
 from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/terminal-pair", tags=["terminal-pair"], dependencies=[Depends(private)])
@@ -111,5 +111,45 @@ def events(db: Database, token: Token, batch: Annotated[Punches, Depends(parse_p
     return success_response(
         data=terminal_pairs.events(
             db, token, batch.request_id, [p.model_dump() for p in batch.events], batch.mode
+        )
+    )
+
+
+class Ledger(Strict):
+    period: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$")
+    page: int = Field(default=1, ge=1, le=20000)
+    search: str = Field(default="", max_length=80)
+    employee_id: UUID | None = None
+
+
+@router.post("/ledger")
+def attendance(payload: Ledger, db: Database, admin: Admin):
+    return success_response(data=terminal_attendance.ledger(db, admin, **payload.model_dump()))
+
+
+@router.post("/ledger.xlsx")
+def export(request: Request, payload: Ledger, db: Database, admin: Admin):
+    enforce_rate_limit(request, action="terminal-workbook", limit=6, window_seconds=60)
+    data = terminal_attendance.ledger(db, admin, export=True, **payload.model_dump())
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="MB20-{payload.period}.xlsx"',
+        },
+    )
+
+
+class ManualPunches(Strict):
+    events: list[Punch] = Field(min_length=1, max_length=2000)
+
+
+@router.post("/import-file")
+def import_file(request: Request, payload: ManualPunches, db: Database, admin: Admin):
+    enforce_rate_limit(request, action="terminal-file", limit=6, window_seconds=60)
+    return success_response(
+        data=terminal_attendance.import_rows(
+            db, admin, [item.model_dump() for item in payload.events]
         )
     )

@@ -20,6 +20,7 @@ from app.models import (
     TerminalRosterPerson,
 )
 from app.models.terminal_roster import TerminalProfileLabel
+from app.services.terminal_attendance import attach_open_events, wall_now
 from app.services.audit import record_audit_log
 from app.services.permissions import has_capability, has_company_data_scope, has_hr_authority
 
@@ -357,10 +358,12 @@ def change_link(
         if person.employee_id or taken:
             raise ApiError("ALREADY_LINKED", "Unlink the previous assignment first.", 409)
         person.employee_id = employee_id
+        attach_open_events(db, person)
     else:
         if person.employee_id != employee_id:
             raise ApiError("STALE_LINK", "Link changed. Refresh and try again.", 409)
         person.employee_id = None
+        person.eligible_from = wall_now()
     record_audit_log(
         db,
         admin,
@@ -402,6 +405,7 @@ def update_registration(
         details={"number": number, "kind": person.change_kind, "kept_link": bool(employee_id)},
     )
     person.change_token = person.previous_name = person.change_kind = person.changed_at = None
+    attach_open_events(db, person)
     db.commit()
     return {"reviewed": True}
 
