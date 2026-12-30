@@ -32,10 +32,22 @@ python -m alembic current            # expect 20270104_000102
 
 If the first line shows another number, stop and ask: `main` has moved, and the order has to be checked again.
 
+- [ ] **Look for connections that would block the migrations**, just before the deploy: an open database window, a report or
+      a backup that is still running. This should show no line:
+
+```sql
+SELECT pid, usename, application_name, state, now() - xact_start AS open_for, left(query, 80)
+FROM pg_stat_activity WHERE xact_start < now() - interval '10 seconds' AND pid <> pg_backend_pid();
+```
+
+- [ ] **If the deploy says that a migration failed ("lock timeout")**: nothing in the database has changed, but the API is now
+      running the new code on the old database, and **nobody can sign in** although the health check says "ready". Close the
+      connection that was in the way and run the deploy again at once. More in `migration-stall.md`.
+
 **The order of the release.** The portal goes first, then the tracker:
 
 - [ ] **First the backend, the dashboard and the portal**, together, with the feature still off. The deploy script stops
-      the API, migrates, and starts the API again only when the migrations are done. Check that the dashboard, the
+      the API, migrates, and then starts the API again. It also starts it when a migration has failed: see step 1. Check that the dashboard, the
       portal, the tracker and the present task points work as before.
 - [ ] **Then the new tracker version.** Its Manage houses opens the portal's pages and signs in in a way that only the new
       portal understands. With the old portal it would only say that the screens did not open. Older trackers keep
