@@ -103,7 +103,7 @@ namespace Khaliduo.HR
         }
 
         [STAThread]
-        internal static int Run()
+        internal static int Run(bool roster = false)
         {
             int step = 2;
             dynamic sdk = null;
@@ -124,6 +124,14 @@ namespace Khaliduo.HR
                 step = 6;
                 string model = ReadModel((object)sdk);
                 var check = new ProbeResult(model, clock);
+                if (roster)
+                {
+                    check.RequireMb20();
+                    step = 7;
+                    var items = RosterReader.Read((object)sdk);
+                    Console.WriteLine(RosterReader.Encode(items));
+                    return 0;
+                }
                 // Never forward an arbitrary device label from the driver.
                 Console.WriteLine(model.Length == 0 ? "UNAVAILABLE" :
                     string.Equals(check.Model, "MB20", StringComparison.OrdinalIgnoreCase) ? "MB20" : "OTHER");

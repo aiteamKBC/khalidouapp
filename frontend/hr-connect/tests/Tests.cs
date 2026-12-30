@@ -59,6 +59,7 @@ namespace Khaliduo.HR
                 ModelLookups();
                 Loopback();
                 Receipts();
+                RosterTransfer();
                 Views(args[0]);
                 Console.WriteLine("HR checks passed: " + passed);
                 return 0;
@@ -447,6 +448,88 @@ namespace Khaliduo.HR
             Check(VendorReader.DriverFailure(-1) == Failure.Local, "unknown exit is not bad credentials");
         }
 
+        internal sealed class DirectoryDriver
+        {
+            internal int Index, CountReads;
+            internal bool Duplicate, Partial, Changed;
+            public bool GetDeviceStatus(int device, int status, ref int count)
+            {
+                ++CountReads;
+                count = Changed && CountReads > 1 ? 3 : 2;
+                return device == 1 && status == 2;
+            }
+            public bool ReadAllUserID(int device) { return device == 1; }
+            public bool SSR_GetAllUserInfo(int device, out string number, out string name,
+                out string unused, out int role, out bool enabled)
+            {
+                number = Index == 0 || Duplicate ? "0001" : "2";
+                name = Index == 0 ? "اسم تجريبي" : "";
+                unused = "must-not-leave-helper";
+                role = 70;
+                enabled = true;
+                return Index++ < (Partial ? 1 : 2);
+            }
+        }
+
+        private sealed class DirectoryTransport : HttpMessageHandler
+        {
+            internal int Calls;
+            internal string Saved;
+            internal bool Mismatch, Lock;
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            {
+                ++Calls;
+                var url = request.RequestUri;
+                Check(url.Scheme == "https" && url.Query == "" && url.Host == "api.khaliduoapp.kentbusinesscollege.net"
+                    && request.Headers.Contains("X-Khaliduo-Roster") && request.Method == HttpMethod.Post, "scoped pairing");
+                var body = await request.Content.ReadAsStringAsync();
+                if (Lock) return new HttpResponseMessage(HttpStatusCode.Conflict);
+                if (url.AbsolutePath.EndsWith("/preview") && body == "{}")
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true,\"data\":{\"company\":\"Test office\"}}") };
+                Check(url.AbsolutePath == "/api/v1/terminal-roster/import" && !body.Contains("must-not") &&
+                    !body.Contains("enabled") && !body.Contains("role") && !body.Contains("1234567890abcdef1234"), "no other fields");
+                if (Saved == null) { Saved = body; throw new HttpRequestException(); }
+                Check(body == Saved || Mismatch, "identical serialized retry");
+                var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var data = json.Deserialize<System.Collections.Generic.Dictionary<string, object>>(body);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json.Serialize(
+                    new { success = true, data = new { count = Mismatch ? 1 : 2, request_id = data["request_id"] } })) };
+            }
+        }
+
+        private static void RosterTransfer()
+        {
+            var items = RosterReader.Decode(RosterReader.Encode(RosterReader.Read(new DirectoryDriver())));
+            Check(items.Length == 2 && items[0].number == "0001" && items[0].name == "اسم تجريبي" &&
+                items[1].name == "", "preserve Arabic and zeroes");
+            foreach (var driver in new[] { new DirectoryDriver { Partial = true },
+                      new DirectoryDriver { Duplicate = true }, new DirectoryDriver { Changed = true } })
+            {
+                try { RosterReader.Read(driver); throw new Exception("Unsafe directory accepted"); }
+                catch (InvalidDataException) { Check(true, "guard partial directory"); }
+            }
+            var large = Enumerable.Range(1, 2000).Select(i => new Registration {
+                number = i.ToString(), name = new string('ع', 60) }).ToArray();
+            Check(RosterReader.Decode(RosterReader.Encode(large)).Length == 2000, "large pipe payload");
+            var transport = new DirectoryTransport();
+            using (var client = new RosterClient(transport))
+            {
+                var code = "1234567890abcdef1234";
+                var none = CancellationToken.None;
+                try { client.PreviewAsync("bad", none).GetAwaiter().GetResult(); throw new Exception("bad code accepted"); }
+                catch (ImportIssue) { Check(transport.Calls == 0, "no malformed request"); }
+                Check(client.PreviewAsync(code, none).GetAwaiter().GetResult() == "Test office", "company preview");
+                client.UploadAsync(code, items, none).GetAwaiter().GetResult();
+                Check(transport.Calls == 3, "one preview and one lost reply retried");
+                transport.Mismatch = true;
+                try { client.UploadAsync(code, items, none).GetAwaiter().GetResult(); throw new Exception("false receipt"); }
+                catch (ImportIssue) { Check(transport.Calls == 4, "receipt count required"); }
+                transport.Lock = true;
+                try { client.PreviewAsync(code, none).GetAwaiter().GetResult(); throw new Exception("reused grant"); }
+                catch (ImportIssue) { Check(transport.Calls == 5, "no retries on conflict"); }
+            }
+        }
+
         private sealed class Capture : HttpMessageHandler
         {
             internal string Reply;
@@ -668,6 +751,8 @@ namespace Khaliduo.HR
                 profile.Load(out on, out vendor);
                 Check(on && vendor && calls == 1, "active driver monitoring survives upgrade");
                 Check(((TextBlock)window.FindName("ReceiptState")).Text.Contains("Not sent"), "local check sends no confirmation");
+                Check(((Grid)window.FindName("RosterForm")).IsEnabled &&
+                    ((PasswordBox)window.FindName("PairCode")).Password.Length == 0, "import needs fresh grant");
                 Click(window, "Help");
                 Check(((TextBlock)window.FindName("HelpText")).Visibility == Visibility.Visible, "on-screen help opens");
                 Click(window, "Help");

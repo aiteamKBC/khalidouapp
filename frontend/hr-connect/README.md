@@ -1,9 +1,9 @@
-# Khaliduo HR 1.0.1 · Build 5
+# Khaliduo HR 1.0.1 · Build 6
 
-Windows connection pilot for one MB20. The signed per-user add-on coexists with
+Windows directory import for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
 NSIS toolchain. There is no employee update, Windows service, account password,
-attendance pull, matching, biometric transfer or payroll effect in this release.
+attendance pull, automatic matching, biometric transfer or payroll effect in this release.
 
 ## On the office PC
 
@@ -25,9 +25,9 @@ attendance pull, matching, biometric transfer or payroll effect in this release.
    The two-code screen is supported. No camera or remote decoding service is
    used. Verify the destination and select Connect. Only verified settings
    are saved. Changing the address clears the previous key.
-4. If company confirmation is desired, sign in as an authorized company admin
+4. For an optional connection report only, sign in as an authorized company admin
    or HR manager with devices.manage and open /download. Get a 10-minute code.
-   Paste into the bottom field after a successful test and send. Check latest
+   Expand **Optional connection report** and send that code. Check latest
    report and compare the short reference. The server records the client report
    and receive time in the company audit trail. It cannot remotely attest the
    terminal from this report. Re-send the same reference on an uncertain reply.
@@ -58,6 +58,31 @@ The direct adapter allows four standalone TCP operations (connect, read clock,
 read device name and exit). Never disable the device, clear records, set the
 clock or advance another reader's record marker.
 
+## One-time directory import
+
+After successful verification select **Open Fingerprints**. Sign in with company
+HR authority, devices.manage and people.view. On the Terminal tab select
+**Get pairing code**. Paste the private 10-minute code in the HR window,
+choose **Import names** and verify the destination and count. Do not share
+the code or use the separate connection report code. Press **Refresh** on
+Fingerprints after receipt. The server accepts a single directory per company.
+A new grant invalidates the old one before the first successful import.
+
+Automatic checks never request a directory. A manual import pauses monitoring
+and uses the installed 32-bit SDK in a separate process with a 45-second
+deadline. The SDK iterator has additional mandatory outputs. Only registration
+numbers and display names leave the helper. Reject a changed count, incomplete
+read, duplicate ID or more than 2,000 entries. No record is written to the device.
+The app keeps the batch in memory, retries temporary upload failures twice with
+the same request ID, and checks the returned ID and count. If unsure, refresh
+the admin page before retrying. There is no permanent device access token.
+
+A company administrator with people.manage can select **Link profile**, pick
+an employee and verify both IDs before confirming. Use **Unlink** and its
+confirmation to correct an assignment. No profile is selected by the importer.
+Check the assigned MB20 ID on the employee's admin profile. Attendance
+synchronization remains off.
+
 ## Driver-first connection
 
 Connect prefers the installed 32-bit ZKTeco SDK. After the driver returns
@@ -70,7 +95,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.5. Product version and optional
+The signed Windows file version is 1.0.1.6. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
@@ -104,7 +129,7 @@ publisher trust configured by IT. A signing certificate change requires a
 planned manual trust and client rollout. No certificate is installed by HR.
 
 An approved higher build automatically restarts HR after any active check,
-photo selection or report finishes. Incomplete form entries and unsent codes
+photo selection, directory import or report finishes. Incomplete form entries and unsent codes
 are not persisted. A saved, monitored connection is checked again on restart.
 The signed installer checks the numeric version again, keeps the previous
 binary and replaces the self-contained HR executable in place. It never
@@ -139,11 +164,11 @@ to check discovery, trust, the staged installer and ETag reuse without launching
 Rollback by restoring that single prior HR file atomically, or withdrawing only
 that file on first release. The API returns unavailable when the file is absent.
 
-## Next milestone after the office confirms connection
+## Next milestone after the office reviews profile links
 
 Use 2026-12-26 00:00 Africa/Cairo as the earliest authorized import point.
 Verify incremental reads and event identity before enabling any ingestion.
-Require separate enrollment with narrow credentials. The one-time report code
-cannot authorize that operation. The reader must not request the entire device
+Require separate enrollment with narrow credentials. Neither the report nor the roster code
+can authorize that operation. The reader must not request the entire device
 history, even for local filtering. If incremental reads are unavailable, stop
 and review a supported source. Keep break rules and payroll unchanged.

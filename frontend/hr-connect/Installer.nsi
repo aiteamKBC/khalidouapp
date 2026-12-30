@@ -4,11 +4,11 @@ OutFile "${OUT}\KhaliduoHRSetup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Khaliduo HR"
 Icon "${OUT}\app.ico"
-VIProductVersion "1.0.1.5"
+VIProductVersion "1.0.1.6"
 VIAddVersionKey "CompanyName" "Kent Consultancy"
 VIAddVersionKey "ProductName" "Khaliduo HR"
 VIAddVersionKey "ProductVersion" "1.0.1"
-VIAddVersionKey "FileVersion" "1.0.1.5"
+VIAddVersionKey "FileVersion" "1.0.1.6"
 VIAddVersionKey "FileDescription" "Khaliduo HR installer"
 VIAddVersionKey "LegalCopyright" "Kent Consultancy"
 SetCompressor /SOLID lzma
@@ -99,7 +99,7 @@ Section
   ; Prior versions did not remove the startup shortcut.
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   Call ConfigureLogin
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.5"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.6"
   System::Call 'kernel32::ReleaseMutex(p r5)'
   System::Call 'kernel32::CloseHandle(p r5)'
   ClearErrors
@@ -136,7 +136,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Khaliduo HR.lnk" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayName" "Khaliduo HR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "Publisher" "Kent Consultancy"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.5"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.6"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayIcon" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   Exec '"$INSTDIR\KhaliduoHR.exe"'

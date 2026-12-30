@@ -21,6 +21,10 @@ namespace Khaliduo.HR
         private readonly DispatcherTimer timer = new DispatcherTimer();
         private readonly RetrySchedule schedule = new RetrySchedule();
         private readonly ReportClient reports = ReportClient.Create();
+        private readonly RosterClient roster = RosterClient.Create();
+        private readonly PasswordBox pairCode;
+        private bool imported;
+        private const string RosterHelp = "Paste the pairing code from Fingerprints. Only IDs and names are sent.";
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private Guid? currentCheck;
         private bool busy, reported, suppress, choosingPhoto, updatesStarted, savedForMonitor;
@@ -57,6 +61,8 @@ namespace Khaliduo.HR
             ip = Get<TextBox>("Ip");
             key = Get<PasswordBox>("Key");
             ticket = Get<PasswordBox>("Ticket");
+            pairCode = Get<PasswordBox>("PairCode");
+            Label("RosterHint").Text = RosterHelp;
             monitor = Get<CheckBox>("Monitor");
             remember = Get<CheckBox>("Remember");
             settings = Get<StackPanel>("Settings");
@@ -90,6 +96,22 @@ namespace Khaliduo.HR
             Button("Alternate").Click += async (s, e) => await Connect(false, alternateUsesDriver);
             Button("Forget").Click += (s, e) => Forget();
             Button("Send").Click += async (s, e) => await Confirm();
+            Button("OpenDirectory").Click += (s, e) =>
+            {
+                try
+                {
+                    using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                        RosterClient.Page) { UseShellExecute = true })) { }
+                }
+                catch (Exception) { Label("RosterHint").Text = "Open Fingerprints in the Khaliduo admin dashboard."; }
+            };
+            Button("ImportNames").Click += async (s, e) => await ImportNames();
+            pairCode.GotKeyboardFocus += (s, e) => Button("Connect").IsDefault = false;
+            pairCode.LostKeyboardFocus += (s, e) => Button("Connect").IsDefault = true;
+            pairCode.KeyDown += async (s, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; await ImportNames(); }
+            };
             ticket.GotKeyboardFocus += (s, e) => Button("Connect").IsDefault = false;
             ticket.LostKeyboardFocus += (s, e) => Button("Connect").IsDefault = true;
             ticket.KeyDown += async (s, e) =>
@@ -280,6 +302,7 @@ namespace Khaliduo.HR
             Button("Forget").Visibility = hasSaved ? Visibility.Visible : Visibility.Collapsed;
             monitor.IsEnabled = !value && (verified || monitor.IsChecked == true);
             Get<Grid>("ReportForm").IsEnabled = !value && verified && currentCheck.HasValue && !reported;
+            Get<Grid>("RosterForm").IsEnabled = !value && verified && !imported;
         }
 
         private void Schedule(bool success)
@@ -313,6 +336,10 @@ namespace Khaliduo.HR
             schedule.Next(true);
             currentCheck = null;
             reported = verified = false;
+            imported = false;
+            Get<Grid>("RosterForm").Visibility = Visibility.Visible;
+            pairCode.Clear();
+            Label("RosterHint").Text = RosterHelp;
             ticket.Clear();
             Label("CheckId").Text = "";
             Notice("");
@@ -488,6 +515,59 @@ namespace Khaliduo.HR
             if (!reported) Label("ReportHint").Text = ReportHelp;
         }
 
+        private async Task ImportNames()
+        {
+            if (busy || !verified || imported || lifetime.IsCancellationRequested) return;
+            timer.Stop();
+            SetBusy(true);
+            var hint = Label("RosterHint");
+            var stop = lifetime.Token;
+            var code = pairCode.Password.Trim();
+            pairCode.Clear();
+            bool sending = false;
+            try
+            {
+                hint.Text = "Verifying your company…";
+                var company = await roster.PreviewAsync(code, stop);
+                stop.ThrowIfCancellationRequested();
+                var target = Terminal.Parse(ip.Text.Trim(), Get<TextBox>("Port").Text, key.Password);
+                hint.Text = "Reading the MB20 directory…";
+                var people = await Task.Run(() => RosterReader.ReadAsync(target, stop), stop);
+                stop.ThrowIfCancellationRequested();
+                if (!view.IsVisible || MessageBox.Show(view,
+                    "Send " + people.Length + " terminal IDs and names to\n" + company +
+                    "?\n\nOnly send to your company. No profiles will be linked and attendance stays on the terminal.",
+                    "Confirm company", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    hint.Text = "Cancelled. No names sent. Paste the code to try again.";
+                    return;
+                }
+                stop.ThrowIfCancellationRequested();
+                sending = true;
+                hint.Text = "Sending one directory to Khaliduo…";
+                await roster.UploadAsync(code, people, stop);
+                imported = true;
+                hint.Text = people.Length + " received. Refresh Fingerprints to review. No automatic links.";
+                Get<Grid>("RosterForm").Visibility = Visibility.Collapsed;
+            }
+            catch (ImportIssue ex) { hint.Text = ex.Message; }
+            catch (CheckFailure ex)
+            {
+                hint.Text = ex.Reason == Failure.Sdk ? "Install the ZKTeco driver on the HR computer." :
+                    "Terminal read timed out. No names sent. Check the terminal and retry.";
+            }
+            catch (Exception)
+            {
+                hint.Text = sending ? "Receipt unavailable. Refresh Fingerprints before retrying." :
+                    "Could not verify a complete directory. No names sent. Recheck the MB20.";
+            }
+            finally
+            {
+                if (!stop.IsCancellationRequested) { SetBusy(false); Schedule(true); }
+            }
+        }
+
         private async Task Confirm()
         {
             if (busy || !verified || !currentCheck.HasValue || reported) return;
@@ -539,6 +619,7 @@ namespace Khaliduo.HR
             timer.Stop();
             lifetime.Cancel();
             reports.Dispose();
+            roster.Dispose();
             lifetime.Dispose();
         }
     }

@@ -10,8 +10,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyTitle("Khaliduo HR")]
 [assembly: AssemblyCompany("Kent Consultancy")]
 [assembly: AssemblyProduct("Khaliduo HR")]
-[assembly: AssemblyVersion("1.0.1.5")]
-[assembly: AssemblyFileVersion("1.0.1.5")]
+[assembly: AssemblyVersion("1.0.1.6")]
+[assembly: AssemblyFileVersion("1.0.1.6")]
 [assembly: AssemblyInformationalVersion("1.0.1")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
@@ -60,6 +60,8 @@ namespace Khaliduo.HR
         {
             Bootstrap();
             if (args.Length == 1 && args[0] == "--vendor") return VendorReader.Run();
+            if (args.Length == 1 && args[0] == "--roster")
+                return Console.IsInputRedirected && Console.IsOutputRedirected ? VendorReader.Run(true) : 7;
             bool owns;
             using (var single = new Mutex(true, @"Local\Khaliduo.HR.Terminal.1", out owns))
             {
