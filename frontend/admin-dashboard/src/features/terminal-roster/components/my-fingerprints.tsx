@@ -1,5 +1,6 @@
 import { Fingerprint, RefreshCw } from "lucide-react";
 import { useMyPunches } from "../use-my-punches";
+import { regularPeriod } from "../model/punches";
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
@@ -15,9 +16,13 @@ const start = "2026-12-26";
 export default function MyFingerprints({
   token,
   employeeId,
+  firstActivity,
+  onAttendance,
 }: {
   token: string;
   employeeId: string;
+  firstActivity?: string | null;
+  onAttendance: () => void;
 }) {
   const { query, selected, today, page, setPage, go } = useMyPunches(token, employeeId);
   const month = selected.length === 7;
@@ -29,6 +34,19 @@ export default function MyFingerprints({
   }
   const latest = page === 1 ? days.get(today)?.at(-1) : undefined;
   const isToday = selected === today;
+  const regular = regularPeriod(selected);
+  const tracked = firstActivity ? new Date(firstActivity) : null;
+  const firstTime =
+    tracked &&
+    Number.isFinite(tracked.getTime()) &&
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo" }).format(tracked) === today
+      ? new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Africa/Cairo",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }).format(tracked)
+      : null;
   const firstInMonth =
     selected === today.slice(0, 7)
       ? today
@@ -100,6 +118,23 @@ export default function MyFingerprints({
           </button>
         </div>
       </div>
+      {isToday && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ew-line px-5 py-3 text-sm">
+          <span>
+            First tracker activity <strong className="tabular-nums">{firstTime ?? "—"}</strong>
+          </span>
+          <span>
+            First fingerprint{" "}
+            <strong className="tabular-nums">
+              {page === 1 && !query.data?.more ? (days.get(today)?.[0] ?? "—") : "—"}
+            </strong>
+          </span>
+          <button type="button" className={button} onClick={onAttendance}>
+            View attendance
+          </button>
+        </div>
+      )}
+      {regular && <p className="px-5 py-3 text-sm font-medium bg-ew-bg">{regular}</p>}
       {query.isError && (
         <p className="border-t border-ew-line px-5 py-3 text-sm" role="alert">
           Could not refresh records. Check your connection and try again.
@@ -146,7 +181,7 @@ export default function MyFingerprints({
               ))}
             </tbody>
           </table>
-        ) : (
+        ) : regular && !month ? null : (
           <div className="border-y border-ew-line bg-ew-bg px-5 py-8 text-center text-sm">
             No fingerprint records received for this {month ? "month" : "day"}.
           </div>

@@ -219,7 +219,7 @@ def test_device_approval_directory_and_revocation(office, monkeypatch):
     assert client.post(PAIR + "/status", headers=headers, json=status).json()["data"][
         "needs_directory"
     ]
-    event = {"number": "07", "occurred_at": "2026-12-26T00:00:00", "kind": 0}
+    event = {"number": "07", "occurred_at": "2026-12-30T00:00:00", "kind": 0}
     data = {"request_id": str(uuid4()), "mode": "range", "events": [event]}
 
     def push(body):
@@ -231,7 +231,7 @@ def test_device_approval_directory_and_revocation(office, monkeypatch):
             client.post(PAIR + "/directory", json=snap, headers=headers).json()["data"]["count"]
             == 1
         )
-    for invalid in ["2026-12-25T23:59:59", "2026-12-31T12:34:56", "2026-12-27T12:34:56Z"]:
+    for invalid in ["2026-12-29T23:59:59", "2026-12-31T12:34:56", "2026-12-30T12:34:56Z"]:
         assert push({**data, "events": [{**event, "occurred_at": invalid}]}).status_code == 422
     assert push({**data, "events": [{**event, "photo": "private"}]}).status_code == 422
     assert db.query(TerminalEvent).count() == 0
@@ -490,7 +490,7 @@ def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, m
         )
     db.commit()
     a, b = [str(row.id) for row in db.scalars(select(Employee).order_by(Employee.employee_code))]
-    event = {"number": "007", "occurred_at": "2026-12-26T15:00:00", "kind": 0}
+    event = {"number": "007", "occurred_at": "2026-12-30T09:00:00", "kind": 0}
 
     def upload(items):
         return client.post(PAIR + "/import-file", json={"events": items})
@@ -501,6 +501,7 @@ def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, m
     for bad in [
         {**event, "number": "9"},
         {**event, "occurred_at": "2026-12-25T23:59:59"},
+        {**event, "occurred_at": "2026-12-29T23:59:59"},
         {**event, "occurred_at": "2026-12-31T00:00:00"},
         {**event, "photo": "x"},
     ]:
@@ -522,20 +523,20 @@ def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, m
     link(a, "link")
     assert rows(employee_id=a)["total"] == 1
     assert rows(employee_id=b)["total"] == 0
-    more = [{**event, "occurred_at": f"2026-12-27T10:00:{i:02d}"} for i in range(51)]
+    more = [{**event, "occurred_at": f"2026-12-30T10:00:{i:02d}"} for i in range(51)]
     assert upload(more).json()["data"]["added"] == 51
-    assert rows()["more"] and rows(page=2)["rows"][0]["punches"] == 51
+    assert rows()["more"] and rows(page=2)["rows"][0]["punches"] == 52
     assert rows(search="missing")["total"] == 0
     assert rows(search="007")["rows"][0]["position"] == 1
-    file = client.post(PAIR + "/ledger.xlsx", json={"period": "2026-12-26"})
+    file = client.post(PAIR + "/ledger.xlsx", json={"period": "2026-12-30"})
     assert "no-store" in file.headers["cache-control"]
     tab = load_workbook(BytesIO(file.content)).active
     assert tab["C2"].value == "007" and tab["D2"].data_type == "s" and tab["D2"].value == "=Test1"
     link(a, "unlink")
     link(b, "link")
-    assert upload([{**event, "occurred_at": "2026-12-28T09:00:00"}]).status_code == 200
+    assert upload([{**event, "occurred_at": "2026-12-30T11:00:00"}]).status_code == 200
     assert rows(employee_id=a)["total"] == 52 and rows(employee_id=b)["total"] == 0
-    assert rows()["rows"][0]["id"] is None
+    assert rows(page=2)["rows"][-1]["id"] is None
     admin.company_id = uuid4()
     db.commit()
     assert rows()["total"] == 0
