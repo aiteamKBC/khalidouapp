@@ -62,7 +62,7 @@ namespace Khaliduo.HR
                     .Replace("-", "").ToLowerInvariant();
         }
 
-        private static DateTime CairoNow()
+        internal static DateTime CairoNow()
         {
             return TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Egypt Standard Time");
         }
@@ -74,6 +74,7 @@ namespace Khaliduo.HR
             if (operation != "--station" || !String.Equals(Console.ReadLine(), tag, StringComparison.Ordinal)) return 9;
             var service = new StationDriver(driver, tag);
             service.through = long.Parse(Console.ReadLine(), CultureInfo.InvariantCulture);
+            service.recoveryProof = Console.ReadLine();
             // Do not leave an orphaned SDK session after a crash or Windows logoff.
             int parentGone = 0;
             var parent = new Thread(new ThreadStart(() => {
@@ -190,6 +191,26 @@ namespace Khaliduo.HR
             Console.Out.Flush();
         }
 
+        private string recoveryProof;
+
+        private bool RecoverOnce(DateTime clock, List<Punch> batch)
+        {
+            string proof = recoveryProof;
+            recoveryProof = null;
+            if (clock.Date != Punch.First ||
+                !AttendanceRecovery.Allowed(proof,tag,CairoNow(),AttendanceRecovery.Permit())) return false;
+            if (!AttendanceRecovery.Claim(LocalProfile.ForUser().StationPath + ".20261230.used")) return false;
+            try
+            {
+                var today = new List<Punch>();
+                if (!AttendanceRecovery.ReadToday(driver, clock, today) || Tag(driver) != tag) return false;
+                batch.AddRange(today);
+                return true;
+            }
+            catch (COMException) { return false; }
+            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return false; }
+        }
+
         private void Tick(DateTime clock)
         {
             lock (pending) checking = true;
@@ -217,9 +238,15 @@ namespace Khaliduo.HR
                             unsupported = true;
                     }
                 }
+                bool recovered = false;
+                if (!string.IsNullOrEmpty(recoveryProof))
+                {
+                    if (!read || batch.Count == 0) recovered = RecoverOnce(clock, batch);
+                    recoveryProof = null;
+                }
                 if (read && contiguous) through = Math.Max(through, end.Ticks);
                 if (!read && contiguous && !unsupported) recovery.Blocked(since, end, clock);
-                if (!read && !live) throw new IOException();
+                if (!read && !live && !recovered) throw new IOException();
                 mode = read && contiguous && end == clock ? "range" : live ? "gap" : "directory";
             }
             lock (pending)
@@ -231,7 +258,7 @@ namespace Khaliduo.HR
             }
         }
 
-        // Never fall back to all-logs or "mark as read" calls. Older SDKs support
+        // Normal polling never reads all logs or marks logs as read. Older SDKs support
         // live callbacks but may not expose date-range recovery.
         internal static bool ReadRange(object driver, DateTime from, DateTime to, List<Punch> result)
         {

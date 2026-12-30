@@ -16,7 +16,7 @@ namespace Khaliduo.HR
         private Task<string> line;
         private DateTime deadline;
 
-        private StationProcess(Terminal device, StationState state)
+        private StationProcess(Terminal device, StationState state, string proof = null)
         {
             child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
                 state == null ? "--identify" : "--station") {
@@ -29,15 +29,16 @@ namespace Khaliduo.HR
                 if (state == null) { child.StandardInput.Close(); return; }
                 child.StandardInput.WriteLine(state.Tag);
                 child.StandardInput.WriteLine(state.Through.ToString(CultureInfo.InvariantCulture));
+                child.StandardInput.WriteLine(proof ?? "");
                 Next(60);
             }
             catch { Dispose(); throw; }
         }
 
-        internal static StationProcess Open(Terminal device, StationState state)
+        internal static StationProcess Open(Terminal device, StationState state, string proof = null)
         {
             if (!state.Approved) throw new InvalidOperationException();
-            return new StationProcess(device, state);
+            return new StationProcess(device, state, proof);
         }
 
         internal static string Identify(Terminal device)

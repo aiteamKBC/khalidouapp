@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 9
+# Khaliduo HR 1.0.1 · Build 10
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -99,14 +99,28 @@ an unambiguous canonical numeric roster, OnAttTransaction. Identical
 notifications share one queue key. It checks
 the clock and registration names once per minute. When the SDK supports
 ReadTimeGLogData it requests a bounded window starting no earlier than
-26 Dec 2026 00:00 Cairo and advances at most a day per successful cycle.
+30 Dec 2026 00:00 Cairo and advances at most a day per successful cycle.
 If a date window fails while older dates remain outstanding, later permitted
 days are attempted newest first (one per tick, up to 31 dates, at most one
 sweep per six hours per stalled window in a session). They never advance
 the checkpoint past a gap. The two-minute overlap is deduplicated. Older drivers may only provide
 live events. The UI indicates that earlier or missed punches are unconfirmed.
-Never fall back to a full history read or change a shared read marker.
+Regular checks never request all records or change a shared read marker.
 Correct a clock offset above five minutes before relying on punch times.
+
+### One-time recovery for the 30 December pilot
+
+The owner authorized one in-memory attendance buffer on the approved office PC
+for the first day only. Generic installers have no recovery permission. The
+optional build input `-RecoveryPermitFile` contains a non-credential fingerprint
+bound to one approved station and terminal. It is not an API key. Keep the
+input outside source control. The worker checks the current approval, saves
+the issued flag and verifies both the terminal and the Cairo date. A local
+create-new marker prevents replay. A failed or empty time-range read can then
+use one SDK buffer. Only valid punches from 30 December 2026 can leave the
+helper. The history cursor is never advanced by this fallback. A failed
+attempt cannot retry the full read. Use the dated file import for unresolved gaps.
+Normal live notifications and bounded reads continue on later days.
 
 Approval checks run every 12 seconds while pending. After approval an idle
 station checks in at most every ten minutes while its state is unchanged.
@@ -131,7 +145,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.9. Product version and optional
+The signed Windows file version is 1.0.1.10. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 

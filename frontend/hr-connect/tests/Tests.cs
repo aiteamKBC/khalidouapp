@@ -481,12 +481,12 @@ namespace Khaliduo.HR
             public bool ReadTimeGLogData(int device,string start,string end)
             {
                 Reads++;
-                return device == 1 && start == "2026-12-26 00:00:00" && end == "2026-12-26 12:15:11";
+                return device == 1 && start == "2026-12-30 00:00:00" && end == "2026-12-30 12:15:11";
             }
             public bool SSR_GetGeneralLogData(int device, out string number, out int method, out int kind,
                 out int year,out int month,out int day,out int hour,out int mins,out int sec,ref int work)
             {
-                number="007"; method=1;kind=0;year=2026;month=12;day=OutOfRange?25:26;hour=12;mins=0;sec=5;
+                number="007"; method=1;kind=0;year=2026;month=12;day=OutOfRange?29:30;hour=12;mins=0;sec=5;
                 return Returned++==0;
             }
             public bool GetSerialNumber(int device,out string serial)
@@ -538,8 +538,48 @@ namespace Khaliduo.HR
             }
         }
 
+        internal sealed class HistoryBuffer
+        {
+            public int Index, Requests;
+            public int Count = 6;
+            public bool GetDeviceStatus(int machine, int status, ref int number)
+            {
+                number=Count; return machine==1 && status==6;
+            }
+            public bool ReadGeneralLogData(int machine) { Requests++;return machine==1; }
+            public bool SSR_GetGeneralLogData(int machine,out string id,out int method,out int kind,
+                out int y,out int m,out int d,out int h,out int min,out int s,ref int code)
+            {
+                id=Index==2?"14":"007";method=1;kind=1;y=2026;m=12;
+                d=new[]{26,29,30,30,30,31,30}[Index];
+                h=new[]{10,15,0,10,19,0,1}[Index];min=0;s=0;return Index++<6;
+            }
+        }
+
         private static void StationChecks(string dir)
         {
+            var now = new DateTime(2026,12,30,15,00,00);
+            var testStation=new StationState { Token=new string('a',64),Tag=new string('b',64) };
+            var proof=AttendanceRecovery.Proof(testStation);
+            const string testPermit="914d7aa997e470e61c7dd8a9da864c58c9058fa5e4582b3deabf14c25c371c08";
+            Check(AttendanceRecovery.Allowed(proof,testStation.Tag,now,testPermit),"scoped permit");
+            Check(!AttendanceRecovery.Allowed(proof,testStation.Tag,now,null),"no generic recovery");
+            Check(!AttendanceRecovery.Allowed(proof,new string('c',64),now,testPermit),"different device");
+            Check(!AttendanceRecovery.Allowed(proof,testStation.Tag,now.AddDays(1),testPermit),"expired permit");
+            testStation.Token=new string('d',64);
+            Check(!AttendanceRecovery.Allowed(AttendanceRecovery.Proof(testStation),testStation.Tag,now,testPermit),"new station");
+            var flag=Path.Combine(dir,Guid.NewGuid().ToString("N")+".once");
+            Check(AttendanceRecovery.Claim(flag) && !AttendanceRecovery.Claim(flag),"no replay");
+            File.Delete(flag);
+            var history=new HistoryBuffer();
+            var today=new System.Collections.Generic.List<Punch>();
+            Check(!AttendanceRecovery.ReadToday(history,now.AddDays(-1),today) && history.Requests==0,"no earlier date");
+            Check(AttendanceRecovery.ReadToday(history,now,today) && history.Requests==1,"single buffer");
+            Check(today.Count==2 && today[0].number=="14" && today[0].occurred_at=="2026-12-30T00:00:00" &&
+                today[1].number=="007" && today[1].occurred_at=="2026-12-30T10:00:00","only confirmed times today");
+            Check(!AttendanceRecovery.ReadToday(new HistoryBuffer{ Count=7 },now,today) && today.Count==2,"partial buffer");
+            var excessive=new HistoryBuffer{ Count=200001 };
+            Check(!AttendanceRecovery.ReadToday(excessive,now,today) && excessive.Requests==0,"bounded SDK buffer");
             var canonical = new[] { new Registration {number="7"}, new Registration {number="44"} };
             Check(StationDriver.NumericRoster(canonical).SetEquals(new[] {7,44}),"unambiguous legacy callbacks");
             foreach (var invalid in new[] {"007","7","0","-1","7a"," 7","2147483648"})
@@ -547,13 +587,13 @@ namespace Khaliduo.HR
                     "ambiguous numeric event rejected");
             var recovery=new RecoverySchedule();
             DateTime first,last;
-            var clock=new DateTime(2026,12,30,16,20,0);
+            var clock=Punch.First.AddDays(4).AddHours(16);
             Check(recovery.Next(0,clock,out first,out last) && first==Punch.First && last==Punch.First.AddDays(1),
                 "first recovery starts on the agreed date");
             recovery.Blocked(first,last,clock);
-            for(int day=30;day>=27;day--)
-                Check(!recovery.Next(0,clock,out first,out last) && first==new DateTime(2026,12,day) &&
-                    last==(day==30?clock:first.AddDays(1)),"later dates recover without skipping the failed date");
+            for(int day=4;day>=1;day--)
+                Check(!recovery.Next(0,clock,out first,out last) && first==Punch.First.AddDays(day) &&
+                    last==(day==4?clock:first.AddDays(1)),"later dates recover without skipping the failed date");
             Check(recovery.Next(0,clock,out first,out last) && first==Punch.First,"missing day stays unconfirmed");
             recovery.Blocked(first,last,clock.AddMinutes(5));
             Check(recovery.Next(0,clock,out first,out last) && first==Punch.First,"no repeated recovery sweep");
@@ -567,7 +607,7 @@ namespace Khaliduo.HR
             var tag=StationDriver.Tag(driver);
             Check(StationStore.ValidTag(tag),"hashed serial");
             var items=new System.Collections.Generic.List<Punch>();
-            var end=new DateTime(2026,12,26,12,15,11);
+            var end=new DateTime(2026,12,30,12,15,11);
             Check(StationDriver.ReadRange(driver,Punch.First,end,items) && items.Count==1 && items[0].number=="007","range read");
             Check(!StationDriver.ReadRange(new ExampleHistory {OutOfRange=true},Punch.First,end,items)&&items.Count==1,"reject unfiltered responses");
             Check(Punch.Create("01",Punch.First.AddSeconds(-1),0)==null,"no historical import");
@@ -592,7 +632,7 @@ namespace Khaliduo.HR
                 sync.Accept(new Reading {People=RosterReader.Read(new DirectoryDriver()),Mode="directory"});
                 sync.Accept(new Reading {Events=new[]{items[0],items[0]},Through=end.Ticks,Mode="range"});
                 var raw=System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file));
-                Check(!raw.Contains(transport.Secret)&&!raw.Contains("2026-12-26")&&!raw.Contains("اسم تجريبي"),"encrypted state");
+                Check(!raw.Contains(transport.Secret)&&!raw.Contains("2026-12-30")&&!raw.Contains("اسم تجريبي"),"encrypted state");
                 transport.Offline=true;
                 try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("expected offline");}
                 catch(HttpRequestException){Check(store.Load().Pending.Count==1,"pending kept after outage");}
@@ -663,9 +703,10 @@ namespace Khaliduo.HR
             if (Console.ReadLine() != Terminal.FactoryDefaults().Address.ToString() ||
                 Console.ReadLine() != "0" || Console.ReadLine() != StationDriver.Tag(new ExampleHistory())) return 9;
             Console.ReadLine(); // Last confirmed punch cursor
+            if (Console.ReadLine() != "") return 9; // This fixture has no one-time permit.
             var json = new System.Web.Script.Serialization.JavaScriptSerializer();
             var people = RosterReader.Read(new DirectoryDriver());
-            var time = new DateTime(2026,12,26,10,0,0);
+            var time = new DateTime(2026,12,30,10,0,0);
             foreach (var reading in new[] {
                 new Reading { People=people, Mode="directory", Clock=time.Ticks },
                 new Reading { Events=new[]{Punch.Create("007",time,0)}, Through=time.Ticks, Clock=time.Ticks, Mode="range" }

@@ -196,6 +196,27 @@ namespace Khaliduo.HR
             try
             {
                 if (!state.Approved) await WaitForApproval(stop);
+                // Previously queued rows must obey the same new cut-off.
+                if (state.Pending.RemoveAll(p => String.CompareOrdinal(p.occurred_at,
+                    Punch.First.ToString(Punch.Format,System.Globalization.CultureInfo.InvariantCulture))<0)>0)
+                    store.Save(state);
+                string proof = null;
+                if (!state.RecoveryIssued && state.Count > 0 && state.Pending.Count == 0 &&
+                    AttendanceRecovery.Allowed(AttendanceRecovery.Proof(state),state.Tag,
+                        StationDriver.CairoNow(),AttendanceRecovery.Permit()))
+                {
+                    bool allowed = false;
+                    try { allowed = await api.Check(state, "gap", stop); }
+                    catch (StationRejected) { throw; }
+                    catch (Exception) { stop.ThrowIfCancellationRequested(); }
+                    if (allowed)
+                    {
+                        state.RecoveryIssued = true;
+                        state.DirectoryDigest = null;
+                        store.Save(state);
+                        proof = AttendanceRecovery.Proof(state);
+                    }
+                }
                 Report("Computer approved", "Connecting to the saved MB20…");
                 var retry = new RetrySchedule();
                 var nextRead = DateTime.MinValue;
@@ -215,7 +236,11 @@ namespace Khaliduo.HR
                         {
                             try
                             {
-                                if (reader == null) reader = StationProcess.Open(terminal, state);
+                                if (reader == null)
+                                {
+                                    reader = StationProcess.Open(terminal, state, proof);
+                                    proof = null;
+                                }
                                 update = await reader.Read(stop);
                             }
                             catch (Exception)

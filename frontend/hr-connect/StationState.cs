@@ -12,7 +12,7 @@ namespace Khaliduo.HR
 {
     internal sealed class Punch
     {
-        internal static readonly DateTime First = new DateTime(2026, 12, 26);
+        internal static readonly DateTime First = new DateTime(2026, 12, 30);
         internal const string Format = "yyyy-MM-dd'T'HH:mm:ss";
         public string number { get; set; }
         public string occurred_at { get; set; }
@@ -34,6 +34,7 @@ namespace Khaliduo.HR
         public string Number { get; set; }
         public long Expires { get; set; }
         public long Through { get; set; }
+        public bool RecoveryIssued { get; set; }
         public int Count { get; set; }
         // Last server-confirmed directory only. Build 7 has no digest and refreshes at startup.
         public string DirectoryDigest { get; set; }
