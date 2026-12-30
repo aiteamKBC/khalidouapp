@@ -73,7 +73,7 @@ export function PunchMenu({ punches, onOpen, opening }: Props) {
             <p>{times ? "No punches received today." : "Waiting for today’s records."}</p>
           )}
           {more && <p>More punches in the full history.</p>}
-          <button type="button" disabled={opening} onClick={() => { setOpen(false); onOpen(); }}>
+          <button type="button" className="app-plain-btn" disabled={opening} onClick={() => { setOpen(false); onOpen(); }}>
             View full history <i aria-hidden="true" className="ri-arrow-right-up-line" />
           </button>
         </section>

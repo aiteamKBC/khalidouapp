@@ -270,7 +270,9 @@
 .tp-punch-panel button {
   width: 100%;
   color: var(--k-plum-2);
+  background: var(--k-card);
   font-weight: 650;
+  border: 0;
   border-top: 1px solid var(--k-line);
   border-radius: 0 0 12px 12px;
 }
