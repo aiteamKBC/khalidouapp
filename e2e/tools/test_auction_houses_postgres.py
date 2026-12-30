@@ -247,7 +247,11 @@ def test_the_last_two_pieces_accepted_together(pg):
 
 
 def test_two_managers_accept_the_same_work(pg):
-    """Both hold the last step. The points post once."""
+    """Both hold the last step. The points post once.
+
+    The second is told that the work changed, that it no longer waits, or, when both were
+    already past the first look, that its points are posted.
+    """
     task_id = give(pg)
     data(hand_in(pg, task_id))
     looked = seen(pg, task_id)
@@ -256,7 +260,7 @@ def test_two_managers_accept_the_same_work(pg):
             lambda: accept(pg, task_id, "admin lead", **looked),
             lambda: accept(pg, task_id, "admin hr", **looked),
         ),
-        "DELIVERY_CHANGED", "REVIEW_NOT_FOUND",
+        "DELIVERY_CHANGED", "REVIEW_NOT_FOUND", "POINTS_POSTED",
     )  # fmt: skip
     assert ledger(pg, task_id) == {"visible": 55}
 
