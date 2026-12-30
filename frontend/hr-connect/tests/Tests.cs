@@ -34,7 +34,20 @@ namespace Khaliduo.HR
             try
             {
                 Program.Bootstrap();
+                if (args.Length == 2 && args[0] == "--check-published")
+                {
+                    LiveFeed(args[1]);
+                    Console.WriteLine("Published HR feed verified, no installation");
+                    return 0;
+                }
+                if (args.Length == 3 && args[0] == "--release")
+                {
+                    SignedUpdates(args[1], args[2]);
+                    Console.WriteLine("Signed update checks passed: " + passed);
+                    return 0;
+                }
                 Inputs(args);
+                UpdateRequests(args[0]);
                 Protocol();
                 SupportCodes();
                 Loopback();
@@ -49,6 +62,119 @@ namespace Khaliduo.HR
                 Console.Error.WriteLine(e.StackTrace);
                 return 1;
             }
+        }
+
+        private sealed class UpdateServer : HttpMessageHandler
+        {
+            internal byte[] Data = { 8, 7, 6 };
+            internal string Tag = "published";
+            internal int Full, Ranges;
+            internal HttpStatusCode? Error;
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            {
+                ct.ThrowIfCancellationRequested();
+                Check(request.Method == HttpMethod.Get && request.RequestUri.AbsoluteUri ==
+                    "https://api.khaliduoapp.kentbusinesscollege.net/api/v1/downloads/windows/hr" &&
+                    request.Headers.Authorization == null && request.Content == null, "private HR update channel");
+                bool range = request.Headers.Range != null;
+                if (range)
+                {
+                    Check(request.Headers.Range.ToString() == "bytes=0-0", "one-byte check");
+                    Ranges++;
+                }
+                else Full++;
+                var response = new HttpResponseMessage(Error ?? (range ? HttpStatusCode.PartialContent : HttpStatusCode.OK));
+                response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"" + Tag + "\"");
+                response.Content = new ByteArrayContent(range ? new byte[1] : Data);
+                return Task.FromResult(response);
+            }
+        }
+
+        private static void UpdateRequests(string dir)
+        {
+            var folder = Path.Combine(dir, Guid.NewGuid().ToString("N"));
+            var server = new UpdateServer();
+            var current = new Version(1, 0, 1, 3);
+            var next = current;
+            using (var feed = new UpdateFeed(folder, current, file => next, server))
+            {
+                Func<bool> read = () => feed.CheckAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Check(!read() && !read() && server.Full == 1 && server.Ranges == 1, "no repeated full download");
+                server.Tag = "old";
+                next = new Version(1, 0, 1, 2);
+                Check(!read(), "refuse downgrade");
+                server.Tag = "upgrade";
+                server.Error = HttpStatusCode.ServiceUnavailable;
+                try { read(); throw new Exception("accepted unavailable"); } catch (HttpRequestException) { }
+                Check(!File.Exists(Path.Combine(folder, "KhaliduoHRSetup.exe")), "no partial install");
+                server.Error = null;
+                next = new Version(1, 0, 1, 4);
+                Check(read(), "new version staged");
+                int launches = 0;
+                feed.Launch(true, start =>
+                {
+                    launches++;
+                    Check(!start.UseShellExecute && start.Arguments == "/S /HRUPDATE /HRMONITOR" &&
+                          File.ReadAllBytes(start.FileName).SequenceEqual(server.Data), "silent fixed command");
+                });
+                next = current;
+                try { feed.Launch(false, start => launches++); throw new Exception("accepted substitution"); }
+                catch (InvalidDataException) { }
+                Check(launches == 1, "version checked again before launch");
+                Check(!read() && !File.Exists(Path.Combine(folder, "KhaliduoHRSetup.exe")), "withdrawn update");
+                server.Data = new byte[0];
+                server.Tag = "empty";
+                try { read(); throw new Exception("accepted empty file"); } catch (InvalidDataException) { }
+                Check(!Directory.EnumerateFiles(folder, "*.part").Any(), "no incomplete publication");
+            }
+            File.Delete(Path.Combine(folder, "checked.txt"));
+            Directory.Delete(folder);
+        }
+
+        private static void LiveFeed(string app)
+        {
+            var folder = Path.Combine(Path.GetDirectoryName(app), Guid.NewGuid().ToString("N"));
+            var target = new Version(System.Diagnostics.FileVersionInfo.GetVersionInfo(app).FileVersion);
+            Func<string,Version> verify = path => ReleaseTrust.InstallerVersion(path, app);
+            using (var feed = new UpdateFeed(folder, new Version(1,0,0,0), verify, new HttpClientHandler { AllowAutoRedirect = false }))
+            {
+                Check(feed.CheckAsync(CancellationToken.None).GetAwaiter().GetResult(), "old app sees upgrade");
+                feed.Launch(false, info => Check(verify(info.FileName) == target, "available release"));
+            }
+            using (var feed = new UpdateFeed(folder, target, path => { throw new Exception("ETag cache miss"); },
+                new HttpClientHandler { AllowAutoRedirect = false }))
+                Check(!feed.CheckAsync(CancellationToken.None).GetAwaiter().GetResult(), "running version cache hit");
+            File.Delete(Path.Combine(folder, "checked.txt"));
+            Directory.Delete(folder);
+        }
+
+        private static void SignedUpdates(string app, string installer)
+        {
+            var target = new Version(System.Diagnostics.FileVersionInfo.GetVersionInfo(app).FileVersion);
+            Check(ReleaseTrust.InstallerVersion(installer, app) == target, "published installer trust");
+            try { ReleaseTrust.InstallerVersion(app, app); throw new Exception("accepted different signed product"); }
+            catch (InvalidDataException) { }
+            string folder = Path.Combine(Path.GetDirectoryName(app), Guid.NewGuid().ToString("N"));
+            var server = new UpdateServer { Data = File.ReadAllBytes(installer) };
+            using (var feed = new UpdateFeed(folder, new Version(1, 0, 0, 0), path => ReleaseTrust.InstallerVersion(path, app), server))
+            {
+                Check(feed.CheckAsync(CancellationToken.None).GetAwaiter().GetResult(), "signed update download");
+                var pending = Path.Combine(folder, "KhaliduoHRSetup.exe");
+                int count = 0;
+                feed.Launch(false, info => count++);
+                Check(count == 1, "real signed update passed launch checks");
+                File.WriteAllText(pending, "not an executable");
+                try { feed.Launch(false, info => count++); throw new Exception("accepted invalid replacement"); }
+                catch (InvalidDataException) { }
+                Check(count == 1, "invalid replacement is never executed");
+                File.Delete(pending);
+                File.Delete(Path.Combine(folder, "checked.txt"));
+                server.Data = new byte[] { 1, 2 };
+                try { feed.CheckAsync(CancellationToken.None).GetAwaiter().GetResult(); throw new Exception("accepted incomplete file"); }
+                catch (InvalidDataException) { }
+                Check(!File.Exists(pending) && !Directory.EnumerateFiles(folder).Any(), "failed download discarded");
+            }
+            Directory.Delete(folder);
         }
 
         private static void Inputs(string[] args)

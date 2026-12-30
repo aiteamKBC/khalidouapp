@@ -23,7 +23,7 @@ namespace Khaliduo.HR
         private readonly ReportClient reports = ReportClient.Create();
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private Guid? currentCheck;
-        private bool busy, reported, suppress;
+        private bool busy, reported, suppress, choosingPhoto, updatesStarted, savedForMonitor;
         private DateTime nextReport;
         private readonly Func<Terminal, CancellationToken, Task<ProbeResult>> read;
         private readonly Func<Terminal, CancellationToken, Task<ProbeResult>> driver;
@@ -55,7 +55,8 @@ namespace Khaliduo.HR
             remember = Get<CheckBox>("Remember");
             settings = Get<StackPanel>("Settings");
             after = Get<StackPanel>("AfterCheck");
-            Label("Version").Text = "Khaliduo HR   " + Program.Version + "   ·   Build 2";
+            Label("Version").Text = "Khaliduo HR   " + Program.Version + "   ·   Build " +
+                typeof(Program).Assembly.GetName().Version.Revision;
             ip.TextChanged += (s, e) =>
             {
                 if (suppress) return;
@@ -100,6 +101,64 @@ namespace Khaliduo.HR
                 Reset("Check saved settings");
                 Expand(true);
                 Notice("Saved settings could not be opened. Choose the default address or enter the terminal address.");
+            }
+        }
+
+        internal async void StartUpdates(string installed, Version version, string mode)
+        {
+            if (updatesStarted) return;
+            updatesStarted = true;
+            var stop = lifetime.Token;
+            if ((mode == "--resume-monitor" || mode == "--resume-driver") && hasSaved && ip.Text.Length != 0)
+            {
+                savedForMonitor = true;
+                await Connect(false, mode == "--resume-driver");
+                if (stop.IsCancellationRequested) return;
+                if (verified) monitor.IsChecked = true;
+            }
+            using (var feed = UpdateFeed.Create(installed, version))
+            {
+                int delay = mode == "--update-retry" ? 900 : 3;
+                int attempts = 0;
+                while (!stop.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(delay), stop);
+                        if (await Task.Run(() => feed.CheckAsync(stop), stop))
+                        {
+                            if (stop.IsCancellationRequested) return;
+                            Label("Updates").Text = "Update ready · Restarting shortly";
+                            do { await Task.Delay(1500, stop); } while (busy || choosingPhoto);
+                            stop.ThrowIfCancellationRequested();
+                            bool resume = savedForMonitor && monitor.IsChecked == true;
+                            feed.Launch(resume, info =>
+                            {
+                                if (resume && monitorWithDriver) info.Arguments += " /HRDRIVER";
+                                using (var started = System.Diagnostics.Process.Start(info))
+                                    if (started == null) throw new InvalidOperationException();
+                            });
+                            timer.Stop();
+                            view.Close();
+                            return;
+                        }
+                        stop.ThrowIfCancellationRequested();
+                        Label("Updates").Text = "Up to date";
+                        attempts = 0;
+                        delay = 60;
+                    }
+                    catch (Exception error)
+                    {
+                        if (stop.IsCancellationRequested) return;
+                        attempts = Math.Min(attempts + 1, 5);
+                        delay = Math.Min(900, 60 << (attempts - 1));
+                        Label("Updates").Text = error is System.Security.SecurityException
+                            ? "Updates paused · Check Windows publisher trust"
+                            : error is System.IO.InvalidDataException
+                            ? "Update verification failed · Retrying later"
+                            : "Update delayed · Retrying automatically";
+                    }
+                }
             }
         }
 
@@ -150,6 +209,7 @@ namespace Khaliduo.HR
 
         private void Reset(string source)
         {
+            savedForMonitor = false;
             monitor.IsChecked = false;
             monitorWithDriver = false;
             Button("UseDriver").Visibility = Visibility.Collapsed;
@@ -203,7 +263,9 @@ namespace Khaliduo.HR
                 Multiselect = false, CheckFileExists = true, DereferenceLinks = false
             };
             timer.Stop();
-            if (picker.ShowDialog(view) != true) { Schedule(true); return; }
+            choosingPhoto = true;
+            try { if (picker.ShowDialog(view) != true) { Schedule(true); return; } }
+            finally { choosingPhoto = false; }
             string path = picker.FileName;
             SetBusy(true);
             try
@@ -247,11 +309,13 @@ namespace Khaliduo.HR
                 if (!automatic)
                 {
                     Expand(false);
+                    savedForMonitor = false;
                     try
                     {
                         if (remember.IsChecked == true) profile.Save(device);
                         else profile.Forget();
                         hasSaved = remember.IsChecked == true;
+                        savedForMonitor = hasSaved;
                         Label("AddressSource").Text = hasSaved ? "Saved address" : "Current address";
                     }
                     catch (Exception) { Notice(Message(Failure.Storage)); }

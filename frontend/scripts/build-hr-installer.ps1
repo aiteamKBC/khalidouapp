@@ -79,6 +79,8 @@ if (-not $MakeNsis) { throw 'The electron-builder NSIS compiler is required.' }
 & $MakeNsis '/V2' "/DOUT=$build" "/DDEPS=$deps" "$src\Installer.nsi"
 if ($LASTEXITCODE -ne 0) { throw 'HR installer build failed.' }
 Set-KhaliduoHrSignature "$build\KhaliduoHRSetup.exe"
+& "$build\TestHR.exe" --release "$build\KhaliduoHR.exe" "$build\KhaliduoHRSetup.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Signed HR update checks failed.' }
 $repo = Split-Path $frontend -Parent
 $commit = & git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Source revision missing.' }

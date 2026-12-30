@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 2
+# Khaliduo HR 1.0.1 · Build 3
 
 Windows connection pilot for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -46,7 +46,7 @@ clock or advance another reader's record marker.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.2. Product version and optional
+The signed Windows file version is 1.0.1.3. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
@@ -66,6 +66,35 @@ key, device identifiers or raw response are included in that code.
 After successful driver use, rechecks use that driver until settings are
 edited or the window is closed. The selected driver is not stored.
 
+## Automatic HR updates
+
+Install Build 3 manually once on PCs with older pilots. The standard per-user
+install checks the fixed HTTPS HR endpoint at startup and every minute while
+open. A successful check caches the signed version and strong ETag. Later
+checks request byte zero only. Changes trigger a bounded full download.
+There is no service, scheduled task, employee update feed or device data in
+these requests. An outage delays retries by 1, 2, 4, 8 and then 15 minutes.
+
+The installed app and every update must pass Windows Authenticode verification
+and use the same signing certificate. The office PC needs the company's
+publisher trust configured by IT. A signing certificate change requires a
+planned manual trust and client rollout. No certificate is installed by HR.
+
+An approved higher build automatically restarts HR after any active check,
+photo selection or report finishes. Incomplete form entries and unsent codes
+are not persisted. A saved, monitored connection is checked again on restart.
+The signed installer checks the numeric version again, keeps the previous
+binary and replaces the self-contained HR executable in place. It never
+updates employee files. This mechanism assumes the same packaging contract,
+framework and supporting files. If those change, plan a full installation.
+
+Increase the four-part assembly, manifest, installer and publication file
+versions for every release. Leave the API product version unchanged for
+compatible builds. Never republish different binaries with the same number.
+To revert installations already updated, publish the corrected code as a
+newer signed build. Restoring the previous server file stops distribution
+of a faulty release, without downgrading installed clients.
+
 ## Build and deployment
 
 Run frontend/scripts/build-hr-installer.ps1 from Windows. Pass -TestOnly for
@@ -80,6 +109,8 @@ Publish the reviewed API and dashboard with deploy-production.ps1 -SkipDesktop.
 Run publish-hr-installer.ps1 -PublisherFile with -ValidateOnly, then without it
 to update just the HR file. It verifies the source, signer, hashes and endpoint,
 backs up any previous HR installer and checks the employee manifest and files.
+From the build directory run `TestHR.exe --check-published <absolute-path-to-KhaliduoHR.exe>`
+to check discovery, trust, the staged installer and ETag reuse without launching it.
 Rollback by restoring that single prior HR file atomically, or withdrawing only
 that file on first release. The API returns unavailable when the file is absent.
 
