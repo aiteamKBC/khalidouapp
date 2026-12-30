@@ -33,7 +33,9 @@ export const permissions = {
 
 /** Mirrors backend has_hr_authority: payroll, holiday balances, archiving, reschedules. */
 export function hasHrAuthority(user?: { role: string; isSuperAdmin: boolean } | null) {
-  return Boolean(user && (user.isSuperAdmin || user.role === "hr" || user.role === "general_admin"));
+  return Boolean(
+    user && (user.isSuperAdmin || user.role === "hr" || user.role === "general_admin"),
+  );
 }
 
 export type PermissionKey = (typeof permissions)[keyof typeof permissions];
@@ -52,6 +54,7 @@ export function requiredPermissionForPath(pathname: string): PermissionKey | und
   if (pathname.startsWith("/khaliduo-monitoring")) return permissions.payrollView;
   if (pathname.startsWith("/deductions")) return permissions.payrollView;
   if (pathname.startsWith("/devices")) return permissions.devicesView;
+  if (pathname.startsWith("/fingerprints")) return permissions.devicesManage;
   if (pathname.startsWith("/reports")) return permissions.reportsView;
   if (pathname.startsWith("/settings/tracking")) return permissions.settingsView;
   if (pathname.startsWith("/audit-log")) return permissions.auditView;

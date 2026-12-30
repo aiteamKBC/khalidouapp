@@ -27,6 +27,7 @@ from app.api.v1 import (
     deductions,
     downloads,
     terminal_checks,
+    terminal_roster,
     employee_auth,
     employee_portal,
     employees,
@@ -62,6 +63,7 @@ from app.api.v1 import (
 
 api_router = APIRouter()
 api_router.include_router(terminal_checks.router)
+api_router.include_router(terminal_roster.router)
 api_router.include_router(employee_profiles.router)
 # Spec 022 Profile and HR queue; before employees/people so their literal paths win.
 api_router.include_router(employee_profile_page.portal_router)
