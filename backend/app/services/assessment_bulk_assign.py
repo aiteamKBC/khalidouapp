@@ -97,6 +97,16 @@ def _plan(
     # current members of them (so never candidates), never everyone.
     audiences.check_scope(audience, scope)
     rules._check_people(db, company, audience, scope)
+    if payload.titles and db.scalar(
+        select(HciInstrument.id)
+        .where(
+            HciInstrument.company_id == company,
+            HciInstrument.id.in_(list(payload.titles)),
+            HciInstrument.track != "open",
+        )
+        .limit(1)
+    ):
+        raise ApiError("ASSESSMENT_TITLE_NOT_ALLOWED", "An exam keeps its own title.", 422)
     # Assigned now, so it covers this month only.
     month = schedules.local_month(delivery.now(), delivery.company_timezone(db, company))
     checked = checks.check(
@@ -235,8 +245,9 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
         raise ApiError("ASSESSMENT_AUDIENCE_INVALID", "Choose a due date in the future.", 422)
     exams.check_window(payload.available_from, payload.available_until, current)
 
-    # New people get it too, but not a test whose due date or window is fixed to today's people.
-    include_future = payload.everyone and payload.due_at is None and not _has_window(payload)
+    # Everyone means people hired later too (until the due date, see the engine). Only an
+    # exam window is fixed to the people of today; the screen says so before saving.
+    include_future = payload.everyone and not _has_window(payload)
 
     total = plan.reach * len(plan.checked.accepted)
 
@@ -262,6 +273,7 @@ def assign(db: Session, access: AssessmentAccess, payload: BulkAssignSave) -> di
             created_at=current,
         )
         rules._apply(rule, timing, definition, saved_id)
+        rule.title = payload.titles.get(instrument.id)
         db.add(rule)
         db.flush()
         if _has_window(payload):

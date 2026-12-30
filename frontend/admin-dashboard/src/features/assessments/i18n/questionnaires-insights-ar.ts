@@ -62,6 +62,7 @@ export const insightsAr: InsightsStrings = {
     rises: "ارتفاع",
     falls: "انخفاض",
     none: "لا شيء هنا",
+    small: "أقل من 3 إجابات: قد يغيّرها شخص واحد كثيرًا",
     empty: "تظهر التغيرات عند وجود شهر سابق للمقارنة.",
     open: (name) => `عرض ${name}`,
     follow: "إضافة إجراء",

@@ -978,7 +978,12 @@ export type BulkAssignBody = {
   available_until?: Iso | null;
 };
 
-export type BulkAssignSaveBody = BulkAssignBody & { confirmed_reach: number; request_key: string };
+export type BulkAssignSaveBody = BulkAssignBody & {
+  confirmed_reach: number;
+  request_key: string;
+  /** Spec 024: test id -> the title employees see (own-device tests only). */
+  titles?: Record<string, string>;
+};
 
 export type BulkPreview = {
   reach: number;

@@ -614,8 +614,12 @@ def _run_month(db: Session, company_id: UUID, period: date, current: datetime) -
 def run_due(
     db: Session, company_id: UUID, current: datetime | None = None, limit: int = PERIODS_PER_RUN
 ) -> dict:
-    """Worker step: backfill, recompute and freeze. At most ``limit`` months a run."""
-    if not settings.assessments_enabled:
+    """Worker step: backfill, recompute and freeze. At most ``limit`` months a run.
+
+    Safe to stop, pause (``QUESTIONNAIRE_MONTHS_ENABLED=false``) or repeat: a
+    month is one transaction, and a finished one has nothing left to do.
+    """
+    if not (settings.assessments_enabled and settings.questionnaire_months_enabled):
         return {"enabled": False}
     current = current or now()
     # Rows of answers already withdrawn or deleted, should their own hook have failed.

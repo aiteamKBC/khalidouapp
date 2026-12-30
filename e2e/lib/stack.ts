@@ -148,8 +148,8 @@ export function migrate(secrets: Secrets) {
 export function seed(secrets: Secrets) {
   log("seeding test company, admins, teams and employees");
   runPython([path.join(E2E_DIR, "seed", "seed_e2e.py")], secrets, { E2E_SEED_OUT: SEED_FILE });
-  // Spec 024: two months of questionnaire answers, only for its own scenarios.
-  if (process.env.E2E_QUESTIONNAIRES === "1")
+  // Spec 024: two months of questionnaire answers by extra, invented people.
+  if (process.env.E2E_QUESTIONNAIRES !== "0")
     runPython([path.join(E2E_DIR, "seed", "seed_questionnaires.py")], secrets, { E2E_SEED_OUT: SEED_FILE });
 }
 

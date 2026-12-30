@@ -91,7 +91,7 @@ campaign of it was delivered with names; only those campaigns' rows are listed.
  company: {key: Cell}, by_team: {team_key: {key: Cell}},
  trend: [{period, company: {key: {mean, count}}, teams: {team_key: {key: {mean, count}}}}] oldest first, up to 12 months,
  participation: [{period, rows: [{team_key, name, assigned, submitted}]}],  company row has team_key "company"
- movers: {rises: [{team_key|"company", key, change, mean, count}], falls: [...]} up to 5 each}
+ movers: {rises: [{team_key|"company", key, change, mean, count}], falls: [...]} up to 5 each resting on 3 or more answers, then up to 3 smaller ones}
 Cell = {mean, count, low, middle, high, small: bool, previous_mean|null, change|null,
         matched_count, matched_change|null, matched_available: bool}
 ```
@@ -108,6 +108,9 @@ individual score and no list of who answered is ever in the answer. Company-fami
 
 Reading: `{state: none|queued|working|ready|error|not_configured|too_small, language, stale, generated_at, error_code,
 result: {summary, changes: [{text}], stands_out: [{text}], watch: [{text}]}|null}`.
+The model returns `changes` as `[{about, topic, direction, text}]`. The reply is refused when a direction
+does not match the figures or when the text does not name its topic and team (`wrong_direction`,
+`unnamed_topic`). A team mix is written without digits.
 
 ## 4. Own results (service `questionnaire_results.py`, one function `own_view`)
 
@@ -147,6 +150,8 @@ Details of the payload:
 - `analysis.state` is the state of the newest analysis; `bodies`, `languages`, `generated_at` and `period` are those of
   the last finished one, so an older text stays readable while a new one is `queued`, `working` or in `error`.
   `none` = personal tests are answered but nothing was asked for yet. `changes` is "" in the first analysis.
+  The model returns `changes` as `[{test, topic, direction, text}]`; each must match a move the system
+  worked out (`moves` in the data block) in topic, direction and wording. It is stored as one text.
 - `POST .../analysis`: 409 `ASSESSMENT_AI_NOT_CONFIGURED`, 409 `ASSESSMENT_AI_NO_ANSWERS`.
 - Criteria: body 1 to 20000 characters; `versions` (newest first, up to 50) carry `body`; `current` is version 0 when
   nothing was saved. Test routes: the two 409 codes, 409 `TEAM_TOO_SMALL`, 502 `ASSESSMENT_AI_FAILED`.
@@ -238,3 +243,17 @@ New web files live in `features/assessments/components/questionnaires/`; transla
   - People tab of a test labelled anonymous: `sections` is always empty (who was given it and who answered only).
 - 30 Dec, schedules, section 6: `period` may be left out (newest month); 404 `ASSESSMENT_PERIOD_NOT_FOUND` without
   results. An action's owner and description are not printed.
+
+## Review round 2 (December 2026)
+
+- **Titles.** `POST /assessments/assignments/bulk` takes `titles: {instrument_id: str}` (up to 240 characters,
+  chosen tests only, blanks ignored). Kept on the rule (`assessment_assignment_rules.title`), used for the
+  paper and its reminders. An exam has no custom title (`ASSESSMENT_TITLE_NOT_ALLOWED`).
+- **Everyone** includes people hired later on every path. With a due date, people hired up to that day are
+  included. With a window (exams at a set time) it means the people of today, and the screen says so
+  before saving.
+- **Small teams.** "Biggest changes" and the monthly PDF list figures resting on 3 or more answers first,
+  then the small ones under a labelled line.
+- **Pause.** `QUESTIONNAIRE_MONTHS_ENABLED=false` pauses the worker's snapshots, backfill and freezing only.
+- **Migrations** set `lock_timeout = 5s`; all four run in one transaction, so a blocked upgrade changes nothing.
+- **After 023 is in main** apply `after-023-is-merged.patch` in this folder with `git am`.

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # Spec 013 employee assessments. Off by default: every /assessments and
     # /exam-station route answers 404 until the environment enables it.
     assessments_enabled: bool = Field(default=False, alias="ASSESSMENTS_ENABLED")
+    # Spec 024: false pauses the worker's month snapshots, backfill and freezing only.
+    questionnaire_months_enabled: bool = True
     # Spec 014 candidate assessments. Off by default and only effective while
     # ASSESSMENTS_ENABLED is on (see app.domain.assessments.candidates).
     candidates_enabled: bool = Field(default=False, alias="CANDIDATES_ENABLED")

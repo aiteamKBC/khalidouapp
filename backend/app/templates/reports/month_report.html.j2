@@ -142,6 +142,7 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
     <td>
       <h3>{{ heading }}</h3>
       {% for row in rows %}
+      {% if row.small and (loop.first or not loop.previtem.small) %}<p class="scale-note">{{ small_moves }}</p>{% endif %}
       <div class="move"><span class="d">{{ n(row.change) }}</span><div><p>{{ t(row.topic) }}</p><p class="meta">{{ t(row.place) }}{{ labels.sep }}{{ row.now }}{{ labels.sep }}{{ row.answers }}</p></div></div>
       {% else %}
       <p class="empty">{{ labels.no_move }}</p>

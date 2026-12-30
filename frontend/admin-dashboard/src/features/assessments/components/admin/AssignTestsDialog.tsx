@@ -58,6 +58,14 @@ function withWindow(
   return body;
 }
 
+/** Titles typed for own-device tests that are still chosen; exams keep their own. */
+const chosenTitles = (tests: FormTest[], typed: Record<string, string>) =>
+  Object.fromEntries(
+    tests
+      .filter((test) => test.track === "open" && typed[test.id]?.trim())
+      .map((test) => [test.id, typed[test.id].trim()]),
+  );
+
 export function AssignTestsDialog({
   target: fixedTarget,
   who,
@@ -83,6 +91,8 @@ export function AssignTestsDialog({
   const target = fixedTarget ?? targetOf(audience);
   const [dueOn, setDueOn] = useState("");
   const [slot, setSlot] = useState(NO_WINDOW);
+  const [typedTitles, setTypedTitles] = useState<Record<string, string>>({});
+  const titles = chosenTitles(tests, typedTitles);
   const zone = useCompanyZone();
   // The window is for exams; it goes (with what was typed) when none is chosen.
   const hasExam = tests.some((test) => test.track !== "open");
@@ -119,6 +129,14 @@ export function AssignTestsDialog({
   const ready = body !== null && shown !== undefined && !preview.isFetching && going > 0;
   const saving = actions.bulk.isPending;
   const reach = t.people(shown?.reach ?? 0);
+  // "Everyone" says here whether people hired later are included, before saving.
+  const later = !("everyone" in target)
+    ? null
+    : timing.body.available_from || timing.body.available_until
+      ? s.laterWindow
+      : dueOn
+        ? s.laterDue
+        : s.laterAll;
   const touched = fixedTests
     ? audience.teamIds.length + audience.employeeIds.length > 0
     : tests.length > 0;
@@ -136,7 +154,12 @@ export function AssignTestsDialog({
     sending.current = true;
     setError(null);
     actions.bulk.mutate(
-      { ...body, confirmed_reach: shown.reach, request_key: requestKey },
+      {
+        ...body,
+        ...(Object.keys(titles).length > 0 ? { titles } : {}),
+        confirmed_reach: shown.reach,
+        request_key: requestKey,
+      },
       {
         onSuccess: (result) => {
           const done = outcomeOf(tests, {
@@ -195,7 +218,8 @@ export function AssignTestsDialog({
           </>
         }
       >
-        {shown ? <ChosenLists tests={tests} preview={shown} withGoing /> : null}
+        {later ? <LaterNote text={later} /> : null}
+        {shown ? <ChosenLists tests={tests} preview={shown} titles={titles} withGoing /> : null}
       </QuestionnaireDialog>
     );
 
@@ -266,6 +290,27 @@ export function AssignTestsDialog({
             s={t.windowFields}
           />
         ) : null}
+        {tests.some((test) => test.track === "open") ? (
+          <fieldset className="grid gap-2">
+            <legend className="text-sm font-medium">{s.titles}</legend>
+            <p className="text-xs text-muted-foreground">{s.titlesHint}</p>
+            {tests
+              .filter((test) => test.track === "open")
+              .map((test) => (
+                <Input
+                  key={test.id}
+                  aria-label={s.titleFor(test.title)}
+                  placeholder={test.title}
+                  maxLength={240}
+                  value={typedTitles[test.id] ?? ""}
+                  onChange={(event) =>
+                    setTypedTitles((current) => ({ ...current, [test.id]: event.target.value }))
+                  }
+                />
+              ))}
+          </fieldset>
+        ) : null}
+        {later ? <LaterNote text={later} /> : null}
         {touched && problems.length > 0 ? (
           <ul className="grid list-disc gap-0.5 ps-5 text-sm text-destructive" role="alert">
             {problems.map((problem) => (
@@ -292,13 +337,21 @@ export function AssignTestsDialog({
   );
 }
 
+const LaterNote = ({ text }: { text: string }) => (
+  <p role="note" className="rounded-lg border border-border p-3 text-sm">
+    {text}
+  </p>
+);
+
 function ChosenLists({
   tests,
   preview,
+  titles = {},
   withGoing = false,
 }: {
   tests: FormTest[];
   preview: BulkPreview;
+  titles?: Record<string, string>;
   withGoing?: boolean;
 }) {
   const { t } = useAssignStrings();
@@ -312,7 +365,14 @@ function ChosenLists({
         <ul className="grid gap-1 rounded-lg border border-border p-3 text-sm">
           {going.map((test) => (
             <li key={test.id} className="flex justify-between gap-3">
-              <span className="font-medium">{test.title}</span>
+              <span>
+                <span className="font-medium">{test.title}</span>
+                {titles[test.id] ? (
+                  <span className="block text-xs text-muted-foreground">
+                    {t.dialog.shownAs(titles[test.id])}
+                  </span>
+                ) : null}
+              </span>
               <span className="text-xs text-muted-foreground">{test.code}</span>
             </li>
           ))}

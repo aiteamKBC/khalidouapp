@@ -65,8 +65,22 @@ function reportBody(language: string) {
   };
 }
 
+const movedText = (move: Record<string, string>, ar: boolean) =>
+  ({
+    rose: ar ? `${move.topic}: ارتفعت النتيجة.` : `${move.topic} rose.`,
+    fell: ar ? `${move.topic}: انخفضت النتيجة.` : `${move.topic} fell.`,
+  })[move.direction as "rose" | "fell"] ?? (ar ? `${move.topic}: لا تغيير.` : `${move.topic}: no earlier change.`);
+
 // Spec 024: the personal analysis, the month reading and the team mix reading.
-function personalBody(ar: boolean) {
+function personalBody(ar: boolean, system: string) {
+  // One honest change per move the system worked out.
+  const block = JSON.parse(system.split("PERSON DATA:\n")[1]?.split("\n\nOUTPUT FORMAT")[0] ?? "{}");
+  const changes = (block.moves ?? []).slice(0, 6).map((move: Record<string, string>) => ({
+    test: move.test,
+    topic: move.topic,
+    direction: move.direction,
+    text: movedText(move, ar),
+  }));
   return ar
     ? {
         overview: "تميل النتائج إلى الفضول وتنظيم العمل، مع ارتياح للمهام الواضحة.",
@@ -75,7 +89,7 @@ function personalBody(ar: boolean) {
         suits_him: ["مهام تحتاج إلى بحث وتحليل.", "بيئة عمل هادئة ومنظمة."],
         growth_areas: ["عرض الأفكار أمام مجموعة أكبر."],
         next_steps: ["اختيار مهارة واحدة للتدريب هذا الشهر.", "طلب ملاحظات بعد كل عرض قصير."],
-        changes: "لا يوجد تحليل سابق للمقارنة.",
+        changes,
       }
     : {
         overview: "The results lean towards curiosity and organised work, with comfort in clear tasks.",
@@ -84,17 +98,22 @@ function personalBody(ar: boolean) {
         suits_him: ["Tasks that need research and analysis.", "A calm and organised workplace."],
         growth_areas: ["Presenting ideas to a larger group."],
         next_steps: ["Choose one skill to practise this month.", "Ask for feedback after each short talk."],
-        changes: "There is no earlier analysis to compare with.",
+        changes,
       };
 }
 
-function readingBody(ar: boolean, mix: boolean) {
+function readingBody(ar: boolean, mix: boolean, figures: string) {
+  const payload = JSON.parse(figures.split("\n\n")[0]);
+  const changes = (payload.topics as Array<Record<string, string>>)
+    .filter((topic) => topic.direction)
+    .slice(0, 2)
+    .map(({ topic, direction }) => ({ about: payload.team ?? payload.about, topic, direction, text: movedText({ topic, direction }, ar) }));
   const line = (en: string, arabic: string) => [ar ? arabic : en];
   const summary = ar ? "صورة مستقرة مع تغير واضح في موضوعين." : "A steady picture with a clear change in two topics.";
   const watch = line("Keep an eye on support from managers.", "متابعة الدعم من المديرين.");
   return mix
     ? { summary, strengths: line("Organised and curious.", "تنظيم وفضول."), gaps: line("Few people lean towards sales work.", "قلة الميل إلى أعمال البيع."), watch }
-    : { summary, changes: line("Recognition rose.", "ارتفع التقدير."), stands_out: line("Answers on fairness are split.", "الإجابات عن العدالة منقسمة."), watch };
+    : { summary, changes, stands_out: line("Answers on fairness are split.", "الإجابات عن العدالة منقسمة."), watch };
 }
 
 function reply(res: http.ServerResponse, content: string) {
@@ -155,11 +174,11 @@ const server = http.createServer((req, res) => {
     }
     const schema = request?.response_format?.json_schema?.name;
     if (schema === "personal_analysis") {
-      reply(res, JSON.stringify(personalBody(/"output_language":\s*"ar"/.test(text))));
+      reply(res, JSON.stringify(personalBody(/"output_language":\s*"ar"/.test(text), messages[0]?.content ?? "")));
       return;
     }
     if (schema === "questionnaire_reading") {
-      reply(res, JSON.stringify(readingBody(text.includes("natural Modern Standard Arabic"), text.includes("mix of working traits"))));
+      reply(res, JSON.stringify(readingBody(text.includes("natural Modern Standard Arabic"), text.includes("mix of working traits"), messages[1]?.content ?? "{}")));
       return;
     }
     const match = /"output_language":\s*"(en|ar|both)"/.exec(text);

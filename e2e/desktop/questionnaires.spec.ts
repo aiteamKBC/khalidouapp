@@ -1,7 +1,7 @@
 /**
  * Spec 024: the employee reads their own questionnaire results in the tracker.
  *
- * Needs the questionnaire seed (E2E_QUESTIONNAIRES=1). Everything goes through
+ * Uses the questionnaire seed. Everything goes through
  * the real API and the real worker step; only the AI model is the loopback stub.
  */
 import { execFileSync } from "node:child_process";
@@ -16,7 +16,7 @@ const SHOTS = path.join(RUNTIME_DIR, "questionnaire-shots");
 const ANALYSIS = "The results lean towards curiosity and organised work";
 let desktop: Desktop | undefined;
 
-test.skip(!("questionnaires" in (seed() as object)), "Start with E2E_QUESTIONNAIRES=1.");
+test.skip(!("questionnaires" in (seed() as object)), "The questionnaire seed is off (E2E_QUESTIONNAIRES=0).");
 
 test.afterEach(async ({}, info) => {
   await setNetwork({ kind: "online" }).catch(() => {});

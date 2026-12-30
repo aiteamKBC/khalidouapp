@@ -1,5 +1,6 @@
 // Spec 024 phase 3: the month at a glance. Biggest changes across every company
 // questionnaire, and participation as counts.
+import { Fragment } from "react";
 import { Button } from "@/components/admin/button";
 import { ChartPanel } from "../../admin/overview/ChartPanel";
 import type { InsightsStrings } from "../../../i18n/questionnaires-insights-en";
@@ -43,35 +44,42 @@ export function MoversPanel({
         <p className="qz-note">{t.movers.none}</p>
       ) : (
         <ul>
-          {items.map(({ mover, dimension }) => {
+          {items.map(({ mover, dimension }, index) => {
+            // The server lists enough answers first; the small ones follow under a label.
+            const firstSmall =
+              mover.count < FEW_ANSWERS &&
+              (index === 0 || items[index - 1].mover.count >= FEW_ANSWERS);
             const team = groupNameOf(t, data, mover.team_key);
             return (
-              <li key={`${mover.team_key}|${mover.key}`}>
-                <ChangeMark value={mover.change} text={signed(mover.change)} />
-                <span>
-                  <button
-                    type="button"
-                    className="qz-link"
-                    aria-label={t.movers.open(`${dimension.name}, ${team}`)}
-                    onClick={() => onOpen(dimension, mover.team_key)}
-                  >
-                    <bdi>{dimension.name}</bdi>
-                  </button>
-                  <span className="qz-muted" style={{ display: "block", fontSize: 12 }}>
-                    <bdi>{team}</bdi>
-                    {`${t.lang === "ar" ? "،" : ","} ${t.answers(mover.count)}`}
-                    {mover.count < FEW_ANSWERS ? `. ${t.few}` : ""}
+              <Fragment key={`${mover.team_key}|${mover.key}`}>
+                {firstSmall ? <li className="qz-note qz-movers-small">{t.movers.small}</li> : null}
+                <li>
+                  <ChangeMark value={mover.change} text={signed(mover.change)} />
+                  <span>
+                    <button
+                      type="button"
+                      className="qz-link"
+                      aria-label={t.movers.open(`${dimension.name}, ${team}`)}
+                      onClick={() => onOpen(dimension, mover.team_key)}
+                    >
+                      <bdi>{dimension.name}</bdi>
+                    </button>
+                    <span className="qz-muted" style={{ display: "block", fontSize: 12 }}>
+                      <bdi>{team}</bdi>
+                      {`${t.lang === "ar" ? "،" : ","} ${t.answers(mover.count)}`}
+                      {mover.count < FEW_ANSWERS ? `. ${t.few}` : ""}
+                    </span>
                   </span>
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t.movers.followLabel(dimension.name, team)}
-                  onClick={() => onFollow(dimension, mover.team_key)}
-                >
-                  {t.movers.follow}
-                </Button>
-              </li>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t.movers.followLabel(dimension.name, team)}
+                    onClick={() => onFollow(dimension, mover.team_key)}
+                  >
+                    {t.movers.follow}
+                  </Button>
+                </li>
+              </Fragment>
             );
           })}
         </ul>

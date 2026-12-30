@@ -37,6 +37,7 @@ from app.services.hci_delivery import utc
 
 TREND_MONTHS = 12
 MOVERS = 5
+SMALL_MOVERS = 3
 MAX_ACTIONS = 200
 
 
@@ -192,6 +193,8 @@ def _matched(db: Session, company_id: UUID, ids: list, period, compare, variant)
 
 
 def _movers(company: dict, by_team: dict) -> dict:
+    """The largest changes. Figures on enough answers come first; one or two people can
+    move an average a lot, so the small ones follow and are labelled where shown."""
     moves = [
         {
             "team_key": team,
@@ -205,9 +208,15 @@ def _movers(company: dict, by_team: dict) -> dict:
         if cell["change"]
     ]
     moves.sort(key=lambda row: (-abs(row["change"]), -row["count"], row["team_key"], row["key"]))
+
+    def side(rows: list[dict]) -> list[dict]:
+        enough = [row for row in rows if row["count"] >= rules.SMALL_GROUP_BELOW]
+        small = [row for row in rows if row["count"] < rules.SMALL_GROUP_BELOW]
+        return enough[:MOVERS] + small[:SMALL_MOVERS]
+
     return {
-        "rises": [row for row in moves if row["change"] > 0][:MOVERS],
-        "falls": [row for row in moves if row["change"] < 0][:MOVERS],
+        "rises": side([row for row in moves if row["change"] > 0]),
+        "falls": side([row for row in moves if row["change"] < 0]),
     }
 
 

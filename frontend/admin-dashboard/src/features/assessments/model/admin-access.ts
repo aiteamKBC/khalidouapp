@@ -146,7 +146,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     key: "settings",
     path: "/assessments/settings",
-    label: "Settings",
+    label: "Access & tests by team",
     anyOf: [],
     hrOnly: true,
   },

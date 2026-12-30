@@ -5,7 +5,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 export const settingsEn = {
   page: {
-    title: "Settings",
+    title: "Access & tests by team",
     description: "Who can do what, which tests reach each team, and how questionnaires work.",
     tabs: {
       access: "Access",

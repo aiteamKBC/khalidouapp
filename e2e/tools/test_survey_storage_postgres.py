@@ -28,6 +28,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from e2e_port_config import port_layout
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
@@ -89,7 +90,7 @@ def test_flag_and_response_use_separate_transactions_and_columns_stay_unlinkable
     scoring, monkeypatch
 ):
     url = make_url(os.environ["KHALIDUO_TIME_TEST_DATABASE_URL"])
-    assert url.host == "127.0.0.1" and url.port == 55432
+    assert url.host == "127.0.0.1" and url.port == port_layout()["db"]
     assert url.database.startswith("khaliduo_time_test_")
     engine = create_engine(url)
     company_id, window_id = uuid4(), uuid4()

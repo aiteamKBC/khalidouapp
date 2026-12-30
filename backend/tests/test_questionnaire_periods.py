@@ -16,6 +16,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import func, select
 
+from app.core.config import settings
 from app.domain.assessments import period_figures as rules
 from app.models import AuditLog, Employee, TeamMember
 from app.models.hci_content import HciInstrument
@@ -532,3 +533,42 @@ def test_another_company_sees_nothing(world):
         json={"team_id": str(h.team_id)},
     )
     assert response.status_code == 404
+
+
+def test_backfill_stops_halfway_pauses_and_repeats_safely(world, monkeypatch):
+    test = world.test("JS")
+    people = [world.person(f"P{index}", world.h.team_id) for index in range(6)]
+    for index, person in enumerate(people):
+        world.answer(test, person, "2026-12-29T10:00", {"Pay": index + 1})
+    now = "2026-12-30T12:00"
+
+    monkeypatch.setattr(settings, "questionnaire_months_enabled", False)
+    assert world.run(now) == {"enabled": False}
+    monkeypatch.setattr(settings, "questionnaire_months_enabled", True)
+
+    opened = []
+    unseal = assessment_periods.unseal
+
+    def breaks_on_the_seventh(*args):
+        opened.append(args)
+        if len(opened) == 7:
+            raise RuntimeError("synthetic failure")
+        return unseal(*args)
+
+    monkeypatch.setattr(assessment_periods, "unseal", breaks_on_the_seventh)
+    assert world.run(now)["failed"] == 1
+    with world.h.factory() as db:
+        assert db.scalar(select(func.count()).select_from(AssessmentPeriodScore)) == 0
+        assert db.scalar(select(func.count()).select_from(AssessmentPeriodFigure)) == 0
+
+    # The next run starts again: answers, result and the new row are opened once each.
+    opened.clear()
+    opened.extend([None] * 7)
+    assert world.run(now)["updated"] == 1
+    assert len(opened) == 7 + 18
+    first = figure(world, "2026-12-01T00:00", test, "Pay")
+    assert first == (3.5, 6, (4, 2, 0))
+    # And a second run changes nothing.
+    assert world.run("2026-12-30T12:30")["updated"] == 1
+    assert len(opened) == 7 + 18
+    assert figure(world, "2026-12-01T00:00", test, "Pay") == first

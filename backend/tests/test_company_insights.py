@@ -95,8 +95,9 @@ def test_figures_change_and_same_people_change(world):
     assert answer["trend"][1]["teams"][team][key(world)] == {"mean": 7.0, "count": 3}
     assert [(row["team_key"], row["change"]) for row in answer["movers"]["rises"]] == [(team, 1.0)]
     assert [(row["team_key"], row["change"]) for row in answer["movers"]["falls"]] == [
-        (str(world.solo), -5.0),
+        # Three or more answers first, then the small teams.
         ("company", -0.5),
+        (str(world.solo), -5.0),
     ]
     november = answer["participation"][-1]
     assert november["period"] == "2026-11"
@@ -353,7 +354,14 @@ def model(monkeypatch):
 
 GOOD = {
     "summary": "Pay fell from 7.0 to 6.5.",
-    "changes": ["Pay moved by 0.5 points."],
+    "changes": [
+        {
+            "about": "the company",
+            "topic": "Pay",
+            "direction": "fell",
+            "text": "Pay moved by 0.5 points.",
+        }
+    ],
     "stands_out": [],
     "watch": ["Ask again next month."],
 }
@@ -406,6 +414,47 @@ def test_an_invented_number_is_refused_then_the_retry_is_kept(world, model):
         "watch": [{"text": "Ask again next month."}],
     }
     assert len(model.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        # The real model wrote "moved down from 6.5 to 7.3".
+        {"changes": [{**GOOD["changes"][0], "text": "Pay moved down from 6.5 to 7.0."}]},
+        {"changes": [{**GOOD["changes"][0], "direction": "rose", "text": "Pay rose."}]},
+        {"changes": [{**GOOD["changes"][0], "text": "Pay improved."}]},
+        {"changes": [{**GOOD["changes"][0], "text": "Pay: ارتفع."}]},
+        {"changes": [{**GOOD["changes"][0], "about": "Nobody"}]},
+        {"summary": "Growth is steady while pay increased."},
+        {"stands_out": ["Pay went up this month."]},
+    ],
+)
+def test_a_change_told_the_wrong_way_round_is_refused(world, model, wrong):
+    model.replies = [{**GOOD, **wrong}, GOOD]
+    ask(world)
+    assert work(world) == {"ready": 1}
+    assert len(model.calls) == 2
+    assert "other way" in model.calls[1][1]
+    assert (
+        data(world.h.api("GET", URL + "/reading?period=2026-11"))["result"]["summary"]
+        == (GOOD["summary"])
+    )
+
+
+def test_a_change_must_name_its_topic(world, model):
+    unnamed = {**GOOD["changes"][0], "text": "انخفض متوسط هذا الموضوع."}
+    model.replies = [{**GOOD, "changes": [unnamed]}, GOOD]
+    ask(world)
+    assert work(world) == {"ready": 1}
+    assert "did not name its topic" in model.calls[1][1]
+
+
+def test_a_team_that_moved_the_other_way_may_be_told(world, model):
+    # The company fell from 7.0 to 6.5 while Fixture team rose from 6.0 to 7.0.
+    model.replies = [{**GOOD, "stands_out": ["In Fixture team, pay rose from 6.0 to 7.0."]}]
+    ask(world)
+    assert work(world) == {"ready": 1}
+    assert len(model.calls) == 1
 
 
 def test_two_refusals_are_an_error_and_hr_can_ask_again(world, model):

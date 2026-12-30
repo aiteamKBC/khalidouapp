@@ -652,6 +652,8 @@ class AssessmentAssignmentRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("hci_instruments.id"), nullable=True
     )
     include_future: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Spec 024: the title employees see instead of the test's own (own-device tests only).
+    title: Mapped[str | None] = mapped_column(String(240), nullable=True)
     status: Mapped[str] = mapped_column(String(10), default="active")
     source: Mapped[str] = mapped_column(String(16), default="manual")
     campaign_id: Mapped[UUID | None] = mapped_column(ForeignKey("hci_campaigns.id"), nullable=True)

@@ -152,12 +152,12 @@ def test_ai_summary_uses_the_criteria_and_aggregates_only(world, model):
     body = {"team_id": str(world.red), "language": "en"}
     assert data(h.api("POST", URL + "/reading", json=body), 202)["state"] == "queued"
     good = {
-        "summary": "Openness is 7 on average, split between low and high.",
+        "summary": "Openness is split between low and high.",
         "strengths": ["Steady planning."],
         "gaps": [],
         "watch": [],
     }
-    model.replies = [{**good, "gaps": ["Only 41 ideas."]}, good]
+    model.replies = [{**good, "gaps": ["Openness is 7, with 2 people low."]}, good]
     assert work(world) == {"ready": 1}
     reading = data(h.api("GET", f"{URL}/reading?team_id={world.red}"))
     assert (reading["state"], reading["stale"], reading["result"]) == ("ready", False, good)
@@ -168,6 +168,8 @@ def test_ai_summary_uses_the_criteria_and_aggregates_only(world, model):
         assert str(person) not in system + user
     sent = json.loads(user)
     assert sent["team"] == "Red" and "min" not in sent["topics"][0]
+    # Ana 2, Ben 9, Cem 10: most are high although the average is 7.
+    assert {row["topic"]: row["mostly"] for row in sent["topics"]}["Openness"] == "high"
 
 
 def test_too_small_never_calls_the_ai(world, model):

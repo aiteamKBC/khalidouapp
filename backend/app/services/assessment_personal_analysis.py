@@ -235,14 +235,16 @@ def build_data(db: Session, employee: Employee) -> dict | None:
         )
     team = assessment_periods.effective_teams(db, company, [employee.id]).get(employee.id)
     private = [employee.name, employee.email, employee.employee_code]
+    sent, last_month = list(tests.values()), f"{last.period:%Y-%m}" if last is not None else None
     return {
         "person": {
             "team": personal_ai.clean_label(team[1] if team else None, private),
             "job_title": personal_ai.clean_label(employee.job_title, private),
         },
         "analysis_month": f"{month_of(now(), zone):%Y-%m}",
-        "last_analysis_month": f"{last.period:%Y-%m}" if last is not None else None,
-        "tests": list(tests.values()),
+        "last_analysis_month": last_month,
+        "tests": sent,
+        "moves": personal_ai.moves_of(sent, last_month),
     }
 
 
@@ -256,7 +258,8 @@ def _ask(criteria: str, data: dict) -> dict:
     system = personal_ai.system_prompt(
         criteria, json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True)
     )
-    user, code = personal_ai.OUTPUT_REQUEST, "invalid_output"
+    request = personal_ai.output_request(data["output_language"])
+    user, code = request, "invalid_output"
     for attempt in range(1, TRIES + 1):
         try:
             reply = assessment_openai.complete_json(
@@ -278,7 +281,7 @@ def _ask(criteria: str, data: dict) -> dict:
             code = "invalid_output"
             logger.warning("personal analysis attempt %s refused: %s", attempt, refused)
             user = (
-                f"{personal_ai.OUTPUT_REQUEST}\n\nYour previous reply was refused: {refused}. "
+                f"{request}\n\nYour previous reply was refused: {refused}. "
                 "Write it again following every rule; use no digits at all."
             )
     return {"code": code}

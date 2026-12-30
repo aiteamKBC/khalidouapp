@@ -21,6 +21,9 @@ questionnaire = instruments.c.assessment_kind.not_in(("exam", "reasoning", "cond
 
 
 def upgrade() -> None:
+    # Wait at most 5 seconds for a busy table, then fail and roll back; never hang the API.
+    if op.get_context().dialect.name == "postgresql":
+        op.execute("set local lock_timeout = '5s'")
     op.create_table(
         "assessment_schedules",
         sa.Column("company_id", sa.Uuid(), nullable=False),
@@ -69,6 +72,9 @@ def upgrade() -> None:
         "ix_assessment_schedules_company_id", "assessment_schedules", ["company_id"], unique=False
     )
     op.add_column("assessment_assignment_rules", sa.Column("schedule_id", sa.Uuid(), nullable=True))
+    op.add_column(
+        "assessment_assignment_rules", sa.Column("title", sa.String(length=240), nullable=True)
+    )
     op.create_index(
         "ix_assessment_assignment_rules_schedule_id",
         "assessment_assignment_rules",
@@ -143,6 +149,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Wait at most 5 seconds for a busy table, then fail and roll back; never hang the API.
+    if op.get_context().dialect.name == "postgresql":
+        op.execute("set local lock_timeout = '5s'")
     op.drop_constraint("ck_hci_instrument_family_group", "hci_instruments", type_="check")
     op.drop_constraint("ck_hci_instrument_family", "hci_instruments", type_="check")
     op.drop_column("hci_instruments", "ai_excluded")
@@ -158,6 +167,7 @@ def downgrade() -> None:
     op.drop_index(
         "ix_assessment_assignment_rules_schedule_id", table_name="assessment_assignment_rules"
     )
+    op.drop_column("assessment_assignment_rules", "title")
     op.drop_column("assessment_assignment_rules", "schedule_id")
     op.drop_index("ix_assessment_schedules_company_id", table_name="assessment_schedules")
     op.drop_table("assessment_schedules")

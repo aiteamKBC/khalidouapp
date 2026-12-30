@@ -55,7 +55,27 @@ class FakeModel:
         reply = self.replies.pop(0) if self.replies else None
         if isinstance(reply, Exception):
             raise reply
-        return reply or good('"output_language": "ar"' in system)
+        return reply or good('"output_language": "ar"' in system, changes=told(system))
+
+
+FIRST_CHANGE = {
+    "test": "Role clarity",
+    "topic": "Goals",
+    "direction": "first",
+    "text": "You answered Goals for the first time.",
+}
+
+
+def told(system):
+    """One honest change per move in the data the model was given."""
+    block = json.loads(system.split("PERSON DATA:\n")[1].split("\n\nOUTPUT FORMAT")[0])
+    return [
+        {
+            **{key: move[key] for key in ("test", "topic", "direction")},
+            "text": f"{move['topic']}: {move['direction']}.",
+        }
+        for move in block["moves"][:6]
+    ]
 
 
 def good(arabic=False, **changes):
@@ -67,7 +87,7 @@ def good(arabic=False, **changes):
             "suits_him": ["المهام التي تحتاج إلى أفكار جديدة.", "بيئة عمل هادئة."],
             "growth_areas": ["طلب الملاحظات في وقت مبكر."],
             "next_steps": ["اختر مهمة واحدة وخطط لها.", "اطلب ملاحظة واحدة."],
-            "changes": "أصبحت الأهداف أوضح لك.",
+            "changes": [FIRST_CHANGE],
         }
     else:
         body = {
@@ -77,7 +97,7 @@ def good(arabic=False, **changes):
             "suits_him": ["Tasks that need new ideas.", "A quiet place to work."],
             "growth_areas": ["Ask for feedback early."],
             "next_steps": ["Pick one task and plan it.", "Ask for one piece of feedback."],
-            "changes": "Your goals became clearer to you.",
+            "changes": [FIRST_CHANGE],
         }
     return {**body, **changes}
 
@@ -174,6 +194,7 @@ def test_the_payload_holds_only_what_is_allowed(world):
                 ],
             }
         ],
+        "moves": [],
     }
     sent = system + user
     for private in (
@@ -217,6 +238,7 @@ def test_check_data_refuses_any_other_field():
                 ],
             }
         ],
+        "moves": [],
     }
     personal_ai.check_data(block)
 
@@ -344,7 +366,76 @@ def test_the_next_analysis_knows_what_is_new(world):
         ("2030-02", False),
         ("2030-03", True),
     ]
-    assert analysis(world)["bodies"]["en"]["changes"] == "Your goals became clearer to you."
+    assert block["moves"] == [
+        {
+            "test": "Test RCL",
+            "topic": "Goals",
+            "direction": "rose",
+            "before": 5.0,
+            "now": 6.5,
+        }
+    ]
+    assert analysis(world)["bodies"]["en"]["changes"] == "Goals: rose."
+
+
+def moved(before, now, language="en"):
+    """A data block where Goals moved from ``before`` to ``now`` since February."""
+    data = block(language)
+    topic = data["tests"][0]["results"][0]["topics"][0]
+    topic["score"] = now
+    data["tests"][0]["results"].insert(
+        0, {"month": "2030-02", "new": False, "topics": [{**topic, "score": before}]}
+    )
+    data["moves"] = personal_ai.moves_of(data["tests"], "2030-02")
+    personal_ai.check_data(data)
+    return data
+
+
+@pytest.mark.parametrize(
+    ("direction", "text", "ok"),
+    [
+        ("rose", "Goals rose from 4.2 to 7.6.", True),
+        ("rose", "ارتفعت الأهداف من ٤٫٢ إلى ٧٫٦.", True),
+        # What the real model wrote: a rise told as a fall.
+        ("fell", "Your check-in shows lower goals.", False),
+        ("rose", "Your check-in shows lower goals.", False),
+        ("rose", "انخفضت الأهداف.", False),
+        ("rose", "Goals moved from 7.6 to 4.2.", False),
+        # Another real one: the reader cannot tell what moved.
+        ("rose", "The topic rose.", None),
+        ("rose", "ارتفعت درجة هذا الموضوع.", None),
+        ("rose", "Goals rose, so this topic is higher.", True),
+    ],
+)
+def test_a_change_told_the_wrong_way_round_is_refused(direction, text, ok):
+    change = {"test": "Role clarity", "topic": "Goals", "direction": direction, "text": text}
+    data = moved(4.2, 7.6, "ar" if "\u0627" in text else "en")
+    reply = good(data["output_language"] == "ar", changes=[change])
+    if ok:
+        assert personal_ai.validate_reply(reply, data)["changes"] == text
+    else:
+        with pytest.raises(ValueError, match="name its topic" if ok is None else "direction"):
+            personal_ai.validate_reply(reply, data)
+
+
+def test_every_change_must_be_a_real_move_and_none_may_be_silent():
+    data = moved(4.2, 7.6)
+    with pytest.raises(ValueError, match="empty"):
+        personal_ai.validate_reply(good(changes=[]), data)
+    other = {"test": "Role clarity", "topic": "Limits", "direction": "rose", "text": "Limits rose."}
+    with pytest.raises(ValueError, match="direction"):
+        personal_ai.validate_reply(good(changes=[other]), data)
+    rose = {**other, "topic": "Goals", "text": "Goals rose."}
+    with pytest.raises(ValueError, match="other way"):
+        personal_ai.validate_reply(good(overview="Goals dropped this month.", changes=[rose]), data)
+    data["moves"][0]["direction"] = "fell"
+    with pytest.raises(ValueError, match="moves"):
+        personal_ai.check_data(data)
+
+
+def test_the_request_names_the_language():
+    assert "plain English" in personal_ai.output_request("en")
+    assert "Arabic" in personal_ai.output_request("ar")
 
 
 def test_an_abandoned_claim_is_taken_again_and_a_late_reply_is_dropped(world):
@@ -407,7 +498,8 @@ def test_after_three_refusals_the_old_text_stays(world):
         {"next_steps": ["a", "b", "c", "d", "e", "f"]},
         {"extra": "x"},
         {"growth_areas": ["Your well-being needs care."]},
-        {"changes": "You may want to stay in the company."},
+        {"changes": [{**FIRST_CHANGE, "text": "You may want to stay in the company."}]},
+        {"changes": "text"},
     ],
 )
 def test_validator_refuses(changes):
@@ -416,7 +508,7 @@ def test_validator_refuses(changes):
 
 
 def block(language="en", last="2030-02"):
-    return {
+    data = {
         "person": {"team": "Design", "job_title": "Designer"},
         "output_language": language,
         "analysis_month": "2030-03",
@@ -437,6 +529,8 @@ def block(language="en", last="2030-02"):
             }
         ],
     }
+    data["moves"] = personal_ai.moves_of(data["tests"], last)
+    return data
 
 
 def test_validator_keeps_text_whole_and_accepts_numbers_from_the_data():

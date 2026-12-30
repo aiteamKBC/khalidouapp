@@ -7,7 +7,7 @@ const teams = (count: number) => arabicCount(count, "فريق واحد", "فري
 
 export const settingsAr: SettingsStrings = {
   page: {
-    title: "الإعدادات",
+    title: "الصلاحيات والاختبارات حسب الفريق",
     description: "من يمكنه فعل ماذا، وأي الاختبارات تصل إلى كل فريق، وكيف تعمل الاستبيانات.",
     tabs: {
       access: "الصلاحيات",

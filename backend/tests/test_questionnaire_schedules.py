@@ -705,3 +705,36 @@ def test_rule_and_schedule_tables_agree_after_the_first_opening(h):
         assert rule.schedule_id == UUID(made["id"]) and rule.reached_count == 3
         assert rule.include_future is True and rule.repeat_months == 1
         assert db.get(AssessmentSchedule, UUID(made["id"])).first_month == date(2027, 3, 1)
+
+
+def test_assign_can_show_employees_another_title(h):
+    test, plain = questionnaire(h, "TITLE1"), questionnaire(h, "TITLE2")
+
+    def assign(status=201, **changes):
+        payload = {
+            "instrument_ids": [test, plain],
+            "everyone": True,
+            "confirmed_reach": 3,
+            "titles": {test: "  Team pulse, March  ", plain: " "},
+            **changes,
+        }
+        response = h.api("POST", "/assessments/rules/bulk-assign", json=payload, actor="hr")
+        assert response.status_code == status, response.text
+        return response.json()
+
+    exam_id = paper(h, "TITLE3", team=None)
+    refused = assign(422, instrument_ids=[exam_id], titles={exam_id: "Another name"})
+    assert refused["error"]["code"] == "ASSESSMENT_TITLE_NOT_ALLOWED"
+    assign(422, instrument_ids=[plain])  # a title for a test that is not chosen
+    assign(422, titles={test: "x" * 241})
+    assign()
+    with h.factory() as db:
+        shown = dict(
+            db.execute(
+                select(AssessmentAssignmentRule.instrument_id, HciCampaign.title)
+                .join(HciCampaign, HciCampaign.id == AssessmentAssignmentRule.campaign_id)
+                .where(AssessmentAssignmentRule.company_id == h.company_id)
+            ).all()
+        )
+        own = db.get(HciInstrument, UUID(plain)).title
+    assert shown == {UUID(test): "Team pulse, March", UUID(plain): own}

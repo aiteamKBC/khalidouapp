@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
+from app.domain.assessments.period_figures import SMALL_GROUP_BELOW
 from app.models.hci_content import HciContentVersion
 from app.services import assessment_company_insights as insights
 from app.services import assessment_report_render as render
@@ -72,6 +73,7 @@ LABELS = {
         "no_results": "No scored answers this month.",
         "team_results": "Team results",
         "team_note": "Average score of each topic by team.",
+        "small_moves": "Fewer than {n} answers: one person can move these a lot",
         "small_note": "* Fewer than {n} answers: read this figure with care.",
         "teams_group": "Teams {first} to {last} of {total}",
         "no_teams": "No team results this month.",
@@ -132,6 +134,7 @@ LABELS = {
         "no_results": "لا توجد إجابات محتسبة هذا الشهر.",
         "team_results": "نتائج الفرق",
         "team_note": "متوسط درجة كل محور حسب الفريق.",
+        "small_moves": "أقل من {n} إجابات: قد يغيّرها شخص واحد كثيرًا",
         "small_note": "* أقل من {n} إجابات: يُقرأ هذا الرقم بحذر.",
         "teams_group": "الفرق {first} إلى {last} من {total}",
         "no_teams": "لا توجد نتائج للفرق هذا الشهر.",
@@ -302,6 +305,7 @@ def _moves(rows: list[dict], topics: dict, name, labels: dict) -> list[dict]:
             "answers": labels["answers_1"]
             if row["count"] == 1
             else labels["answers_n"].format(n=row["count"]),
+            "small": row["count"] < SMALL_GROUP_BELOW,
         }
         for row in rows
     ]
@@ -390,6 +394,7 @@ def report_context(
             for cell in row["cells"]
         ),
         "small_note": labels["small_note"].format(n=data["small_group_below"]),
+        "small_moves": labels["small_moves"].format(n=data["small_group_below"]),
         "rises": _moves(movers["rises"], topics, name, labels),
         "falls": _moves(movers["falls"], topics, name, labels),
         "actions": _actions(actions, topics, name, labels, language),

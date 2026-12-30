@@ -85,6 +85,14 @@ export const assignEn = {
       "Each test is given directly and appears in their to-do. Archived, inactive and not-hired people are skipped. You can change or end each one later in Assignments.",
     due: "Due date (optional)",
     noDue: "No due date",
+    titles: "Title employees see (optional)",
+    titlesHint: "Leave it empty to use the test's own title.",
+    titleFor: (test: string) => `Title employees see for ${test}`,
+    shownAs: (title: string) => `Shown as “${title}”`,
+    laterAll: "People hired later get these tests too.",
+    laterDue: "People hired before the due date get these tests too. After it, nobody new does.",
+    laterWindow:
+      "Only the people here today get these tests. People hired later won't, because the exam window is fixed. Remove the window, or use a schedule for questionnaires, to include them.",
     review: "Review",
     confirmTitle: (tests: string, people: string) => `Assign ${tests} to ${people}?`,
     confirmText: (due: string | null) =>

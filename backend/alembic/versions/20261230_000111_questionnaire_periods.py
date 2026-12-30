@@ -11,6 +11,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Wait at most 5 seconds for a busy table, then fail and roll back; never hang the API.
+    if op.get_context().dialect.name == "postgresql":
+        op.execute("set local lock_timeout = '5s'")
     op.create_table(
         "assessment_periods",
         sa.Column("company_id", sa.Uuid(), nullable=False),
@@ -165,6 +168,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Wait at most 5 seconds for a busy table, then fail and roll back; never hang the API.
+    if op.get_context().dialect.name == "postgresql":
+        op.execute("set local lock_timeout = '5s'")
     op.drop_column("assessment_company_settings", "quality_min_seconds")
     op.drop_index("ix_assessment_period_scores_person", table_name="assessment_period_scores")
     op.drop_index("ix_assessment_period_scores_attempt_id", table_name="assessment_period_scores")

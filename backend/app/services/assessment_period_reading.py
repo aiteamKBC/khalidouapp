@@ -11,10 +11,10 @@ Contract: specs/024-questionnaires/contracts.md sections 3 and 5.
 - Fewer than three answers (or people): ``too_small``, and the AI is not asked.
 """
 
+import json
+import logging
 from datetime import date, datetime, timedelta
 from uuid import UUID
-
-import json
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -28,6 +28,8 @@ from app.models.questionnaires import AssessmentPeriod, AssessmentPeriodReading
 from app.services import assessment_openai
 from app.services.assessment_survey_reading import fingerprint
 from app.services.hci_delivery import now, utc
+
+logger = logging.getLogger(__name__)
 
 CLAIM_STALE = timedelta(minutes=10)
 ATTEMPTS = 2
@@ -85,9 +87,9 @@ def _mark(payload: dict, criteria_version: int | None) -> str:
 def ask(payload: dict, kind: str, language: str, criteria: str = "") -> dict:
     """Ask the model, once more after a refusal. ``{"result"}`` or ``{"code"}``."""
     system = rules.system_prompt(kind, language, criteria)
-    user = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    figures = user = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     code = "invalid_reply"
-    for _ in range(ATTEMPTS):
+    for attempt in range(1, ATTEMPTS + 1):
         try:
             reply = assessment_openai.complete_json(
                 system,
@@ -103,6 +105,9 @@ def ask(payload: dict, kind: str, language: str, criteria: str = "") -> dict:
                 break
         except rules.InvalidReply as error:
             code = error.code
+            # The reason is one of our fixed sentences, never the reply.
+            user = f"{figures}\n\nYour previous reply was refused: {rules.REFUSALS[code]}."
+            logger.warning("questionnaire reading attempt %s refused: %s", attempt, code)
     return {"code": code}
 
 

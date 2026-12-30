@@ -408,6 +408,17 @@ class BulkAssign(HciInput):
     # Spec 022: optional window on every exam request this creates (UTC).
     available_from: datetime | None = None
     available_until: datetime | None = None
+    # Spec 024: test id -> the title employees see (own-device tests only).
+    titles: dict[UUID, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def titles_of_chosen_tests(self):
+        self.titles = {key: value.strip() for key, value in self.titles.items() if value.strip()}
+        if set(self.titles) - set(self.instrument_ids):
+            raise ValueError("A title is for a test that is not chosen.")
+        if any(len(value) > 240 for value in self.titles.values()):
+            raise ValueError("A title has at most 240 characters.")
+        return self
 
     @model_validator(mode="after")
     def one_audience(self):

@@ -26,7 +26,7 @@ export const adminEn = {
     schedule: "Schedule",
     bank: "Test bank",
     import: "Import",
-    settings: "Settings",
+    settings: "Access & tests by team",
     results: "All results",
     grid: "Team grid",
     marking: "Marking",

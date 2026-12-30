@@ -21,6 +21,8 @@ from app.models.assessments import (
     AssessmentCandidate,
     AssessmentExamRequest,
 )
+from app.models.hci_content import HciInstrument
+from app.services import assessment_delivery
 from test_assessment_exam import (  # noqa: F401
     exam,
     paper,
@@ -340,11 +342,51 @@ def test_hr_assigns_to_everyone_and_later_hires_get_it(exam):
     save(h, {**body, "confirmed_reach": 3})
     (rule,) = rules_of(h, test)
     assert rule.include_future is True and rule.next_run_at is not None
-    # With a due date the assignment is for the people of today.
+
+
+def test_everyone_with_a_due_date_includes_later_hires_until_that_day(exam):
+    h = exam
     dated = paper(h, "PY-2", team=None)
-    due = (datetime.now(UTC) + timedelta(days=7)).isoformat()
-    save(h, {"instrument_ids": [dated], "everyone": True, "due_at": due, "confirmed_reach": 3})
-    assert rules_of(h, dated)[0].include_future is False
+    due = datetime.now(UTC) + timedelta(days=7)
+    save(
+        h,
+        {
+            "instrument_ids": [dated],
+            "everyone": True,
+            "due_at": due.isoformat(),
+            "confirmed_reach": 3,
+        },
+    )
+    (rule,) = rules_of(h, dated)
+    assert rule.include_future is True and rule.next_run_at is not None
+
+    def hire(name):
+        with h.factory() as db:
+            person = Employee(
+                company_id=h.company_id,
+                name=name,
+                email=f"{uuid4()}@example.test",
+                employee_code=str(uuid4())[:12],
+                status="active",
+            )
+            db.add(person)
+            db.commit()
+            return person.id
+
+    def deliver(at):
+        with h.factory() as db:
+            row = db.get(AssessmentAssignmentRule, rule.id)
+            outcome = assessment_delivery.deliver(db, row, db.get(HciInstrument, UUID(dated)), at)
+            assessment_delivery.schedule_next(row, at, outcome)
+            db.commit()
+            return outcome.granted, row.next_run_at
+
+    hire("Later One")
+    granted, again = deliver(datetime.now(UTC))
+    assert granted == 1 and again is not None
+    # After the due date nobody is given a test that is already overdue.
+    hire("Later Two")
+    assert deliver(due + timedelta(minutes=1)) == (0, None)
 
 
 def test_bulk_publishes_ready_drafts_and_lists_the_others(exam):

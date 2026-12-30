@@ -60,6 +60,7 @@ export const insightsEn = {
     rises: "Rises",
     falls: "Falls",
     none: "Nothing here",
+    small: "Fewer than 3 answers: one person can move these a lot",
     empty: "Changes appear when there is an earlier month to compare with.",
     open: (name: string) => `Show ${name}`,
     follow: "Add action",

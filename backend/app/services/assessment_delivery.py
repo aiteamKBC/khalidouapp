@@ -484,7 +484,7 @@ def cycle_campaign(
         db,
         context,
         instrument,
-        title=instrument.title,
+        title=rule.title or instrument.title,
         opens=opens,
         closes=closes,
         timezone=company_timezone(db, rule.company_id),
@@ -944,6 +944,17 @@ def _grant_open(
     return granted
 
 
+def past_due(rule: Rule, current: datetime) -> bool:
+    """A one-time test for people who come later stops at its due date: nobody is
+    given a test that is already overdue."""
+    return bool(
+        rule.include_future
+        and rule.repeat == "once"
+        and rule.due_at is not None
+        and policy.utc(rule.due_at) <= current
+    )
+
+
 def current_cycle(rule: Rule, current: datetime) -> tuple[str, datetime | None]:
     if rule.repeat == "every_months" and rule.repeat_months:
         return policy.month_cycle(rule.created_at or current, current, rule.repeat_months)
@@ -994,7 +1005,7 @@ def deliver(
     """
     cycle, next_cycle_at = current_cycle(rule, current)
     outcome = Outcome(next_cycle_at=next_cycle_at)
-    if rule.status != "active" or rule.delivery != "assigned":
+    if rule.status != "active" or rule.delivery != "assigned" or past_due(rule, current):
         return outcome
     window = answered_since = None
     if rule.schedule_id is not None:
@@ -1092,6 +1103,9 @@ def refresh_reached(db: Session, rule: Rule, instrument: HciInstrument, current:
 def schedule_next(rule: Rule, current: datetime, outcome: Outcome) -> None:
     if outcome.scheduled and not outcome.more:
         rule.next_run_at = outcome.next_run_at
+        return
+    if past_due(rule, current):
+        rule.next_run_at = None
         return
     rule.next_run_at = (
         current
@@ -1434,7 +1448,7 @@ def _remind(db: Session, company_id: UUID, current: datetime, limit: int) -> dic
             Grant,
             Rule.remind_days_before,
             Rule.remind_overdue,
-            HciInstrument.title,
+            func.coalesce(Rule.title, HciInstrument.title),
             HciCampaign.closes_at,
         )
         .join(Rule, Rule.id == Grant.rule_id)

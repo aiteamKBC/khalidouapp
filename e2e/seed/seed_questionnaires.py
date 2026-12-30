@@ -32,7 +32,8 @@ EVERYONE = {"include": [{"conditions": [{"type": "everyone"}]}], "exclude": []}
 
 # code, title, Arabic title, classification, family, group, never to AI, {topic: number of items}
 TESTS = [
-    ("JS", "Job satisfaction", "الرضا الوظيفي", "anonymous", "company", None, False,
+    # Not "JS": the anonymous staff survey scenarios publish that code themselves.
+    ("JSQ", "Job satisfaction", "الرضا الوظيفي", "anonymous", "company", None, False,
      {"Pay and benefits": 3, "Recognition": 3, "Working conditions": 3}),
     ("TI", "Plans to stay", "نية البقاء في العمل", "anonymous", "company", None, True, {"Intention to leave": 3}),
     ("OJ", "Fairness at work", "العدالة في العمل", "anonymous", "company", None, False,
@@ -236,7 +237,7 @@ def main() -> None:
         for key, person_api in sessions.items():
             if key in {"amir", "late"}:
                 continue  # still due this month
-            answer_all(factory, person_api, people[key], again, 1, mood, flat={"JS"} if key == "tarek" else ())
+            answer_all(factory, person_api, people[key], again, 1, mood, flat={"JSQ"} if key == "tarek" else ())
 
     rebuild(factory, company_id)
     seed["questionnaires"] = {

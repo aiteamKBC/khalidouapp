@@ -1,6 +1,6 @@
 /**
  * Spec 024: one path per phase through the real website, API, worker and
- * database. Needs E2E_QUESTIONNAIRES=1 (two months of synthetic answers).
+ * database. Uses the questionnaire seed (two months of synthetic answers).
  * Only the AI model is the loopback stub. The tracker's path is desktop/questionnaires.
  */
 import { execFileSync } from "node:child_process";
@@ -19,7 +19,7 @@ type Extra = {
   people: Record<string, { id: string; email: string }>;
 };
 const extra = (seed() as unknown as { questionnaires: Extra }).questionnaires;
-test.skip(!extra, "Start with E2E_QUESTIONNAIRES=1.");
+test.skip(!extra, "The questionnaire seed is off (E2E_QUESTIONNAIRES=0).");
 
 const SHOTS = path.join(RUNTIME_DIR, "questionnaire-shots");
 const shot = async (page: Page, name: string) => {
@@ -65,7 +65,7 @@ test("phase 1: two schedules in one month, a once test, a duplicate skipped, a l
   };
   const first = await save({
     name: "E2E company tests", open_day: 3,
-    tests: [{ instrument_id: extra.tests.JS, once: false }, { instrument_id: extra.tests.BFT, once: true },
+    tests: [{ instrument_id: extra.tests.JSQ, once: false }, { instrument_id: extra.tests.BFT, once: true },
       { instrument_id: extra.tests.NEW1, once: false }, { instrument_id: extra.tests.NEW2, once: false }],
   });
   // The ready draft is published in the same step; the unfinished one is listed and left alone.
@@ -78,7 +78,7 @@ test("phase 1: two schedules in one month, a once test, a duplicate skipped, a l
   });
   expect(second.saved.refused).toMatchObject([{ instrument_id: extra.tests.WELLBEING, code: "care_missing" }]);
   // The same test for the same people and period again: skipped and reported.
-  const again = await save({ name: "E2E copy", open_day: 3, tests: [{ instrument_id: extra.tests.JS, once: false }] })
+  const again = await save({ name: "E2E copy", open_day: 3, tests: [{ instrument_id: extra.tests.JSQ, once: false }] })
     .catch((error) => ({ saved: error.body }));
   expect(JSON.stringify(again.saved)).toContain("already_assigned");
 
@@ -106,7 +106,7 @@ test("phase 1: two schedules in one month, a once test, a duplicate skipped, a l
   expect(await lead.status("POST", "/assessments/schedules", {
     name: "Leader everyone", audience: everyone, open_day: 3, open_days: 5, repeat: "once", repeat_months: null,
     first_month: month(1), last_month: null, remind_days_before: null, remind_overdue: false,
-    tests: [{ instrument_id: extra.tests.JS, once: false }], publish_ready: false, confirm_count: null, request_key: "e2e-lead-1",
+    tests: [{ instrument_id: extra.tests.JSQ, once: false }], publish_ready: false, confirm_count: null, request_key: "e2e-lead-1",
   })).toBeGreaterThanOrEqual(400);
 });
 
@@ -130,7 +130,7 @@ test("phase 3: insights show averages and never a person; a leader is refused", 
   const text = JSON.stringify(data);
   for (const person of Object.values(extra.people)) expect(text).not.toContain(person.id);
   for (const name of ["Nour Nabil", "Sole Solo", "Hady Hassan"]) expect(text).not.toContain(name);
-  expect(data.tests.map((row: { code: string }) => row.code).sort()).toEqual(["HRE", "JS", "OJ", "PEOU", "PU", "SS", "TI"]);
+  expect(data.tests.map((row: { code: string }) => row.code).sort()).toEqual(["HRE", "JSQ", "OJ", "PEOU", "PU", "SS", "TI"]);
   // A team of one is shown and labelled, not hidden.
   const solo = Object.values(data.by_team[extra.teams.solo]) as { count: number; small: boolean }[];
   expect(solo.every((cell) => cell.count < 3 && cell.small)).toBe(true);
