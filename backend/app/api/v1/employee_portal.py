@@ -84,8 +84,20 @@ from app.services.leave_management import (
 )
 from app.services.request_notifications import enqueue_request_review_emails
 from app.services.terminal_attendance import my_punches
+from app.services.personal_cycle import personal_cycle
 
 router = APIRouter(prefix="/employee-portal", tags=["employee-portal"])
+
+
+@router.get("/monitoring")
+def my_monitoring(
+    response: Response,
+    current_employee: Annotated[Employee, Depends(get_current_employee)],
+    db: Annotated[Session, Depends(get_db)],
+    day: date,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return success_response(data=personal_cycle(db, current_employee, day))
 
 
 @router.get("/fingerprints")
