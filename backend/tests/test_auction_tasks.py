@@ -830,7 +830,7 @@ def test_employee_work_answer_is_exactly_this(h):
     }  # fmt: skip
     assert (mixed["columns"], mixed["counts"]) == ([], {})
     assert set(mixed["focus"]) == {
-        "current_task_id", "other_work", "tracker_running", "last_task", "pending",
+        "current_task_id", "tracker_running", "last_task", "pending",
     }  # fmt: skip
     (house,) = mixed["houses"]
     assert set(house) == {"id", "name", "everyone", "teams"}

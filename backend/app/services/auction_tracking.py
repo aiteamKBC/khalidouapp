@@ -257,8 +257,6 @@ def focus(db: Session, employee: Employee) -> dict[str, Any]:
         pending = None
     return {
         "current_task_id": str(current) if current else None,
-        # Read by trackers installed before M8: work outside the houses no longer exists.
-        "other_work": False,
         "tracker_running": session is not None,
         "last_task": last_task(db, employee)
         if pending is None and (session is None or session.task_id is None)

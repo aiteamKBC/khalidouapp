@@ -333,7 +333,6 @@ def test_portal_choice_waits_for_the_tracker_and_is_spent_once(world, http, hous
     after = http.get(path, headers=http.portal_headers).json()["data"]
     assert after == {
         "current_task_id": str(task.id),
-        "other_work": False,
         "tracker_running": True,
         "last_task": None,
         "pending": None,
@@ -582,7 +581,7 @@ def test_the_last_task_is_offered_on_a_new_day_and_never_selected(world, houses)
 
     seen = _focus(world)
     assert seen["last_task"] == {"id": str(task.id), "title": task.name, "house": house}
-    assert (seen["current_task_id"], seen["other_work"], seen["pending"]) == (None, False, None)
+    assert (seen["current_task_id"], seen["pending"]) == (None, None)
     row = world.db.get(WorkSession, UUID(fresh["id"]))
     world.db.refresh(row)
     world.db.refresh(task)

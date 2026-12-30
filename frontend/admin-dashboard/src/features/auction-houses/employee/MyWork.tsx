@@ -653,15 +653,14 @@ function Now({
   const { t, l } = useText();
   const { focus } = work;
   const value = focus.pending ? focus.pending.task_id : focus.current_task_id;
-  const elsewhere = !focus.pending && focus.other_work;
   const card = work.cards.find((one) => one.id === value);
   const groups = groupByHouse(
     work.houses,
     work.cards.filter((one) => isOwnMove(one.meaning)),
   );
-  // Offered, never chosen for them: only this click selects it. It may be a task from the old projects.
+  // Offered, never chosen for them: only this click selects it.
   const last = focus.last_task;
-  const offered = value === null && !elsewhere && !focus.pending ? last : null;
+  const offered = value === null && !focus.pending ? last : null;
   const request = requests.find((one) => one.task_id === value);
   const asked = requests.filter((one) => one.track || one === request);
   const listed =
@@ -680,19 +679,14 @@ function Now({
         )
     : focus.pending
       ? t("Your tracker will switch shortly.", "سيتحول المتتبّع خلال لحظات.")
-      : elsewhere
+      : request
         ? t(
-            "Your tracker is on a task from your projects. Choose one here to switch.",
-            "المتتبّع على مهمة من مشاريعك. اختر مهمة من هنا للتبديل.",
+            "Your time is linked to this request while you wait.",
+            "يرتبط وقتك بهذا الطلب أثناء الانتظار.",
           )
-        : request
-          ? t(
-              "Your time is linked to this request while you wait.",
-              "يرتبط وقتك بهذا الطلب أثناء الانتظار.",
-            )
-          : value
-            ? t("Your time is linked to this task.", "وقتك مرتبط بهذه المهمة.")
-            : t("Your time is counted with or without a task.", "يُحتسب وقتك بمهمة أو دون مهمة.");
+        : value
+          ? t("Your time is linked to this task.", "وقتك مرتبط بهذه المهمة.")
+          : t("Your time is counted with or without a task.", "يُحتسب وقتك بمهمة أو دون مهمة.");
   return (
     <div
       className={`now-strip${focus.tracker_running ? "" : " is-off"}`}
@@ -706,16 +700,11 @@ function Now({
       <select
         id="ah-now"
         className="input"
-        value={elsewhere ? "other" : (value ?? "")}
+        value={value ?? ""}
         aria-describedby="ah-now-note"
         aria-busy={busy}
         onChange={(event) => onChoose(event.target.value || null)}
       >
-        {elsewhere && (
-          <option value="other" disabled>
-            {t("A task from your projects", "مهمة من مشاريعك")}
-          </option>
-        )}
         <option value="">{t("No task", "دون مهمة")}</option>
         {!listed && (
           <option value={value ?? ""} disabled>
