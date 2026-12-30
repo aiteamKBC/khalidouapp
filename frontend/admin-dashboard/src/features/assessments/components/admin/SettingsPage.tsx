@@ -8,6 +8,8 @@ import { SETTINGS_TABS, type SettingsTab } from "../../model/questionnaire-setti
 import { useAssignStrings } from "../questionnaires/assign/strings";
 import { AccessTable } from "../questionnaires/settings/AccessTable";
 import { CareCard } from "../questionnaires/settings/CareCard";
+import { QualityCard } from "../questionnaires/settings/QualityCard";
+import { TeamPlacementPanel } from "../questionnaires/settings/TeamPlacementPanel";
 import "../questionnaires/settings/settings.css";
 import { AssessmentsPage } from "./AdminParts";
 import { RulesByTeam } from "./RulesByTeam";
@@ -40,6 +42,7 @@ export function SettingsPage({
         <TabsContent value="questionnaires">
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <CareCard s={s} />
+            <QualityCard s={s} />
           </div>
         </TabsContent>
         <TabsContent value="ai">
@@ -47,6 +50,7 @@ export function SettingsPage({
           </div>
         </TabsContent>
         <TabsContent value="placement">
+          <TeamPlacementPanel s={s} />
         </TabsContent>
       </Tabs>
     </AssessmentsPage>

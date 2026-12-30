@@ -415,6 +415,7 @@ def schedule(db: Session, access: AssessmentAccess) -> dict:
 
 def delete_attempt(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
     """HR/admin erases one attempt's answers and results. Audited without content."""
+    from app.services import assessment_periods
     from app.services.hci_response_assets import erase
 
     access.require_hr()
@@ -455,6 +456,8 @@ def delete_attempt(db: Session, access: AssessmentAccess, attempt_id: UUID) -> d
         entity_id=row.id,
         details={"track": row.track},
     )
+    # Spec 024: the month's figures without this attempt.
+    assessment_periods.forget_attempt(db, row)
     commit(db)
     return {"id": str(row.id), "status": row.status, "revision": row.revision}
 

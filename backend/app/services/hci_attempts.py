@@ -16,6 +16,7 @@ from app.models import Employee
 from app.models.hci_content import HciContentAsset, HciContentVersion, HciInstrument
 from app.models.hci_delivery import HciAssignment, HciCampaign, HciNotification
 from app.schemas.hci_delivery import AnswerInput, StartInput
+from app.services import assessment_periods
 from app.services.hci_delivery import now, utc
 from app.services.hci_foundation import commit, paged, revision_matches
 
@@ -363,6 +364,8 @@ def save_answers(
         row.status, row.submitted_at = "submitted", now()
         row.next_notification_at = None
     row.revision += 1
+    if submit:
+        assessment_periods.record_submission(db, row)  # never raises
     commit(db)
     return assignment_data(row, campaign)
 
@@ -378,6 +381,7 @@ def withdraw(db: Session, employee: Employee, assignment_id: UUID, expected_revi
 
     erase(db, row.id, row.company_id)
     row.status, row.revision = "withdrawn", row.revision + 1
+    assessment_periods.forget_attempt(db, row)  # never raises
     commit(db)
     return assignment_data(row, campaign)
 
