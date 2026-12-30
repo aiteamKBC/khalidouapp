@@ -2,10 +2,10 @@ import { readStorageSnapshot, freeDiskBytes } from "./services/storageMonitor.js
 import { screenshotStorageHealth, updateDownloadFits, type StorageSnapshot } from "./services/storageBudget.js";
 import { activeSyncOwner, captureSyncContext, syncContextIsCurrent, syncOwnerKey, type SyncOwner } from "./services/syncIdentity.js";
 import { TaskNotificationMonitor } from "./services/taskNotifications.js";
-import { getTaskNoticeFeed, getTaskBoard } from "./services/agentApi.js";
+import { getTaskNoticeFeed } from "./services/agentApi.js";
 import { askForAuctionTask, callAuctions, downloadAuctionFile, downloadAuctionShot, getAuctionsEnabled, getHouseNotices, getTrackerFocus, handInAuctionWork, sendAuctionBid, uploadAuctionFile } from "./services/agentApi.js";
 import { TaskMemory, type LastTask, type TaskMoment } from "./services/taskMemory.js";
-import { LiveNotices, OpenWorkRequest, isHouseNotice, noticeText, pickHouseNotices, seenBody, type NoticeLanguage } from "./services/houseNotices.js";
+import { LiveNotices, OpenWorkRequest, noticeText, pickHouseNotices, seenBody, type NoticeLanguage } from "./services/houseNotices.js";
 import { auctionFailure, checkAuctionAsk, checkAuctionBid, checkAuctionCall, checkAuctionFile, checkAuctionHandIn, checkAuctionShot, checkAuctionUpload, type AuctionResult } from "./services/auctionBridge.js";
 import type { TaskNotice } from "./services/taskDeliveryTypes.js";
 import { stageCapturedScreenshot, restoreScreenshotOutbox } from "./services/screenshotOutbox.js";
@@ -44,16 +44,12 @@ import {
   completeScreenshot,
   createEmployeePortalHandoff,
   downloadAgentScreenshot,
-  createAgentTask,
-  createAgentTaskChecklistItem,
-  deleteAgentTaskChecklistItem,
   createLeaveRequest,
   createTimeAdjustmentRequest,
   createShiftReschedule,
   cancelShiftReschedule,
   getShiftRescheduleDay,
   listShiftReschedules,
-  listAgentProjects,
   listLeaveRequests,
   listAgentRecentScreenshots,
   listAgentTasks,
@@ -89,7 +85,6 @@ import {
   startSession,
   type ScreenshotMetadata,
   type AgentTask as ApiAgentTask,
-  type AgentProject,
   type AgentSummary,
   type PauseState,
   type WorkdayState,
@@ -97,8 +92,6 @@ import {
   type TimeAdjustmentRequest,
   uploadScreenshot,
   updateSessionTask,
-  updateAgentTaskStage,
-  updateAgentTaskChecklistItem,
   type TrackingConfig,
   type RequestPolicy,
   type WorkSession,
@@ -408,7 +401,6 @@ type AgentRuntimeStatus = {
   lastSuccessfulSyncAt: string | null;
   agentVersion: string;
   tasks: RuntimeTask[];
-  projects: AgentProject[];
   selectedTask: RuntimeTask | null;
   timeAdjustmentRequests: TimeAdjustmentRequest[];
   leaveRequests: LeaveRequestsPayload | null;
@@ -490,11 +482,8 @@ type MeetingSummary = {
 type RuntimeTask = {
   id: string;
   name: string;
-  description: string | null;
-  projectId: string | null;
+  /** The house the task belongs to. */
   projectName: string;
-  teamId: string | null;
-  teamName: string | null;
   stage:
     | "new_requests"
     | "backlog"
@@ -505,18 +494,6 @@ type RuntimeTask = {
     | "blocked"
     | "rejected"
     | "cancelled";
-  canUpdateStage: boolean;
-  reviewNote: string | null;
-  completionNote: string | null;
-  priority: "low" | "medium" | "high" | "urgent" | null;
-  deadline: string | null;
-  checklist: Array<{
-    id: string;
-    title: string;
-    completed: boolean;
-    position: number;
-    assigneeEmployeeId: string | null;
-  }>;
   activeSeconds: number;
   idleSeconds: number;
   trackedSeconds: number;
@@ -906,7 +883,6 @@ const runtimeStatus: AgentRuntimeStatus = {
   lastSuccessfulSyncAt: null,
   agentVersion: app.getVersion(),
   tasks: [],
-  projects: [],
   selectedTask: null,
   timeAdjustmentRequests: [],
   leaveRequests: null,
@@ -1097,24 +1073,8 @@ function mapTask(task: ApiAgentTask): RuntimeTask {
   return {
     id: task.id,
     name: task.name,
-    description: task.description ?? null,
-    projectId: task.project_id,
     projectName: task.project_name,
-    teamId: task.team_id,
-    teamName: task.team_name,
     stage: task.stage,
-    canUpdateStage: task.can_update_stage,
-    reviewNote: task.review_note ?? null,
-    completionNote: task.completion_note ?? null,
-    priority: task.priority ?? null,
-    deadline: task.deadline ?? null,
-    checklist: (task.checklist ?? []).map((item) => ({
-      id: item.id,
-      title: item.title,
-      completed: item.completed,
-      position: item.position,
-      assigneeEmployeeId: item.assignee_employee_id,
-    })),
     activeSeconds: task.active_seconds ?? 0,
     idleSeconds: task.idle_seconds ?? 0,
     trackedSeconds: task.tracked_seconds ?? 0,
@@ -1201,7 +1161,6 @@ function clearedPersonalRuntimeStatus(): Partial<AgentRuntimeStatus> {
     lastScreenshotAt: null,
     lastSuccessfulSyncAt: null,
     tasks: [],
-    projects: [],
     auctionHouses: false,
     sessionTaskId: null,
     continueTask: null,
@@ -3058,19 +3017,17 @@ async function refreshTasks() {
   isRefreshingTasks = true;
   const requestGeneration = enrollmentGeneration;
   try {
-    const [tasks, projects, auctionHouses] = await Promise.all([
+    const [tasks, auctionHouses] = await Promise.all([
       listAgentTasks(),
-      listAgentProjects(),
       getAuctionsEnabled(),
     ]);
-    // Ignore a task/project response that lands after logout / re-enrollment so a
+    // Ignore a task response that lands after logout / re-enrollment so a
     // prior employee's tasks and recent-task list cannot repopulate the runtime (D4).
     if (enrollmentGeneration !== requestGeneration || !runtimeStatus.enrolled) {
       return;
     }
     const runtimeTasks = tasks.map(mapTask);
     runtimeStatus.tasks = runtimeTasks;
-    runtimeStatus.projects = projects;
     // A dropped connection keeps the last answer, so Work is not closed on someone writing in it.
     runtimeStatus.auctionHouses = auctionHouses ?? runtimeStatus.auctionHouses;
     runtimeStatus.recentTasks = [...runtimeTasks]
@@ -8489,19 +8446,16 @@ function employeePortalUrl() {
   return process.env.KHALIDUO_EMPLOYEE_PORTAL_URL ?? "http://localhost:5174/employee";
 }
 
-async function openEmployeePortal(section?: string, taskId?: string, notificationId?: string) {
+async function openEmployeePortal(section?: string) {
   try {
     const context = captureSyncContext();
     const { handoff_token: handoffToken } = await createEmployeePortalHandoff();
     if (!context || !syncContextIsCurrent(context)) throw new Error("The employee account changed while opening the portal.");
     const portalUrl = new URL(employeePortalUrl());
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section && ["screenshots", "fingerprints", "assessments", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
+    if (section && ["screenshots", "fingerprints", "assessments"].includes(section)) {
       portalUrl.searchParams.set("view", section);
     }
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (taskId && uuid.test(taskId)) portalUrl.searchParams.set("task_id", taskId);
-    if (notificationId && uuid.test(notificationId)) portalUrl.searchParams.set("notification_id", notificationId);
     await shell.openExternal(portalUrl.toString());
     return { success: true };
   } catch (error) {
@@ -8516,7 +8470,7 @@ async function openEmployeePortal(section?: string, taskId?: string, notificatio
   }
 }
 
-ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string, taskId?: string) => openEmployeePortal(section, taskId));
+ipcMain.handle("agent:open-employee-dashboard", async (_, section?: string) => openEmployeePortal(section));
 
 // ---- Spec 022: Assessments, exam window, Profile and job description -------
 // Every call runs here with the device token; the renderer only sees results.
@@ -8821,23 +8775,22 @@ ipcMain.on("agent:set-notice-language", (_event, language: unknown) => {
   noticeLanguage = language === "ar" ? "ar" : "en";
 });
 
-function showTaskNotice(notice: TaskNotice, context: NonNullable<ReturnType<typeof captureSyncContext>>) {
+function showHouseNotice(notice: TaskNotice, context: NonNullable<ReturnType<typeof captureSyncContext>>) {
   if (!Notification.isSupported() || !syncContextIsCurrent(context)) return;
   const notification = new Notification(noticeText(notice, noticeLanguage));
   liveNotices.keep(notification);
   notification.on("click", () => {
     liveNotices.drop(notification);
     if (!syncContextIsCurrent(context)) return;
-    if (isHouseNotice(notice)) {
-      const seen = checkAuctionCall({ method: "POST", path: "/notices/seen", body: seenBody(notice) });
-      // Reading it here is a courtesy; opening the task marks it as well.
-      if (seen) void callAuctions(context, seen).catch((error) => log.warn("House notice could not be marked as read", safeErrorForLog(error)));
-      openWorkView(notice.task_id, notice.type);
-    } else void openEmployeePortal(notice.type === "auction_invited" ? "auctions" : "tasks", notice.task_id ?? undefined, notice.id);
+    const seen = checkAuctionCall({ method: "POST", path: "/notices/seen", body: seenBody(notice) });
+    // Reading it here is a courtesy; opening the task marks it as well.
+    if (seen) void callAuctions(context, seen).catch((error) => log.warn("House notice could not be marked as read", safeErrorForLog(error)));
+    openWorkView(notice.task_id, notice.type);
   });
   notification.show();
 }
 
+// Read for today's punches. House notices come by their own address below.
 const taskNoticeMonitor = new TaskNotificationMonitor({
   capture: captureSyncContext,
   current: syncContextIsCurrent,
@@ -8847,7 +8800,7 @@ const taskNoticeMonitor = new TaskNotificationMonitor({
   update: (feed) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:task-notifications", feed);
   },
-  notify: showTaskNotice,
+  notify: () => undefined,
 });
 const houseNoticeMonitor = new TaskNotificationMonitor({
   capture: captureSyncContext,
@@ -8857,7 +8810,7 @@ const houseNoticeMonitor = new TaskNotificationMonitor({
   now: () => Date.now(),
   update: () => undefined,
   pick: pickHouseNotices,
-  notify: showTaskNotice,
+  notify: showHouseNotice,
 });
 const taskNoticeTimer = setInterval(() => {
   void taskNoticeMonitor.poll();
@@ -8875,13 +8828,6 @@ setInterval(() => {
   }
 }, 2_000).unref();
 ipcMain.handle("agent:get-task-notifications", () => taskNoticeMonitor.poll());
-ipcMain.handle("agent:get-task-board", async (_, view: unknown, page: unknown) => {
-  const context = captureSyncContext();
-  if (!context) throw new Error("Sign in before loading tasks.");
-  if (view !== "tasks" && view !== "auctions") throw new Error("Unsupported task view.");
-  if (!Number.isInteger(page) || Number(page) < 1 || Number(page) > 10000) throw new Error("Invalid task page.");
-  return getTaskBoard(context, view, Number(page));
-});
 
 ipcMain.handle("agent:get-recent-screenshots", async () => {
   try {
@@ -9057,151 +9003,6 @@ async function setCurrentTask(taskId: string | null, allowed?: () => boolean | P
     };
   }
 }
-
-ipcMain.handle(
-  "agent:create-task",
-  async (_, options: Parameters<typeof createAgentTask>[0]) => {
-    try {
-      if (!runtimeStatus.enrolled || !currentSessionId) {
-        return {
-          success: false,
-          message: "Start tracking before creating a task.",
-        };
-      }
-      const task = await createAgentTask(options);
-      const runtimeTask = mapTask(task);
-      runtimeStatus.tasks = [
-        runtimeTask,
-        ...runtimeStatus.tasks.filter((item) => item.id !== task.id),
-      ];
-      runtimeStatus.recentTasks = [
-        runtimeTask,
-        ...runtimeStatus.recentTasks.filter((item) => item.id !== task.id),
-      ].slice(0, 3);
-      void refreshTasks();
-      rebuildTrayMenu();
-      return {
-        success: true,
-        message: `${task.name} was submitted for manager approval.`,
-        status: runtimeStatusPayload(),
-      };
-    } catch (error) {
-      log.error("Task creation failed", safeErrorForLog(error));
-      return {
-        success: false,
-        message: getUserFacingError(error, "Task creation failed."),
-      };
-    }
-  },
-);
-
-ipcMain.handle(
-  "agent:update-task-stage",
-  async (_, taskId: string, stage: string, note?: string) => {
-    try {
-      const task = runtimeStatus.tasks.find((item) => item.id === taskId);
-      if (!task?.canUpdateStage) {
-        return {
-          success: false,
-          message: "Only the primary assignee can change this task's status.",
-        };
-      }
-      await updateAgentTaskStage(taskId, stage, note);
-      await refreshTasks();
-      rebuildTrayMenu();
-      return { success: true, status: runtimeStatusPayload() };
-    } catch (error) {
-      log.error("Task stage update failed", safeErrorForLog(error));
-      return {
-        success: false,
-        message: getUserFacingError(error, "Task stage update failed."),
-      };
-    }
-  },
-);
-
-ipcMain.handle(
-  "agent:create-task-checklist-item",
-  async (_, taskId: string, title: string) => {
-    try {
-      const task = runtimeStatus.tasks.find((item) => item.id === taskId);
-      if (!task?.canUpdateStage) {
-        return {
-          success: false,
-          message: "Only the primary assignee can edit this task checklist.",
-        };
-      }
-      await createAgentTaskChecklistItem(taskId, title);
-      await refreshTasks();
-      return { success: true, status: runtimeStatusPayload() };
-    } catch (error) {
-      log.error("Task checklist creation failed", safeErrorForLog(error));
-      return {
-        success: false,
-        message: getUserFacingError(error, "Checklist update failed."),
-      };
-    }
-  },
-);
-
-ipcMain.handle(
-  "agent:update-task-checklist-item",
-  async (_, taskId: string, itemId: string, completed: boolean) => {
-    try {
-      const task = runtimeStatus.tasks.find((item) => item.id === taskId);
-      if (!task?.canUpdateStage) {
-        return {
-          success: false,
-          message: "Only the primary assignee can edit this task checklist.",
-        };
-      }
-      await updateAgentTaskChecklistItem(taskId, itemId, completed);
-      await refreshTasks();
-      return { success: true, status: runtimeStatusPayload() };
-    } catch (error) {
-      log.error("Task checklist update failed", safeErrorForLog(error));
-      return {
-        success: false,
-        message: getUserFacingError(error, "Checklist update failed."),
-      };
-    }
-  },
-);
-
-ipcMain.handle(
-  "agent:delete-task-checklist-items",
-  async (_, taskId: string, itemIds: string[]) => {
-    try {
-      const task = runtimeStatus.tasks.find((item) => item.id === taskId);
-      if (!task?.canUpdateStage) {
-        return {
-          success: false,
-          message: "Only the primary assignee can edit this task checklist.",
-        };
-      }
-      const uniqueItemIds = [...new Set(itemIds)].filter((itemId) =>
-        task.checklist.some((item) => item.id === itemId),
-      );
-      if (uniqueItemIds.length === 0) {
-        return {
-          success: false,
-          message: "Select at least one checklist item.",
-        };
-      }
-      for (const itemId of uniqueItemIds) {
-        await deleteAgentTaskChecklistItem(taskId, itemId);
-      }
-      await refreshTasks();
-      return { success: true, status: runtimeStatusPayload() };
-    } catch (error) {
-      log.error("Task checklist deletion failed", safeErrorForLog(error));
-      return {
-        success: false,
-        message: getUserFacingError(error, "Checklist deletion failed."),
-      };
-    }
-  },
-);
 
 ipcMain.handle(
   "agent:create-time-adjustment-request",

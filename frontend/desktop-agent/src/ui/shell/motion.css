@@ -116,25 +116,24 @@
 
   /* rows slide in */
   .tp-tl-row,
-  .pg-task-table > button.pg-task-row,
   .pg-activity-item,
   .pg-week-table tbody tr {
     animation: k-row-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
-  :is(.tp-tl-row, .pg-task-table > button.pg-task-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(2) {
+  :is(.tp-tl-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(2) {
     animation-delay: 0.04s;
   }
 
-  :is(.tp-tl-row, .pg-task-table > button.pg-task-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(3) {
+  :is(.tp-tl-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(3) {
     animation-delay: 0.08s;
   }
 
-  :is(.tp-tl-row, .pg-task-table > button.pg-task-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(4) {
+  :is(.tp-tl-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(4) {
     animation-delay: 0.12s;
   }
 
-  :is(.tp-tl-row, .pg-task-table > button.pg-task-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(n + 5) {
+  :is(.tp-tl-row, .pg-activity-item, .pg-week-table tbody tr):nth-child(n + 5) {
     animation-delay: 0.16s;
   }
 

@@ -32,10 +32,9 @@ contextBridge.exposeInMainWorld("khaliduo", {
   declineTrackingStart: () =>
     ipcRenderer.invoke("agent:decline-tracking-start"),
   logout: () => ipcRenderer.invoke("agent:logout"),
-  openEmployeeDashboard: (section?: "screenshots" | "fingerprints" | "tasks" | "auctions" | "task-history" | "request-task", taskId?: string) =>
-    ipcRenderer.invoke("agent:open-employee-dashboard", section, taskId),
+  openEmployeeDashboard: (section?: "screenshots" | "fingerprints") =>
+    ipcRenderer.invoke("agent:open-employee-dashboard", section),
   getTaskNotifications: () => ipcRenderer.invoke("agent:get-task-notifications"),
-  getTaskBoard: (view: "tasks" | "auctions", page: number) => ipcRenderer.invoke("agent:get-task-board", view, page),
   onTaskNotifications: (callback: (feed: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, feed: unknown) => callback(feed);
     ipcRenderer.on("agent:task-notifications", listener);
@@ -65,32 +64,6 @@ contextBridge.exposeInMainWorld("khaliduo", {
     ipcRenderer.invoke("agent:get-recent-screenshots"),
   setCurrentTask: (taskId: string | null) =>
     ipcRenderer.invoke("agent:set-current-task", taskId),
-  createTask: (options: {
-    name: string;
-    projectId?: string;
-    description?: string;
-    stage?: "assigned";
-    startDate?: string;
-    deadline?: string;
-    estimatedMinutes?: number;
-  }) => ipcRenderer.invoke("agent:create-task", options),
-  updateTaskStage: (taskId: string, stage: string, note?: string) =>
-    ipcRenderer.invoke("agent:update-task-stage", taskId, stage, note),
-  createTaskChecklistItem: (taskId: string, title: string) =>
-    ipcRenderer.invoke("agent:create-task-checklist-item", taskId, title),
-  updateTaskChecklistItem: (
-    taskId: string,
-    itemId: string,
-    completed: boolean,
-  ) =>
-    ipcRenderer.invoke(
-      "agent:update-task-checklist-item",
-      taskId,
-      itemId,
-      completed,
-    ),
-  deleteTaskChecklistItems: (taskId: string, itemIds: string[]) =>
-    ipcRenderer.invoke("agent:delete-task-checklist-items", taskId, itemIds),
   createTimeAdjustmentRequest: (input: {
     requestedMinutes: number;
     reason: string;

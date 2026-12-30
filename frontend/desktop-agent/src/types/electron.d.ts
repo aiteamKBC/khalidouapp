@@ -1,5 +1,5 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
-import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
+import type { EmployeePortalSection, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
 import type { LastTask } from "../../electron/services/taskMemory";
 import type { OpenWork } from "../../electron/services/houseNotices";
 import type { AuctionHost } from "../ui/auctions/auctionClient";
@@ -50,7 +50,6 @@ export type AgentStatus = {
   agentVersion: string;
   privacyNotice: string;
   tasks: AgentTask[];
-  projects: AgentProject[];
   selectedTask: AgentTask | null;
   timeAdjustmentRequests: TimeAdjustmentRequest[];
   leaveRequests: LeaveRequestsPayload | null;
@@ -265,7 +264,6 @@ export type IdleRequestPeriod = {
 export type AgentTask = {
   id: string;
   name: string;
-  description: string | null;
   stage:
     | "new_requests"
     | "backlog"
@@ -276,26 +274,11 @@ export type AgentTask = {
     | "blocked"
     | "rejected"
     | "cancelled";
-  canUpdateStage: boolean;
-  /** Null for auction-house work; `projectName` is then the house. */
-  projectId: string | null;
+  /** The house the task belongs to. */
   projectName: string;
-  teamId: string | null;
-  teamName: string | null;
-  reviewNote: string | null;
-  completionNote: string | null;
-  checklist: Array<{
-    id: string;
-    title: string;
-    completed: boolean;
-    position: number;
-    assigneeEmployeeId: string | null;
-  }>;
   activeSeconds: number;
   idleSeconds: number;
   trackedSeconds: number;
-  priority?: "low" | "medium" | "high" | "urgent" | null;
-  deadline?: string | null;
 };
 
 export type RequestPolicy = {
@@ -322,13 +305,6 @@ export type RequestPolicy = {
   weekly_early_leave_minutes: number;
   weekly_early_leave_used_minutes: number;
   weekly_early_leave_remaining_minutes: number;
-};
-
-export type AgentProject = {
-  id: string;
-  name: string;
-  team_id: string;
-  team_name: string;
 };
 
 export type TimeAdjustmentRequest = {
@@ -497,9 +473,8 @@ declare global {
       }>;
       logout: () => Promise<{ success: boolean; message?: string }>;
       getTaskNotifications: () => Promise<TaskNoticeFeed>;
-      getTaskBoard: (view: "tasks" | "auctions", page: number) => Promise<TaskBoardPage>;
       onTaskNotifications: (callback: (feed: TaskNoticeFeed) => void) => () => void;
-      openEmployeeDashboard: (section?: EmployeePortalSection, taskId?: string) => Promise<{
+      openEmployeeDashboard: (section?: EmployeePortalSection) => Promise<{
         success: boolean;
         message?: string;
       }>;
@@ -524,53 +499,6 @@ declare global {
       takeOpenWork: () => Promise<OpenWork | null>;
       setNoticeLanguage: (language: "en" | "ar") => void;
       setCurrentTask: (taskId: string | null) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      createTask: (options: {
-        name: string;
-        projectId?: string;
-        description?: string;
-        stage?: "assigned";
-        startDate?: string;
-        deadline?: string;
-        estimatedMinutes?: number;
-      }) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      updateTaskStage: (
-        taskId: string,
-        stage: "assigned" | "in_progress" | "ready_for_review" | "blocked",
-        note?: string,
-      ) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      createTaskChecklistItem: (
-        taskId: string,
-        title: string,
-      ) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      updateTaskChecklistItem: (
-        taskId: string,
-        itemId: string,
-        completed: boolean,
-      ) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      deleteTaskChecklistItems: (
-        taskId: string,
-        itemIds: string[],
-      ) => Promise<{
         success: boolean;
         message?: string;
         status?: AgentStatus;
