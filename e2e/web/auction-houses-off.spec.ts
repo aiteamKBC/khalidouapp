@@ -9,7 +9,7 @@ test.beforeEach(() => needsHouses(false));
 test("houses off: the dashboard has no entry and its addresses do not exist", async ({ browser }) => {
   const { page, assertClean } = await manager(browser, "super");
   await page.goto("/dashboard");
-  await expect(page.getByRole("link", { name: "Screenshots", exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("link", { name: "Screenshot library", exact: true })).toBeVisible({ timeout: 60_000 });
   for (const name of ["Auction houses", "Strikes", "Projects & Tasks"]) await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
   const { design } = houses();
   for (const address of ["", `/${design.id}`, `/${design.id}/new`, `/task/${design.tasks.waiting}/bids`, "/reviews", "/strikes", "/leaderboard", "/statistics", "/settings"]) {

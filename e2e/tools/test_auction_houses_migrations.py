@@ -156,7 +156,13 @@ def old_rows(engine):
         present = tables.tables[table_name]
         now = datetime.now(UTC)
         # The old projects have no model any more (M8), so what theirs filled in by itself is said here.
-        known = {"id": uuid4(), "created_at": now, "updated_at": now, "mode": "direct"}
+        known = {"id": uuid4(), "created_at": now, "updated_at": now}
+        if table_name == "task_deliveries":
+            known |= {
+                "mode": "direct", "allocations": [], "eligible_employee_ids": [], "complexity": "medium",
+                "creativity_mode": "none", "auction_round": 1, "auction_state": "not_applicable",
+                "submission_revision": 0, "bonus_percent": 0,
+            }  # fmt: skip
         row = {key: value for key, value in known.items() if key in present.columns}
         modelled = Base.metadata.tables.get(table_name)
         for column in modelled.columns if modelled is not None else ():
