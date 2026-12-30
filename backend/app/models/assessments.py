@@ -306,6 +306,13 @@ class AssessmentSurveyAction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
     dimension: Mapped[str] = mapped_column(String(40), default="")
+    # Spec 024: a finding of the named questionnaires (window_id stays NULL).
+    period: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    instrument_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("hci_instruments.id"), nullable=True
+    )
+    # The full dimension name; ``dimension`` above keeps the anonymous survey's short key.
+    finding_dimension: Mapped[str] = mapped_column(String(160), default="", server_default="")
     title: Mapped[str] = mapped_column(String(240))
     description: Mapped[str] = mapped_column(String(4000), default="")
     owner_admin_user_id: Mapped[UUID | None] = mapped_column(
@@ -648,6 +655,10 @@ class AssessmentAssignmentRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(10), default="active")
     source: Mapped[str] = mapped_column(String(16), default="manual")
     campaign_id: Mapped[UUID | None] = mapped_column(ForeignKey("hci_campaigns.id"), nullable=True)
+    # Spec 024: the named schedule that owns this rule's audience, window and months.
+    schedule_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assessment_schedules.id"), nullable=True, index=True
+    )
     created_by_admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
     updated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id"), nullable=True
@@ -929,6 +940,15 @@ class AssessmentCompanySettings(UUIDPrimaryKeyMixin, Base):
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), unique=True)
     # "Allow exams without a code on the employee's assigned device" (default ON).
     own_device_exams: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Spec 024: what the well-being check-in needs before it may be delivered.
+    care_support_contact: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    care_protocol_reference: Mapped[str] = mapped_column(
+        String(1000), default="", server_default=""
+    )
+    # Spec 024: an answer faster than this many seconds per question is flagged.
+    quality_min_seconds: Mapped[Decimal] = mapped_column(
+        Numeric(4, 1), default=Decimal("2.0"), server_default="2.0"
+    )
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_by_admin_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("admin_users.id", ondelete="SET NULL"), nullable=True

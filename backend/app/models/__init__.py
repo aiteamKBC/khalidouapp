@@ -178,3 +178,13 @@ from app.models.job_description import (  # noqa: E402
     JobDescriptionRequest,
     JobDescriptionVersion,
 )
+from app.models.questionnaires import (  # noqa: E402
+    AssessmentAiCriteria,
+    AssessmentPeriod,
+    AssessmentPeriodFigure,
+    AssessmentPeriodParticipation,
+    AssessmentPeriodReading,
+    AssessmentPeriodScore,
+    AssessmentPersonalAnalysis,
+    AssessmentSchedule,
+)

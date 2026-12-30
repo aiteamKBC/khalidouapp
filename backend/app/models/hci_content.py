@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,6 +35,13 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         CheckConstraint(
             "result_release in ('automatic','hr_review')", name="ck_hci_instrument_result_release"
+        ),
+        CheckConstraint(
+            "family is null or family in ('company','person')", name="ck_hci_instrument_family"
+        ),
+        CheckConstraint(
+            "family_group is null or family_group in ('profile','checkin')",
+            name="ck_hci_instrument_family_group",
         ),
     )
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
@@ -83,6 +91,13 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Spec 021: exits from the exam page allowed before the exam is submitted
     # automatically (1 to 10). None = count only, never submit.
     exam_exit_limit: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Spec 024: which family a questionnaire belongs to, set by HR per test.
+    # company = about the company; person = about the person. NULL = not a questionnaire.
+    family: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Inside the person family: profile | checkin.
+    family_group: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Never sent to the AI or commented on (well-being, turnover intention).
+    ai_excluded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class HciContentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
