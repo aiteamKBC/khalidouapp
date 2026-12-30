@@ -408,6 +408,7 @@ def test_the_worker_loop_fills_the_month(world):
     world.attempt(asked, world.h.employees["visible"].id, now.isoformat(), {"Pay": 6})
     result = data(world.h.request("POST", "/maintenance"))
     assert result["questionnaire_months"]["updated"] == 1
+    assert result["questionnaire_readings"]["processed"] == {}
     assert figure(world, current_month(), js, "Pay") == (6.0, 1, (0, 1, 0))
 
 

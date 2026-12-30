@@ -65,7 +65,11 @@ function SurveyCard({ t }: { t: OverviewStrings }) {
             {s.participation(current.participation_count, current.eligible_count)},{" "}
             {s.responses(current.response_count)}.
           </p>
-          <Link to="/assessments/schedule" className="mt-2 inline-block text-sm underline">
+          <Link
+            to="/assessments/schedule"
+            search={{ tab: "survey" }}
+            className="mt-2 inline-block text-sm underline"
+          >
             {s.openSchedule}
           </Link>
         </div>

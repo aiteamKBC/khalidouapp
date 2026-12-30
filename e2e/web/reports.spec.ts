@@ -715,7 +715,7 @@ test("survey insights: HR downloads PDF and HTML with the page's response counts
 
   const watch = watchPage(page);
   await signInAs(page, "hr");
-  await page.goto("/assessments/insights");
+  await page.goto("/assessments/insights?source=survey");
   await expect(page.getByText(/read with care/i).first()).toBeVisible();
   // The page's own table shows the company row count the file must carry.
   const companyRow = page.getByRole("row").filter({ hasText: "Whole company" });

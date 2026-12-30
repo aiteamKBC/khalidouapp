@@ -225,7 +225,11 @@ function FixedRuleRow({ row, canSchedule }: { row: FixedRow; canSchedule: boolea
       </TableCell>
       <TableCell className="text-right">
         {canSchedule ? (
-          <Link to="/assessments/schedule" className="text-sm underline underline-offset-4">
+          <Link
+            to="/assessments/schedule"
+            search={{ tab: "survey" }}
+            className="text-sm underline underline-offset-4"
+          >
             Schedule
           </Link>
         ) : null}

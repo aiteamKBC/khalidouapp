@@ -123,15 +123,17 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
     from app.services.assessment_plans import run_monthly
     from app.services.assessment_survey_reading import run_due as run_survey_readings
 
-    # Spec 024: month snapshots (backfill, recompute, freeze).
-    from app.services import assessment_periods
+    # Spec 024: month snapshots (backfill, recompute, freeze), then their AI readings.
+    from app.services import assessment_period_reading, assessment_periods
 
     months = assessment_periods.run_due(db, context.admin.company_id)
+    month_readings = assessment_period_reading.run_due(db, context.admin.company_id)
     plans = run_monthly(db, context.admin.company_id, current, limit=2)
     return {
         "development_plans": plans,
         "survey_readings": run_survey_readings(db, context.admin.company_id),
         "questionnaire_months": months,
+        "questionnaire_readings": month_readings,
         "recurrence": cycles,
         "notifications_created": len(reminders),
         "attempts_expired": len(expired),
@@ -145,6 +147,7 @@ def maintain(db: Session, context: HciContext, limit: int = 100):
             plans.get("more_work_likely")
             or (open_track.get("assignment_rules") or {}).get("more_work_likely")
             or months.get("more_work_likely")
+            or month_readings.get("more_work_likely")
             or cycles.get("created")
             or cycles.get("missed_windows")
             or len(expired) == limit

@@ -599,6 +599,14 @@ def _run_month(db: Session, company_id: UUID, period: date, current: datetime) -
     row.computed_at, row.needs_recompute = current, False
     if ending:
         row.frozen_at = current
+        db.flush()
+        from app.services import assessment_period_reading
+
+        try:
+            with db.begin_nested():
+                assessment_period_reading.queue_month(db, company_id, period, current)
+        except Exception as error:  # noqa: BLE001 - a month is final with or without a reading
+            logger.warning("questionnaire readings not queued: %s", type(error).__name__)
     db.commit()
     return "frozen" if ending else "updated"
 

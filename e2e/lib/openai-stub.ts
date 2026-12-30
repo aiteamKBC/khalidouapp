@@ -65,6 +65,38 @@ function reportBody(language: string) {
   };
 }
 
+// Spec 024: the personal analysis, the month reading and the team mix reading.
+function personalBody(ar: boolean) {
+  return ar
+    ? {
+        overview: "تميل النتائج إلى الفضول وتنظيم العمل، مع ارتياح للمهام الواضحة.",
+        strengths: ["تنظيم العمل وإنهاء المهام.", "الاهتمام بالتعلم."],
+        working_style: "يفيد العمل على مراحل واضحة مع وقت كافٍ للتركيز.",
+        suits_him: ["مهام تحتاج إلى بحث وتحليل.", "بيئة عمل هادئة ومنظمة."],
+        growth_areas: ["عرض الأفكار أمام مجموعة أكبر."],
+        next_steps: ["اختيار مهارة واحدة للتدريب هذا الشهر.", "طلب ملاحظات بعد كل عرض قصير."],
+        changes: "لا يوجد تحليل سابق للمقارنة.",
+      }
+    : {
+        overview: "The results lean towards curiosity and organised work, with comfort in clear tasks.",
+        strengths: ["Organising work and finishing tasks.", "Interest in learning."],
+        working_style: "Working in clear stages with time to focus is likely to help.",
+        suits_him: ["Tasks that need research and analysis.", "A calm and organised workplace."],
+        growth_areas: ["Presenting ideas to a larger group."],
+        next_steps: ["Choose one skill to practise this month.", "Ask for feedback after each short talk."],
+        changes: "There is no earlier analysis to compare with.",
+      };
+}
+
+function readingBody(ar: boolean, mix: boolean) {
+  const line = (en: string, arabic: string) => [ar ? arabic : en];
+  const summary = ar ? "صورة مستقرة مع تغير واضح في موضوعين." : "A steady picture with a clear change in two topics.";
+  const watch = line("Keep an eye on support from managers.", "متابعة الدعم من المديرين.");
+  return mix
+    ? { summary, strengths: line("Organised and curious.", "تنظيم وفضول."), gaps: line("Few people lean towards sales work.", "قلة الميل إلى أعمال البيع."), watch }
+    : { summary, changes: line("Recognition rose.", "ارتفع التقدير."), stands_out: line("Answers on fairness are split.", "الإجابات عن العدالة منقسمة."), watch };
+}
+
 function reply(res: http.ServerResponse, content: string) {
   res.writeHead(200, { "content-type": "application/json" });
   res.end(
@@ -119,6 +151,15 @@ const server = http.createServer((req, res) => {
     if (request?.response_format?.json_schema?.name === "assessment_report") {
       const language = /"report_language":\s*"(en|ar)"/.exec(text)?.[1] ?? "en";
       reply(res, JSON.stringify(reportBody(language)));
+      return;
+    }
+    const schema = request?.response_format?.json_schema?.name;
+    if (schema === "personal_analysis") {
+      reply(res, JSON.stringify(personalBody(/"output_language":\s*"ar"/.test(text))));
+      return;
+    }
+    if (schema === "questionnaire_reading") {
+      reply(res, JSON.stringify(readingBody(text.includes("natural Modern Standard Arabic"), text.includes("mix of working traits"))));
       return;
     }
     const match = /"output_language":\s*"(en|ar|both)"/.exec(text);

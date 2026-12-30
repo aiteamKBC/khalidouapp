@@ -12,6 +12,7 @@ from app.api.v1 import (
     assessments_corrections,
     assessments_exam,
     assessments_exports,
+    assessments_insights,
     assessments_logs,
     assessments_open,
     assessments_plans,
@@ -94,6 +95,7 @@ api_router.include_router(assessments_rules.router)
 api_router.include_router(assessments_schedules.router)
 # Spec 024: primary teams, monthly company insights and team analysis (HR only).
 api_router.include_router(assessments_team_placement.router)
+api_router.include_router(assessments_insights.router)
 # Spec 014 candidate assessments (CANDIDATES_ENABLED; see its contracts.md).
 api_router.include_router(assessments_candidates.router)
 # Spec 016 assessment report and AI manager summary (HR only).

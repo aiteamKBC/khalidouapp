@@ -1021,7 +1021,9 @@ def list_actions(
 ) -> list[dict]:
     access.require("assessments.survey.insights")
     query = select(AssessmentSurveyAction).where(
-        AssessmentSurveyAction.company_id == access.admin.company_id
+        AssessmentSurveyAction.company_id == access.admin.company_id,
+        # Spec 024: findings of the named questionnaires have their own list.
+        AssessmentSurveyAction.period.is_(None),
     )
     if window_id is not None:
         query = query.where(AssessmentSurveyAction.window_id == window_id)
