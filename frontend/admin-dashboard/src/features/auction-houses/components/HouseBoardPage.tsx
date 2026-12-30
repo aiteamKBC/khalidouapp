@@ -1,3 +1,4 @@
+import { lastLook } from "../kit/column-look";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Bar } from "../kit/hero";
 import { useText } from "../kit/i18n";
@@ -17,7 +18,7 @@ import { TaskPanel } from "./TaskPanel";
 /** One house at work: who it belongs to in one line, then its columns. */
 export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: string }) {
   const { t, l } = useText();
-  const { notify } = useAuction();
+  const { notify, status } = useAuction();
   const navigate = useNavigate();
   const board = useBoard(houseId);
   const refresh = useRefreshAuction();
@@ -79,6 +80,14 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
         cards.length ? (
           <ManagerBoard
             columns={board.data.columns}
+            counts={board.data.counts}
+            onColumn={(column) =>
+              void navigate({
+                to: "/auction-houses/$houseId/column/$columnId",
+                params: { houseId, columnId: column.id },
+                search: { show: lastLook(status.account_id) },
+              })
+            }
             cards={cards}
             soonHours={house.closing_soon_hours}
             onOpen={(card) => void show(card.id)}

@@ -2,11 +2,13 @@
  *  employee token. */
 import { apiFetch, apiFile, apiImageFile, withQuery } from "@/api/client";
 import { save } from "./save-file";
+import { columnQuery } from "../model/column-page";
 import { toHouseError } from "../model/errors";
 import type {
   Accepted,
   AuctionDetail,
   Auctions,
+  ColumnPage,
   EmployeeClient,
   EmployeeStatus,
   Focus,
@@ -85,6 +87,10 @@ export function portalClient(token: string): EmployeeClient {
       download(auction(id, `/bid/files/${part(fileId)}`), fileName),
     place: (id) => call<Place>(`/place/${part(id)}`),
     work: (houseId) => call<MyWork>(withQuery("/work", { house_id: houseId })),
+    column: (houseId, columnId, wanted, start) =>
+      call<ColumnPage>(
+        `/houses/${part(houseId)}/columns/${part(columnId)}${columnQuery(wanted, start)}`,
+      ),
     task: (id) => call<TaskDetail>(task(id)),
     move: (id, columnId) => call<TaskDetail>(task(id, "/move"), "POST", { column_id: columnId }),
     setFocus: async (taskId) => {

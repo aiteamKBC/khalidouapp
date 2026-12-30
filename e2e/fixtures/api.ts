@@ -12,7 +12,7 @@ export type Seed = {
   admins: Record<"super" | "hr" | "lead" | "custom" | "mona" | "omar", SeedPerson>;
   teams: Record<"a" | "b", { id: string; name: string }>;
   employees: Record<
-    "day" | "late" | "other" | "archive" | "nour" | "yara" | "karim" | "salma" | "tarek" | "huda" | "omar",
+    "day" | "late" | "other" | "archive" | "nour" | "yara" | "karim" | "salma" | "tarek" | "huda" | "laila" | "omar",
     SeedPerson
   >;
   houses?: Record<"design" | "ai", { id: string; name: string; tasks: Record<string, any> }>;

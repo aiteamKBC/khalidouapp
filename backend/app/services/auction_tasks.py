@@ -21,6 +21,7 @@ from app.domain.auction_houses.board import (
     column_for,
     refusal,
 )
+from app.domain.auction_houses.column_list import Wanted
 from app.models import (
     AdminUser,
     AuctionHouse,
@@ -38,6 +39,7 @@ from app.schemas.auction_houses import (
     MetricScore,
 )
 from app.services import (
+    auction_columns,
     auction_bids,
     auction_delivery,
     auction_failure,
@@ -117,13 +119,15 @@ REFUSALS = {
 def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
     house = get_managed_house(db, admin, house_id)
     values = auction_settings.values_for(db, admin.company_id, house_id=house.id)
-    rows = card_rows(
+    ids, counts = auction_columns.first_cards(
         db,
+        values,
         Task.house_id == house.id,
         Task.company_id == admin.company_id,
         still_shown({house.id: values}),
         auction_lots.not_settled(),
     )
+    rows = card_rows(db, Task.id.in_(ids)) if ids else []
     holders = auction_houses.people(
         db,
         admin.company_id,
@@ -133,6 +137,8 @@ def board(db: Session, admin: AdminUser, house_id: UUID) -> dict[str, Any]:
     return {
         "house": auction_houses.house_card(db, admin, house),
         "columns": values["board.columns"],
+        # Of every column in full. The cards are only its first ones.
+        "counts": counts,
         # Managers decide; only the holder drags.
         "cards": cards(
             db,
@@ -176,6 +182,7 @@ def employee_status(db: Session, employee: Employee) -> dict[str, Any]:
     )
     return {
         "enabled": True,
+        "employee_id": str(employee.id),
         "house_count": house_count,
         "work_count": db.scalar(
             select(func.count())
@@ -225,12 +232,16 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
     )
     badges = auction_houses.badges(db, houses)
     scope = [works_on(employee), still_shown(values)]
+    counts: dict[str, int] = {}
     if house_id is not None:
-        scope.append(Task.house_id == house_id)
+        ids, counts = auction_columns.first_cards(
+            db, values[house_id], *scope, Task.house_id == house_id
+        )
+        scope = [Task.id.in_(ids)]
     # A house that appeared between two queries is left for the next refresh.
     rows = [
         row
-        for row in card_rows(db, *scope, by_deadline=house_id is None)
+        for row in card_rows(db, *scope)
         if row.house_id in values
     ]
     waiting = waiting_among(db, employee.company_id, rows, values)
@@ -242,6 +253,8 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
     return {
         "houses": [badge(badges[house.id]) for house in houses],
         "columns": values[house_id]["board.columns"] if house_id is not None else [],
+        # One house: every column in full, while the cards are only its first ones.
+        "counts": counts,
         "cards": cards(
             db,
             employee.company_id,
@@ -260,6 +273,18 @@ def work(db: Session, employee: Employee, house_id: UUID | None = None) -> dict[
         "review_count": auction_reviews.waiting_count(db, employee),
         "focus": auction_tracking.focus(db, employee),
     }
+
+
+def column(
+    db: Session, employee: Employee, house_id: UUID, column_id: str, wanted: Wanted, start: int
+) -> dict[str, Any]:
+    """One column of a house in full: only this person's own work, as on their board."""
+    house = db.scalar(
+        select(AuctionHouse).where(AuctionHouse.id == house_id, _employee_houses(employee))
+    )
+    if house is None:
+        raise ApiError("HOUSE_NOT_FOUND", "This house was not found.", 404)
+    return auction_columns.for_employee(db, employee, house, column_id, wanted, start)
 
 
 # ---- giving work ---------------------------------------------------------------------

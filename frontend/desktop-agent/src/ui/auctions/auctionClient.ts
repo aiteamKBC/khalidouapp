@@ -1,8 +1,10 @@
+import { columnQuery } from "../../../../admin-dashboard/src/features/auction-houses/model/column-page.ts";
 import { HouseError } from "../../../../admin-dashboard/src/features/auction-houses/model/types.ts";
 import type {
   Accepted,
   AuctionDetail,
   Auctions,
+  ColumnPage,
   EmployeeClient,
   EmployeeStatus,
   HouseNotices,
@@ -97,6 +99,8 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     openBidFile: (id, fileId, name) => save("bid", id, fileId, name),
     place: (id) => call<Place>("GET", `/place/${id}`),
     work: (houseId) => call<MyWork>("GET", houseId ? `/work?house_id=${houseId}` : "/work"),
+    column: (houseId, columnId, wanted, start) =>
+      call<ColumnPage>("GET", `/houses/${houseId}/columns/${encodeURIComponent(columnId)}${columnQuery(wanted, start)}`),
     task: (id) => call<TaskDetail>("GET", `/tasks/${id}`),
     move: (id, columnId) => change("POST", id, "move", { column_id: columnId }),
     addItem: (id, title) => change("POST", id, "checklist", { title }),

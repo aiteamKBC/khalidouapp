@@ -100,13 +100,16 @@ export function HouseSwitch({
   houses,
   value,
   onChange,
+  least = 2,
 }: {
   houses: HouseBadge[];
   value: string;
   onChange: (id: string) => void;
+  /** From how many houses there is something to choose. My work has a board to open even for one. */
+  least?: number;
 }) {
   const { t, l } = useText();
-  if (houses.length < 2) return null;
+  if (houses.length < least) return null;
   return (
     <div className="house-switch" role="group" aria-label={t("Choose a house", "اختيار الدار")}>
       <button

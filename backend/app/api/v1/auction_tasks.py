@@ -6,10 +6,10 @@ Rules, scope and what each person may see live in ``app.services.auction_tasks``
 """
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from app.api.hci_cache import no_store
 from app.api.multipart import read_json, uploads
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
+from app.domain.auction_houses.column_list import Wanted
 from app.models import Employee
 from app.schemas.auction_houses import (
     ArchiveTask,
@@ -35,7 +36,7 @@ from app.schemas.auction_houses import (
     MoveTask,
     UnblockTask,
 )
-from app.services import auction_failure, auction_task_form, auction_tasks
+from app.services import auction_columns, auction_failure, auction_task_form, auction_tasks
 from app.services import auction_task_parts as parts
 from app.services.auction_files import written_files
 from app.services.auction_scope import require_enabled
@@ -44,6 +45,39 @@ from app.services.auction_task_views import detail
 from app.services.task_attachments import MAX_TASK_ATTACHMENT_BYTES
 
 ENABLED = [Depends(require_enabled), Depends(no_store)]
+
+
+def column_wanted(
+    q: Annotated[str, Query(max_length=200)] = "",
+    holder: Annotated[UUID | Literal["none"] | None, Query()] = None,
+    label: Annotated[str | None, Query(max_length=40)] = None,
+    priority: Annotated[Literal["low", "medium", "high", "urgent"] | None, Query()] = None,
+    due: Annotated[Literal["overdue", "week"] | None, Query()] = None,
+    blocked: Annotated[bool, Query()] = False,
+    kind: Annotated[Literal["single", "bulk", "part", "routine"] | None, Query()] = None,
+    sort: Annotated[
+        Literal["task", "holder", "points", "deadline", "priority", "labels", "kind", "status"]
+        | None,
+        Query(),
+    ] = None,
+    descending: Annotated[bool, Query()] = False,
+) -> Wanted:
+    return Wanted(
+        text=q,
+        holder=None if holder is None else str(holder),
+        label=label,
+        priority=priority,
+        due=due,
+        blocked=blocked,
+        kind=kind,
+        sort=sort,
+        descending=descending,
+    )
+
+
+ColumnWanted = Annotated[Wanted, Depends(column_wanted)]
+ColumnId = Annotated[str, Path(max_length=40)]
+Start = Annotated[int, Query(ge=0, le=100_000)]
 
 
 def _saved(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
@@ -184,6 +218,20 @@ def board(house_id: UUID, db: Database, admin: LinkedAdmin):
     return success_response(auction_tasks.board(db, admin, house_id))
 
 
+@router.get("/{house_id}/columns/{column_id}")
+def column(
+    house_id: UUID,
+    column_id: ColumnId,
+    db: Database,
+    admin: LinkedAdmin,
+    wanted: ColumnWanted,
+    start: Start = 0,
+):
+    return success_response(
+        auction_columns.for_manager(db, admin, house_id, column_id, wanted, start)
+    )
+
+
 @router.get("/{house_id}/form")
 def form(house_id: UUID, db: Database, admin: LinkedAdmin, task_id: Annotated[UUID | None, Query()] = None):
     return success_response(auction_task_form.form(db, admin, house_id, task_id))
@@ -224,6 +272,19 @@ def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
         house_id: Annotated[UUID | None, Query()] = None,
     ):
         return success_response(auction_tasks.work(db, employee, house_id))
+
+    @enabled.get("/houses/{house_id}/columns/{column_id}")
+    def column(
+        house_id: UUID,
+        column_id: ColumnId,
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+        wanted: ColumnWanted,
+        start: Start = 0,
+    ):
+        return success_response(
+            auction_tasks.column(db, employee, house_id, column_id, wanted, start)
+        )
 
     @enabled.post("/tasks/{task_id}/move")
     def move(

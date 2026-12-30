@@ -211,6 +211,21 @@ the manager can close it.
   The first five colours were tested together for colour blindness. Beyond
   those, the shape is what tells teams apart.
 
+## One column in full
+
+- A column draws its first cards (10, a house rule) and then one full-width button in the column's own colour:
+  **See more (N more)**. The number in the header is always the whole column.
+- The page is a working screen: the one-line header with crest, "All work in ..." and "Back to board". It uses the whole
+  width. One panel holds search, the switch between cards and list, the filters and the count; it fits one row of
+  filters at 980 px, so the first row of cards is in sight.
+- A filter in use has the accent colour around it. The count reads "15 of 150 tasks" and is spoken when it changes.
+- List: the headings are the buttons that sort. The arrow's place is kept, so nothing moves. Late dates and high
+  priorities are in the warning colour and in words. Narrow windows scroll the table, never the page.
+- New rows come in where the scroll ends, with a button for the keyboard. Nothing on screen jumps.
+- Tasks open in the same centred pop-up. No side panel.
+- In the tracker, **Manage houses** stands above the header beside the language, because it leads out of the person's
+  own work.
+
 ## Rebuild
 
 Run `npm ci --prefix frontend/admin-dashboard` first, then from this folder:

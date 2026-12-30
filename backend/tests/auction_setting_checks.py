@@ -45,6 +45,7 @@ from auction_setting_probes import (
     field,
     finished_five_days_ago,
     follows_the_tracker,
+    cards_drawn_of_seven,
     form_field,
     half_offered,
     half_points,
@@ -288,6 +289,7 @@ CHECKS: dict[str, Check] = {
         moved_to("testing"), ((columns(), "COLUMN_NOT_FOUND"), (columns("testing"), "ok"))
     ),
     "board.follow_working_on": Check(follows_the_tracker, ((True, "working"), (False, "held"))),
+    "board.column_cards": Check(cards_drawn_of_seven, ((5, 5), (6, 6), (10, 7))),
     "board.done_days": Check(finished_five_days_ago, ((2, False), (10, True), (None, True))),
     "leaderboard.visible_to": Check(opens("/leaderboard"), (("everyone", True), ("managers", False))),
     "statistics.visible_to": Check(reads_everyone, (("managers", False), ("everyone", True))),

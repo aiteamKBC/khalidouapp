@@ -1,5 +1,8 @@
 # Final test run: the running list
 
+**Since the final run (30 December 2026), written and not run yet:** the tests for columns with many tasks and for the
+tracker's screens. They are in the table "Columns and the tracker window" below. The numbers under "State" are from before.
+
 The owner decided on 27 Dec 2026 that no test is run during the milestones.
 After the last milestone, when the owner asks, every suite below is run and what
 fails is fixed. Until then this file lists every test file the feature adds or
@@ -30,7 +33,7 @@ The 34 end-to-end specs skipped with the feature off need points or auction hous
   `admin-navigation.test.ts`). The end-to-end projects ran with the feature off first, and the switched-off specs again
   after it had been on.
 - **The 17 scenarios of spec section 15:** `test_auction_acceptance.py` 1 to 9 and `test_auction_acceptance_work.py` 10
-  to 17. **The 103 settings:** `test_auction_settings.py` and `test_auction_settings_effect.py`.
+  to 17. **The settings (103 then, 104 now):** `test_auction_settings.py` and `test_auction_settings_effect.py`.
 - **Do the guards guard?** In a throwaway copy, another person's bid points were added to an employee's auction answer: 52
   cases of `test_auction_lot_sealed.py` failed. In another, `/attendance/daily` took the portal sign-in of a house
   manager: 2 cases of `test_auction_portal_managers.py` failed. The untouched copy passed all 191.
@@ -174,6 +177,21 @@ Manage houses opened from the portal (opened by hand in the local demo only).
 
 The end-to-end specs were written with the milestones and run on 29 Dec 2026, on and off.
 
+### Columns and the tracker window (30 December 2026), not run
+
+| File | What |
+|---|---|
+| `backend/tests/test_auction_columns.py` | new: the cap and counts, order, pages of 50, filters, kinds, who sees what, feature off |
+| `backend/tests/test_auction_settings.py`, `test_auction_settings_effect.py`, `auction_setting_checks.py`, `auction_setting_probes.py` | changed: `board.column_cards`, 104 settings |
+| `backend/tests/test_auction_sealed.py`, `test_auction_scope.py`, `test_auction_portal_managers.py`, `test_auction_veil.py` | changed: the two new addresses, their number of queries, and that the order does not tell a hidden price |
+| `frontend/admin-dashboard/src/features/auction-houses/column-page.test.ts` | new: address, filters, sorting, remembered view, words of a row |
+| `frontend/desktop-agent/tests/auctionBridge.test.ts` | changed: the new address and what it refuses |
+| `frontend/desktop-agent/tests/managerView.test.ts` | new: what the managers' view may load |
+| `e2e/web/auction-houses-columns.spec.ts` | new: 150 cards in one column in the dashboard and in the portal |
+| `e2e/desktop/auction-houses-screens.spec.ts` | new: 150 cards in the tracker; every screen for an employee in a house, in none, and a house manager without a dashboard account |
+| `backend/tests/test_auction_tasks.py` | changed: the counts beside the cards, the reader's id in the status |
+| `e2e/fixtures/houses.ts`, `e2e/fixtures/api.ts`, `scripts/test_khaliduo.py`, `scripts/quality_report.py` | changed: the invented column, one more person, the two specs in the stage and in what must have run |
+
 ## Commands
 
 From the repository root. Every suite runs in full, because shared task,
@@ -245,7 +263,7 @@ them. To run only them, build the tracker (`e2e/README.md`), then:
 cd e2e
 node lib/up.ts
 node lib/houses.ts on
-E2E_REUSE_STACK=1 npx playwright test web/auction-houses.spec.ts web/auction-houses-work.spec.ts web/auction-houses-points.spec.ts web/auction-houses-pages.spec.ts desktop/auction-houses.spec.ts
+E2E_REUSE_STACK=1 npx playwright test web/auction-houses.spec.ts web/auction-houses-work.spec.ts web/auction-houses-points.spec.ts web/auction-houses-pages.spec.ts web/auction-houses-columns.spec.ts desktop/auction-houses.spec.ts desktop/auction-houses-screens.spec.ts
 node lib/houses.ts off
 E2E_REUSE_STACK=1 npx playwright test auction-houses-off web/task-delivery.spec.ts desktop/task-inbox.spec.ts
 node lib/down.ts

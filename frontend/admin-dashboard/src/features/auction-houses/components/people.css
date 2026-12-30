@@ -382,6 +382,8 @@
   justify-content: safe center;
   padding: 4px 28px 8px;
   overflow-x: auto;
+  /* The chosen page is scrolled into sight; a bar under the names would only take their room. */
+  scrollbar-width: none;
   background: var(--ah-surface);
 }
 .house-form .input,
@@ -528,4 +530,9 @@
 /* The row of views already leads there. */
 .ah .slim .hero .row > a.btn:not(.btn-solid) {
   display: none;
+}
+@container stage (max-width: 1000px) {
+  .ah .slim-views a {
+    padding: 0 10px;
+  }
 }

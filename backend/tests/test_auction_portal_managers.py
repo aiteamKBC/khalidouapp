@@ -60,6 +60,7 @@ TEXT = "text/plain"
 # Every GET route of the managers. With an id: of one house, so another house's is not found.
 SCOPED = [
     "/{house_id}/board",
+    "/{house_id}/columns/c2",
     "/{house_id}/form",
     "/{house_id}/form?task_id={task_id}",
     "/{house_id}/routines",
@@ -141,7 +142,8 @@ def two(h):
 
 def test_every_get_route_is_in_the_lists_above():
     listed = {
-        ("GET", plain(path.partition("?")[0])) for path in [*SCOPED, *LISTS, *ADMINS_ONLY]
+        ("GET", plain(path.partition("?")[0].replace("/columns/c2", "/columns/{column_id}")))
+        for path in [*SCOPED, *LISTS, *ADMINS_ONLY]
     }
     assert {(method, path) for method, path in app_routes(API) if method == "GET"} == listed
 

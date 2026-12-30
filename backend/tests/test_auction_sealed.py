@@ -227,6 +227,7 @@ PORTAL_ONLY, AGENT_ONLY = "portal", "agent"
 WALK = [
     ("GET", "/status", None, None),
     ("GET", "/work", None, None),
+    ("GET", "/houses/{house_id}/columns/{column_id}", None, None),
     ("GET", "/focus", None, None),
     ("PUT", "/focus", {"json": {"task_id": None}}, PORTAL_ONLY),
     ("GET", "/notices", None, AGENT_ONLY),
@@ -314,7 +315,7 @@ def addresses(world, path):
         yield path.format(
             task_id=world.task_id, item_id=world.item_id, attachment_id=world.brief_id,
             file_id=file_id, employee_id=SOME_ID, ticket_id=SOME_ID, submission_id=SOME_ID,
-            shot_id=SOME_ID,
+            shot_id=SOME_ID, house_id=world.h.house, column_id="c2",
         )  # fmt: skip
 
 
@@ -568,6 +569,7 @@ DASHBOARD = [
     ("GET", "/settings/history", None),
     ("PATCH", "/{house_id}", None),
     ("GET", "/{house_id}/board", None),
+    ("GET", "/{house_id}/columns/{column_id}", None),
     ("GET", "/{house_id}/form", None),
     ("POST", "/{house_id}/tasks", None),
     ("GET", "/{house_id}/routines", None),

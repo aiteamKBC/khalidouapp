@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { columnQuery } from "../../admin-dashboard/src/features/auction-houses/model/column-page.ts";
 import { HouseError } from "../../admin-dashboard/src/features/auction-houses/model/types.ts";
 import {
   auctionFailure,
@@ -27,6 +28,10 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", "/status"],
     ["GET", "/work"],
     ["GET", `/work?house_id=${item}`],
+    ["GET", `/houses/${item}/columns/c2`],
+    ["GET", `/houses/${item}/columns/c_2-a?start=50`],
+    ["GET", `/houses/${item}/columns/c2${columnQuery({ q: "أحمر & (1)", holder: task, label: "a/b", priority: "high", due: "week", blocked: true, kind: "part", sort: "status", descending: true }, 100)}`],
+    ["GET", `/houses/${item}/columns/c2?holder=none`],
     ["GET", `/tasks/${task}`],
     ["POST", `/tasks/${task}/move`, { column_id: item }],
     ["POST", `/tasks/${task}/checklist`, { title: "Check" }],
@@ -98,6 +103,17 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", "https://example.com/status"],
     ["GET", "/status", { a: 1 }],
     ["POST", `/tasks/${task}/comments`],
+    // A column's page: its own words only.
+    ["GET", `/houses/${item}/columns/../x`],
+    ["GET", `/houses/x/columns/c2`],
+    ["GET", `/houses/${item}/columns/c2?`],
+    ["GET", `/houses/${item}/columns/c2?sort=price`],
+    ["GET", `/houses/${item}/columns/c2?q=a#b`],
+    ["GET", `/houses/${item}/columns/c2?q=a&house_id=${task}`],
+    ["GET", `/houses/${item}/columns/c2?holder=ana`],
+    ["POST", `/houses/${item}/columns/c2`, {}],
+    // The managers' own.
+    ["GET", `/${item}/columns/c2`],
     // A bid and its files have their own channel, and files are saved through the save dialog.
     ["POST", `/auctions/${task}/bid`, { points: 5 }],
     ["GET", `/auctions/${task}/attachments/${item}/file`],

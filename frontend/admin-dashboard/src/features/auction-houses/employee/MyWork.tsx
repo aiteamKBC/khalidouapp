@@ -1,3 +1,4 @@
+import { lastLook } from "../kit/column-look";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { HouseSwitch } from "../kit/auction";
 import { useText } from "../kit/i18n";
@@ -17,7 +18,9 @@ import type {
   TaskDetail,
 } from "../model/types";
 import { emptyHandIn, type HandIn } from "../model/handing-in";
+import { countsAfter, type ColumnPlace } from "../model/column-page";
 import { cardFrom, columnOf, groupByHouse, isOwnMove, replaceCard } from "../model/work";
+import { ColumnScreen } from "./ColumnScreen";
 import { HouseBoard, TaskCard } from "./HouseBoard";
 import { TaskBody } from "./TaskBody";
 import { HandInForm, WorkDelivery } from "./WorkDelivery";
@@ -46,6 +49,10 @@ export function MyWork({
   onCount,
   onWork,
   onShare,
+  me,
+  manages,
+  place,
+  onPlace,
 }: {
   client: EmployeeClient;
   /** This view is the one on screen. */
@@ -66,12 +73,20 @@ export function MyWork({
   /** Every fresh mixed list, for what the other screens need from it. */
   onWork: (work: Work) => void;
   onShare: (taskId: string) => void;
+  me: string;
+  /** They run houses without being in one: what to say when there is nothing of their own. */
+  manages: boolean;
+  /** The column on a page of its own, in place of the board. */
+  place: ColumnPlace | null;
+  onPlace: (next: ColumnPlace | null, step: "push" | "replace") => void;
 }) {
   const { t, l, count } = useText();
   const page = useRef<HTMLDivElement>(null);
   const [views, setViews] = useState<Record<string, Work>>({});
   const [failures, setFailures] = useState<Record<string, Name | null>>({});
-  const [chosen, setChosen] = useState(ALL);
+  const [chosen, setChosen] = useState(place?.houseId ?? ALL);
+  /** Goes up when a task was changed here, for the column's page. */
+  const [touched, setTouched] = useState(0);
   const [open, setOpen] = useState<Shown | null>(null);
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [detailFailure, setDetailFailure] = useState<Name | null>(null);
@@ -80,6 +95,26 @@ export function MyWork({
   const [written, setWritten] = useState<Record<string, HandIn>>({});
 
   const every = views[ALL];
+  // The page of a column starts at its top, and leaving it leads back to the button that opened it.
+  const at = place && `${place.houseId}/${place.columnId}`;
+  const wasAt = useRef<string | null>(null);
+  useEffect(() => {
+    const before = wasAt.current;
+    wasAt.current = at;
+    if (at === before) return;
+    if (at) {
+      if ((page.current?.getBoundingClientRect().top ?? 0) < 0) page.current?.scrollIntoView();
+      page.current?.focus({ preventScroll: true });
+    } else if (before) {
+      const column = before.slice(before.indexOf("/") + 1);
+      page.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(column)}"]`)?.focus();
+    }
+  }, [at]);
+  // The page of a column leads back to its own house's board.
+  const placeHouse = place?.houseId;
+  useEffect(() => {
+    if (placeHouse) setChosen(placeHouse);
+  }, [placeHouse]);
   // A house that is gone from the list falls back to the mixed view.
   const houseId = every?.houses.some((one) => one.id === chosen) ? chosen : ALL;
   const view = views[houseId];
@@ -190,10 +225,21 @@ export function MyWork({
   const putCard = (card: Card) =>
     setViews((all) =>
       Object.fromEntries(
-        Object.entries(all).map(([key, one]) => [
-          key,
-          { ...one, cards: replaceCard(one.cards, card) },
-        ]),
+        Object.entries(all).map(([key, one]) => {
+          const before = one.cards.find((other) => other.id === card.id);
+          return [
+            key,
+            {
+              ...one,
+              cards: replaceCard(one.cards, card),
+              counts: countsAfter(
+                one.counts ?? {},
+                before && columnOf(before, one.columns)?.id,
+                before && columnOf(card, one.columns)?.id,
+              ),
+            },
+          ];
+        }),
       ),
     );
   const putFocus = (focus: Focus) =>
@@ -203,6 +249,7 @@ export function MyWork({
   const accept = (fresh: TaskDetail) => {
     newest.current = {};
     putCard(cardFrom(fresh));
+    setTouched((n) => n + 1);
     if (shown.current.openId === fresh.id) setDetail(fresh);
   };
 
@@ -292,11 +339,11 @@ export function MyWork({
     },
     [refresh],
   );
-  const show = (card: Card) =>
+  const show = (card: Card, house?: HouseBadge) =>
     openTask({
       id: card.id,
       title: card.title,
-      house: every?.houses.find((one) => one.id === card.house_id) ?? UNKNOWN_HOUSE,
+      house: house ?? every?.houses.find((one) => one.id === card.house_id) ?? UNKNOWN_HOUSE,
     });
   // Asked for from outside: a notification, or an auction just won, so the list may not hold it yet.
   const answered = useRef(wanted);
@@ -324,8 +371,18 @@ export function MyWork({
 
   /* ---------- drawing ---------- */
   const house = every?.houses.find((one) => one.id === houseId);
+  // A house's board may draw only the first cards of a long column.
+  const held =
+    view &&
+    (houseId === ALL
+      ? view.cards.length
+      : view.columns.reduce(
+          (sum, column) =>
+            sum + (column.meaning === "auction" ? 0 : (view.counts?.[column.id] ?? 0)),
+          0,
+        ) || view.cards.length);
   const amount =
-    view && count(view.cards.length, ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"]);
+    held !== undefined && count(held, ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"]);
   const failure = failures[houseId] ?? failures[ALL];
 
   let body: ReactNode;
@@ -340,6 +397,18 @@ export function MyWork({
       />
     ) : (
       <Loading board={houseId !== ALL} strip={!every} />
+    );
+  } else if (every.houses.length === 0 && every.cards.length === 0 && manages) {
+    body = (
+      <Empty
+        art="banners"
+        title={t("You manage houses and work in none", "أنت تدير دورًا ولا تعمل في أي منها")}
+      >
+        {t(
+          "Open the houses you run with Manage houses. Tasks given to you would appear here.",
+          "افتح الدور التي تديرها من «إدارة الدور». وأي مهمة تُسند إليك ستظهر هنا.",
+        )}
+      </Empty>
     );
   } else if (every.houses.length === 0 && every.cards.length === 0) {
     body = (
@@ -391,8 +460,15 @@ export function MyWork({
     body = (
       <HouseBoard
         columns={columns}
+        counts={view.counts ?? {}}
         cards={view.cards}
-        onOpen={show}
+        onOpen={(card) => show(card)}
+        onColumn={(column) =>
+          onPlace(
+            { houseId: house.id, columnId: column.id, search: { show: lastLook(me) } },
+            "push",
+          )
+        }
         onMove={(card, column) => void move(card, column, columns, house)}
         onRefused={(reason) =>
           notify({
@@ -434,38 +510,57 @@ export function MyWork({
   }
 
   return (
-    <div className="page my-work" ref={page}>
-      <Bar
-        {...(house ? { house } : { icon: <Landmark size={24} /> })}
-        title={house ? l(house.name) : t("My work", "أعمالي")}
-        fact={house && amount ? t(`My work, ${amount}`, `أعمالي، ${amount}`) : amount}
-      >
-        {every && <HouseSwitch houses={every.houses} value={houseId} onChange={setChosen} />}
-        {tabs}
-      </Bar>
-      {above}
-      {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && (
-        <Now
-          work={every}
-          requests={requests}
-          onRequest={onRequest}
-          busy={switching}
-          onChoose={(id) => void choose(id)}
+    <div className={`page my-work${place ? " page-column" : ""}`} ref={page} tabIndex={-1}>
+      {place ? (
+        <ColumnScreen
+          key={`${place.houseId}/${place.columnId}`}
+          client={client}
+          me={me}
+          place={place}
+          active={active}
+          changed={touched + changed}
+          onSearch={(search) => onPlace({ ...place, search }, "replace")}
+          onBack={() => onPlace(null, "replace")}
           onOpen={show}
+          tabs={tabs}
         />
-      )}
-      {view && failure && (
-        <p className="work-stale" role="status">
-          {t(
-            "This could not be refreshed. You are seeing the last copy.",
-            "تعذّر التحديث. ما تراه هو آخر نسخة.",
+      ) : (
+        <>
+          <Bar
+            {...(house ? { house } : { icon: <Landmark size={24} /> })}
+            title={house ? l(house.name) : t("My work", "أعمالي")}
+            fact={house && amount ? t(`My work, ${amount}`, `أعمالي، ${amount}`) : amount}
+          >
+            {every && (
+              <HouseSwitch houses={every.houses} value={houseId} onChange={setChosen} least={1} />
+            )}
+            {tabs}
+          </Bar>
+          {above}
+          {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && (
+            <Now
+              work={every}
+              requests={requests}
+              onRequest={onRequest}
+              busy={switching}
+              onChoose={(id) => void choose(id)}
+              onOpen={show}
+            />
           )}
-          <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={() => void refresh()}>
-            {t("Try again", "حاول مرة أخرى")}
-          </Button>
-        </p>
+          {view && failure && (
+            <p className="work-stale" role="status">
+              {t(
+                "This could not be refreshed. You are seeing the last copy.",
+                "تعذّر التحديث. ما تراه هو آخر نسخة.",
+              )}
+              <Button kind="quiet" icon={<RefreshCw size={15} />} onClick={() => void refresh()}>
+                {t("Try again", "حاول مرة أخرى")}
+              </Button>
+            </p>
+          )}
+          {body}
+        </>
       )}
-      {body}
       {open ? (
         // The panel is a modal dialog, and anything outside it is covered, so results are shown inside.
         <Popup

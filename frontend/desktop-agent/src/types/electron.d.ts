@@ -514,6 +514,8 @@ declare global {
       auctionAsk: AuctionHost["auctionAsk"];
       auctionHandIn: AuctionHost["auctionHandIn"];
       auctionScreenshot: AuctionHost["auctionScreenshot"];
+      /** Signs the open managers' view in and loads it. */
+      auctionManage: (asked: { language: "en" | "ar"; look: "cards" | "list" }) => Promise<{ success: boolean }>;
       /** Something asked to open Work; `takeOpenWork` says what, once. */
       onOpenWork: (callback: () => void) => () => void;
       takeOpenWork: () => Promise<OpenWork | null>;

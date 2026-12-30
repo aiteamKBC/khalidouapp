@@ -1,5 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as api from "../api/houses";
+import { columnQuery } from "../model/column-page";
+import type { ColumnWanted } from "../model/types";
 import type { ArmsBody, HouseCreateBody, HouseUpdateBody } from "../model/requests";
 import { useHouseKeys } from "./keys";
 
@@ -39,6 +47,27 @@ export function useBoard(houseId: string) {
     refetchOnWindowFocus: true,
     refetchInterval: (query) =>
       query.state.data?.cards.some((card) => card.auction?.state === "open") ? LIVE_EVERY : false,
+  });
+}
+/** One column in full, 50 at a time. It lives under the board's key, so whatever refreshes the board refreshes it. */
+export function useColumn(houseId: string, columnId: string, wanted: ColumnWanted) {
+  const keys = useHouseKeys();
+  return useInfiniteQuery({
+    queryKey: [...keys.board(houseId), "column", columnId, columnQuery(wanted)],
+    queryFn: ({ pageParam, signal }) =>
+      api.readColumn(houseId, columnId, wanted, pageParam, signal),
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next,
+    // Typing in the search keeps the last answer on screen until the next one is here.
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.cards.some((card) => card.auction?.state === "open"),
+      )
+        ? LIVE_EVERY
+        : false,
   });
 }
 export function useDirectory(enabled = true) {

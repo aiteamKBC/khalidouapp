@@ -196,7 +196,7 @@ export default function EmployeeWorkspace({
   const entryWork = useRef(
     entryView === "request-task"
       ? { taskId: null, type: "ask" }
-      : entryView === "house-work" || (!entryView && entryTask)
+      : entryView === "house-work" || (!entryView && (entryTask || entry.has("column")))
         ? { taskId: entryTask, type: undefined }
         : null,
   );

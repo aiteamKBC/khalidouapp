@@ -1176,6 +1176,21 @@ SETTINGS = (
         none=T("Always", "دائمًا"),
     ),
     Setting(
+        key="board.column_cards",
+        group="board",
+        kind="number",
+        label=T("Cards shown in a column", "البطاقات المعروضة في العمود"),
+        default=10,
+        levels=HOUSE_LEVELS,
+        help=T(
+            "A longer column has a button that opens all of its work on a page of its own.",
+            "العمود الأطول من ذلك يظهر فيه زر يفتح كل أعماله في صفحة خاصة به.",
+        ),
+        unit=T("cards", "بطاقات"),
+        minimum=5,
+        maximum=30,
+    ),
+    Setting(
         key="leaderboard.visible_to",
         group="visibility",
         kind="choice",

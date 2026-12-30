@@ -159,7 +159,7 @@ def weekly(h, managers_bid):
 
 def walk(h, actor, *task_ids, routine_id=None):
     """Every answer of the dashboard that could tell what the work cost, by path."""
-    paths = ["", f"/{h.house}/board", f"/{h.house}/form", f"/{h.house}/routines", "/reviews"]
+    paths = ["", f"/{h.house}/board", f"/{h.house}/columns/c2?sort=points", f"/{h.house}/form", f"/{h.house}/routines", "/reviews"]
     for task_id in task_ids:
         paths += [f"/tasks/{task_id}", f"/tasks/{task_id}/bids", f"/reviews/{task_id}"]
     if routine_id:
@@ -231,6 +231,22 @@ def test_the_card_and_the_task_say_that_the_points_are_hidden(h, photos):
     )  # fmt: skip
     # An ordinary task beside it is not touched.
     assert not is_hidden(h, give(h, title="Other"))
+
+
+def test_the_order_of_a_column_does_not_tell_a_hidden_price(h, photos):
+    """Between 5 and 90 points it would say how much it is, whichever way the column is read."""
+    small, large = give(h, title="Small", points=5), give(h, title="Large", points=90)
+
+    def order(actor, *, descending):
+        asked = f"/{h.house}/columns/c2?sort=points&descending={str(descending).lower()}"
+        return [card["id"] for card in data(dash(h, "GET", asked, actor))["cards"]]
+
+    assert order("lead", descending=False) == [small, large, photos.piece]
+    assert order("lead", descending=True) == [large, small, photos.piece]
+    # Whoever may read the price has it in its place.
+    assert order("hr", descending=True).index(photos.piece) != 2 or (
+        order("hr", descending=False).index(photos.piece) != 2
+    )
 
 
 def test_the_delivery_shows_that_it_was_accepted_and_no_amount(h, photos):

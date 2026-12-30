@@ -193,6 +193,10 @@ export const EMPLOYEE_GUIDE: Chapter<EmployeeChapterId>[] = [
             "اضغط [[ابدأ العمل]]. يمكنك أيضًا اختيار دار واحدة وسحب البطاقة إلى العمود التالي.",
           ),
           say(
+            "A long column shows its first tasks. Press [[See more]] under them for all of it, as cards or as a list you can search, filter and sort.",
+            "يعرض العمود الطويل أول مهامه. اضغط [[عرض المزيد]] تحتها لترى كل ما فيه، بطاقات أو قائمة تبحث فيها وتصفّيها وترتّبها.",
+          ),
+          say(
             "Press [[Working on this now]] to link your time to the task. Your tracker has to be running.",
             "اضغط [[أعمل على هذا الآن]] لربط وقتك بالمهمة. يجب أن يكون المتتبّع يعمل.",
           ),

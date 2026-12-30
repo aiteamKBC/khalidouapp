@@ -135,6 +135,7 @@ def test_another_manager_gets_404_everywhere(h, actor):
     refused(dash(h, "POST", f"{one}/attachments", actor, files=upload), 404, "TASK_NOT_FOUND")
     for method, path, body in (
         ("GET", f"/{h.house}/board", None),
+        ("GET", f"/{h.house}/columns/c2", None),
         ("GET", f"/{h.house}/form", None),
     ):
         refused(dash(h, method, path, actor, json=body), 404, "HOUSE_NOT_FOUND")
@@ -219,12 +220,18 @@ def test_lists_do_not_ask_the_database_once_per_card(h):
     def work():
         return portal(h, "GET", "/work")
 
+    def column():
+        return dash(h, "GET", f"/{h.house}/columns/c2")
+
+    def own_column():
+        return portal(h, "GET", f"/houses/{h.house}/columns/c2")
+
     first = new(h, "Task 0", checklist=["One"])
     new(h, "Task 1", checklist=["One"], depends_on=[first["id"]])
-    before = count(board), count(work)
+    before = count(board), count(work), count(column), count(own_column)
     for number in range(2, 8):
         new(h, f"Task {number}", checklist=["One"], depends_on=[first["id"]])
-    assert (count(board), count(work)) == before
+    assert (count(board), count(work), count(column), count(own_column)) == before
 
 
 def test_the_fixture_manager_is_not_a_company_admin(h):

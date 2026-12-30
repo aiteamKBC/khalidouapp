@@ -58,6 +58,14 @@ export const parseBoardSearch = (search: Record<string, unknown>): BoardSearch =
   const task = text(search.task);
   return task ? { task } : {};
 };
+/** The tracker opens `/employee?view=manage-houses` for a house manager, with the language and view chosen there. */
+export const managerEntry = (params: URLSearchParams) =>
+  params.get("view") === "manage-houses"
+    ? {
+        language: params.get("lang") === "ar" ? ("ar" as const) : ("en" as const),
+        look: params.get("look") === "list" ? ("list" as const) : ("cards" as const),
+      }
+    : null;
 /** The leaderboard and the statistics: the month (`yyyy-mm` or `all`; none is this month), the house (none is all of
  *  them) and, on the statistics, whose months are drawn. In the address, so a view can be sent to someone. */
 export type PageSearch = { period?: string; house?: string; who?: string };

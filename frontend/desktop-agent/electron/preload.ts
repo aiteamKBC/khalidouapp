@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld("khaliduo", {
   auctionSaveFile: (file: unknown) => ipcRenderer.invoke("agent:auction-save-file", file),
   auctionHandIn: (work: unknown) => ipcRenderer.invoke("agent:auction-hand-in", work),
   auctionScreenshot: (shot: unknown) => ipcRenderer.invoke("agent:auction-screenshot", shot),
+  auctionManage: (asked: unknown) => ipcRenderer.invoke("agent:auction-manage", asked),
   takeOpenWork: () => ipcRenderer.invoke("agent:take-open-work"),
   setNoticeLanguage: (language: "en" | "ar") => ipcRenderer.send("agent:set-notice-language", language),
   onOpenWork: (callback: () => void) => {

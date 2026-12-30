@@ -142,9 +142,25 @@ The first message was cut off in section 5. The rest came on 28 Dec 2026 and is 
 Known and accepted: a screenshot stored in the same instant as a decline could keep its link to the declined request.
 Closing that gap means changing the screenshot code, which you asked not to touch.
 
+## Columns with many tasks, and the tracker window (30 December 2026)
+
+| Choice | Why |
+|---|---|
+| The first ten cards are the ones with the nearest deadline, then the most urgent. Work without a deadline or priority comes last. | Your order. Equal cards keep the order they had. |
+| Managers' boards hold the first cards of each column only; the column's page asks for the rest. All my work, over every house, is not cut. | It has no columns. |
+| Overdue counts only work that is still to be handed in. This week is seven days from today. | Handed-in work is not late any more, as on the cards. |
+| Somebody's share of a quantity is "bulk". A split task and its parts are "parts". A routine task is found under "routine" and under its other kind. | One task can be both. |
+| Kind says "Routine, single" in one column of the list. | One word would hide the other. |
+| Where a manager may still bid and must not see a price, ordering by points puts that task last both ways. | Its place would give the price away. |
+| The filters offer only people and labels of the reader's own list. An employee cannot tell from them that there is more. | Same scope as the board. |
+| The last view (cards or list) is remembered per person on that device, not on the server. | It needs no new data. |
+| **My work** offers the house's crest also to someone in one house. | They had no way to open the board of their house, so no columns. |
+| A house manager without a dashboard account gets **Manage houses** in the tracker. It shows the portal's own manager pages inside the tracker window, signed in by the one-time link that already opens the portal. | One set of manager screens, no second sign-in and no new right on the server. |
+| That view can load only the portal's sign-in and the auction houses, has no access to the tracker, may not open windows, and forgets everything when it closes. | It is a web page inside a program that can take screenshots. |
+
 ## Settings checked against the server
 
-Every one of the 103 settings is used. How some of them read:
+Every one of the 104 settings is used. How some of them read:
 
 - "Smallest" and "largest quantity per person" and the "usual unit" fill in the publish form. What the manager then publishes is what counts for that task, because these rules may be changed per task.
 - "Show each bidder's open tasks" hides the count in the bid comparison. When a limit on open tasks is set, the room left is still shown, because the manager cannot award without it.

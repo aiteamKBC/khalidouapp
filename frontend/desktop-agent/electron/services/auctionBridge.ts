@@ -64,10 +64,24 @@ const MARK = "[\\w%.:-]{1,200}";
 const PERIOD = "period=(\\d{4}-\\d{2}|all)";
 const OVER = `(\\?(${PERIOD}(&house_id=${ID})?|house_id=${ID}))?`;
 const PERIOD_HOUSE = `(${PERIOD}&)?(house_id=${ID}&)?`;
+/** One column of a house: its filters, its order and where the page starts. Each at most once is the server's to say. */
+const COLUMN_PART = [
+  "q=[\\w%.~!*'()-]{1,1800}",
+  `holder=(none|${ID})`,
+  "label=[\\w%.~!*'()-]{1,400}",
+  "priority=(low|medium|high|urgent)",
+  "due=(overdue|week)",
+  "blocked=true",
+  "kind=(single|bulk|part|routine)",
+  "sort=(task|holder|points|deadline|priority|labels|kind|status)",
+  "descending=true",
+  "start=\\d{1,6}",
+].join("|");
 const ROUTES: [AuctionCall["method"], RegExp][] = (
   [
     ["GET", "/status"],
     ["GET", `/work(\\?house_id=${ID})?`],
+    ["GET", `/houses/${ID}/columns/[\\w-]{1,40}(\\?(${COLUMN_PART})(&(${COLUMN_PART}))*)?`],
     ["GET", TASK],
     ["POST", `${TASK}/(move|checklist|comments|block|unblock)`],
     ["PATCH", `${TASK}/checklist/${ID}`],

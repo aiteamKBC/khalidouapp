@@ -3,12 +3,15 @@ import type {
   AccountList,
   AdminStatus,
   Board,
+  ColumnWanted,
   Directory,
   HouseCard,
   HouseList,
   HouseNotices,
+  ManagedColumn,
   Team,
 } from "../model/types";
+import { columnQuery } from "../model/column-page";
 import type { ArmsBody, HouseCreateBody, HouseUpdateBody } from "../model/requests";
 import { get, part, send } from "./http";
 
@@ -17,6 +20,17 @@ export const listHouses = (status: "active" | "archived", signal?: AbortSignal) 
   get<HouseList>(withQuery("", { status }), signal);
 export const readBoard = (houseId: string, signal?: AbortSignal) =>
   get<Board>(`/${part(houseId)}/board`, signal);
+export const readColumn = (
+  houseId: string,
+  columnId: string,
+  wanted: ColumnWanted,
+  start: number,
+  signal?: AbortSignal,
+) =>
+  get<ManagedColumn>(
+    `/${part(houseId)}/columns/${part(columnId)}${columnQuery(wanted, start)}`,
+    signal,
+  );
 export const readDirectory = (signal?: AbortSignal) => get<Directory>("/directory", signal);
 export const createHouse = (body: HouseCreateBody) => send<HouseCard>("POST", "", body);
 export const updateHouse = (houseId: string, body: HouseUpdateBody) =>

@@ -13,6 +13,7 @@ from sqlalchemy import ColumnElement, and_, case, exists, func, not_, or_, selec
 from sqlalchemy.orm import Session, aliased
 
 from app.domain.auction_houses.board import DONE, column_for
+from app.domain.auction_houses.column_list import PRIORITY_RANK
 from app.models import (
     AdminUser,
     AuctionHouse,
@@ -100,7 +101,7 @@ EMPLOYEE_ACTIVITY: dict[str, tuple[str, ...]] = {
 # ---- cards ---------------------------------------------------------------------------
 
 
-def _own_award() -> ColumnElement[bool]:
+def own_award() -> ColumnElement[bool]:
     return and_(
         TaskAward.task_id == Task.id,
         TaskAward.employee_id == Task.assignee_employee_id,
@@ -108,7 +109,7 @@ def _own_award() -> ColumnElement[bool]:
     )
 
 
-def _came_back() -> ColumnElement[bool]:
+def came_back() -> ColumnElement[bool]:
     """SQL condition on ``Task``: ``auction_failure.came_back`` for a list of cards."""
     last, piece = aliased(TaskAward), aliased(TaskLot)
     failed_at = (
@@ -142,11 +143,20 @@ def still_shown(values: Mapping[UUID, Mapping[str, Any]]) -> ColumnElement[bool]
     return not_(or_(*left)) if left else true()
 
 
-def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = False) -> Sequence[Any]:
+def board_order() -> tuple[Any, ...]:
+    """Inside a column: the nearest deadline first, then the most pressing."""
+    return (
+        Task.deadline.is_(None),
+        Task.deadline,
+        case(PRIORITY_RANK, value=Task.priority, else_=len(PRIORITY_RANK)),
+        Task.position,
+        Task.created_at,
+        Task.id,
+    )
+
+
+def card_rows(db: Session, *scope: ColumnElement[bool]) -> Sequence[Any]:
     """Only the columns a card shows, so a long board stays light. ``scope`` is the caller's."""
-    order: tuple[Any, ...] = (Task.position, Task.created_at)
-    if by_deadline:  # positions mean nothing across houses
-        order = (Task.deadline.is_(None), Task.deadline, *order)
     return db.execute(
         select(
             Task.id,
@@ -163,12 +173,12 @@ def card_rows(db: Session, *scope: ColumnElement[bool], by_deadline: bool = Fals
             TaskAward.id.label("award_id"),
             TaskAward.agreed_points,
             TaskAward.bonus_percent,
-            _came_back().label("came_back"),
+            came_back().label("came_back"),
             from_request().label("requested"),
         )
-        .outerjoin(TaskAward, _own_award())
+        .outerjoin(TaskAward, own_award())
         .where(Task.house_id.is_not(None), Task.status == "active", *scope)
-        .order_by(*order)
+        .order_by(*board_order())
     ).all()
 
 

@@ -77,6 +77,7 @@ If the first line shows another number, stop and ask: `main` has moved, and the 
 | Leaderboard and statistics | Statistics about everyone | Managers and admins. Each person sees their own |
 | Leaderboard and statistics | Far above average from | 150%, then 115% and 85% for the next two |
 | Board columns | Keep finished work on the board for | 30 days |
+| Board columns | Cards shown in a column | 10, from 5 to 30. The rest is behind **See more** |
 
 - [ ] **Metrics:** name the ones you score tasks by.
 - [ ] **Board columns:** names and order.
@@ -121,6 +122,10 @@ Use one small real task, two employees and one manager.
       tracker that was not updated still shows its old form and answers "Choose a project for this task".
 - [ ] **A manager without a dashboard account** opens Manage houses from the portal, sees only their own house, and
       goes back. If they type another dashboard address, they are asked to sign in.
+- [ ] **The same manager in the tracker:** Work, then **Manage houses**. The manager screens open inside the tracker
+      window, and **Back to my portal** leads back to Work. This needs the new tracker version, and the portal must be
+      deployed first. Try one file: attach it to a task and open it again.
+- [ ] **A column with more than ten tasks:** press **See more**, filter it, open a task and close it.
 - [ ] **Windows notification.** Hide the tracker to the tray and give that person a task. A Windows notification
       appears within about 30 seconds. Click it: the tracker opens on that task. Repeat in Arabic and with the window
       minimised. This has never been tried on a real computer.

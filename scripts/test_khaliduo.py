@@ -151,7 +151,8 @@ def main():
                 # The off run repeats the older points specs, which have to pass as they did before.
                 for state, specs in (
                     ("on", ["web/auction-houses.spec.ts", "web/auction-houses-work.spec.ts", "web/auction-houses-points.spec.ts",
-                            "web/auction-houses-pages.spec.ts", "desktop/auction-houses.spec.ts"]),
+                            "web/auction-houses-pages.spec.ts", "web/auction-houses-columns.spec.ts",
+                            "desktop/auction-houses.spec.ts", "desktop/auction-houses-screens.spec.ts"]),
                     ("off", ["web/auction-houses-off.spec.ts", "desktop/auction-houses-off.spec.ts",
                              "web/task-delivery.spec.ts", "desktop/task-inbox.spec.ts"]),
                 ):

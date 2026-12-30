@@ -19,6 +19,7 @@ import type {
 } from "../model/types";
 import { ReviewScreen } from "../review/ReviewScreen";
 import { AskForm, emptyAsk, type AskDraft } from "./AskForm";
+import { useColumnAddress, type AddressKind } from "./column-address";
 import { AuctionsView } from "./AuctionsView";
 import { MyWork } from "./MyWork";
 import { NoticeBell, NoticePanel, useHouseNotices } from "./Notices";
@@ -41,15 +42,18 @@ export function EmployeeAuctions({
   lang,
   dark,
   open = null,
+  address = "search",
 }: {
   client: EmployeeClient;
   lang: Lang;
   dark: boolean;
   open?: OpenRequest | null;
+  /** Where this window keeps the page it is on. */
+  address?: AddressKind;
 }) {
   return (
     <AuctionRoot lang={lang} dark={dark}>
-      <Screens client={client} open={open} />
+      <Screens client={client} open={open} address={address} />
     </AuctionRoot>
   );
 }
@@ -66,7 +70,16 @@ const OFFERS_EVERY = 30_000,
 let followed = 0;
 
 /** The views stay mounted, so a filter, an open auction or a half-written bid survives switching. */
-function Screens({ client: host, open }: { client: EmployeeClient; open: OpenRequest | null }) {
+function Screens({
+  client: host,
+  open,
+  address,
+}: {
+  client: EmployeeClient;
+  open: OpenRequest | null;
+  address: AddressKind;
+}) {
+  const { place, go: goColumn } = useColumnAddress(address);
   const { t, l } = useText();
   const { items, notify, dismiss } = useNotices();
   const root = useRef<HTMLDivElement>(null);
@@ -356,16 +369,21 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open?.at, open?.taskId]);
 
-  const choose = useCallback((next: View) => {
-    setView(next);
-    if (next === "work") setSub(null);
-    // The tabs sit in each view's own bar, so the one just pressed is now hidden.
-    requestAnimationFrame(() =>
-      root.current
-        ?.querySelector<HTMLElement>(`[data-view="${next}"] .view-tabs [aria-pressed="true"]`)
-        ?.focus(),
-    );
-  }, []);
+  const choose = useCallback(
+    (next: View) => {
+      setView(next);
+      if (next === "work") setSub(null);
+      // My work pressed while on it: from the page of one column back to all of it.
+      if (next === "work" && view === "work") goColumn(null, "replace");
+      // The tabs sit in each view's own bar, so the one just pressed is now hidden.
+      requestAnimationFrame(() =>
+        root.current
+          ?.querySelector<HTMLElement>(`[data-view="${next}"] .view-tabs [aria-pressed="true"]`)
+          ?.focus(),
+      );
+    },
+    [view, goColumn],
+  );
   const back = () => {
     setSub(null);
     requestAnimationFrame(() =>
@@ -466,6 +484,10 @@ function Screens({ client: host, open }: { client: EmployeeClient; open: OpenReq
           onCount={setWork}
           onWork={onWork}
           onShare={(taskId) => showSub({ kind: "share", taskId })}
+          me={status?.employee_id ?? "me"}
+          manages={Boolean(status?.manages)}
+          place={place}
+          onPlace={goColumn}
           requests={requests?.open}
           onRequest={(taskId) => showSub({ kind: "requests", taskId })}
           above={

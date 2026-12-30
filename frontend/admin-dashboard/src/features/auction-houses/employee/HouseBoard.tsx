@@ -17,6 +17,7 @@ import {
   type Icon,
 } from "../kit/icons";
 import { Crest, Face } from "../kit/kit";
+import { SeeMore } from "../kit/SeeMore";
 import { KindLine } from "../kit/lots";
 import type { Card, Column, HouseBadge, Meaning, Name } from "../model/types";
 import {
@@ -70,14 +71,19 @@ export const MEANING_LOOK: Record<Meaning, { icon: Icon; art: ArtName; empty: Na
  *  column means; a refused drop explains itself through `onRefused`. */
 export function HouseBoard({
   columns,
+  counts,
+  onColumn,
   cards,
   onOpen,
   onMove,
   onRefused,
 }: {
   columns: Column[];
+  /** All the work of each column; `cards` may be only the first of it. */
+  counts: Record<string, number>;
   cards: Card[];
   onOpen: (card: Card) => void;
+  onColumn: (column: Column) => void;
   onMove: (card: Card, column: Column) => void;
   onRefused: (reason: string) => void;
 }): ReactNode {
@@ -117,6 +123,8 @@ export function HouseBoard({
     >
       {columns.map((column) => {
         const here = cards.filter((card) => columnOf(card, columns)?.id === column.id);
+        // The server sends the first cards of a long column, and how many there are in all.
+        const total = Math.max(counts[column.id] ?? 0, here.length);
         const { icon: Mark, art, empty } = MEANING_LOOK[column.meaning];
         const kind = verdict(column);
         return (
@@ -142,10 +150,10 @@ export function HouseBoard({
               </span>
               <span dir="auto">{l(column.name)}</span>
               <span className="num" aria-hidden="true">
-                {here.length}
+                {total}
               </span>
               <span className="sr">
-                {count(here.length, ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"])}
+                {count(total, ["task", "tasks"], ["مهمة واحدة", "مهمتان", "مهام", "مهمة"])}
               </span>
             </h2>
             {here.length ? (
@@ -158,6 +166,7 @@ export function HouseBoard({
                 {l(empty)}
               </p>
             )}
+            <SeeMore more={total - here.length} column={column} onOpen={() => onColumn(column)} />
           </div>
         );
       })}

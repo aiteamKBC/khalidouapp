@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { ApiError, asAdmin, employeeLogin, request, seed, type AdminApi, type AdminKey, type EmployeeKey } from "./api.ts";
 import { signInAs } from "./web.ts";
 import { API_URL, PROXY_PORT, WEB_URL } from "../lib/env.ts";
@@ -159,4 +159,93 @@ export async function accept(by: AdminApi, taskId: string) {
   const last = work.submissions.reduce((a: any, b: any) => (b.revision > a.revision ? b : a));
   const step = work.chain.find((one: any) => one.state === "now");
   return by.post(`${HOUSES}/reviews/${taskId}/accept`, { submission_id: last.id, step_id: step.id });
+}
+
+/* ---- a column with 150 tasks ---- */
+
+const PACKED = "Packing house";
+export const PACKED_TASKS = 150;
+/** One house whose Taken column holds 150 tasks of Omar Other, who has no other house. Made once for a stack. */
+export async function packedHouse(): Promise<{ id: string; column: string }> {
+  const admin = await asAdmin("super");
+  const { houses: known } = await admin.get(HOUSES);
+  const found = known.find((house: any) => house.name.en === PACKED);
+  const { id } = found ?? await admin.post(HOUSES, {
+    name: { en: PACKED, ar: "بيت التغليف" }, team_ids: [seed().teams.b.id], manager_ids: [seed().employees["mona" as EmployeeKey].id],
+  });
+  const board = await admin.get(`${HOUSES}/${id}/board`);
+  const column = board.columns.find((one: any) => one.meaning === "held").id;
+  const missing = Array.from({ length: PACKED_TASKS - board.counts[column] }, (_, at) => PACKED_TASKS - at);
+  const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10);
+  const add = async (at: number) => form(`${HOUSES}/${id}/tasks`, admin.session.accessToken, "task", {
+    title: `Pack order ${String(at).padStart(3, "0")}`,
+    // Every third is urgent and labelled, every tenth is late, and the rest have a month.
+    ...(at % 3 === 0 && { priority: "urgent", labels: ["fragile"] }),
+    deadline: at % 10 === 0 ? day(-2) : day(30),
+    assignment: { employee_id: seed().employees.other.id, points: at },
+  });
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    for (let at = missing.pop(); at !== undefined; at = missing.pop()) await add(at);
+  }));
+  return { id, column };
+}
+
+/** The board's capped column and the column's own page, the same in the dashboard, the portal and the tracker.
+ *  `root` holds the board of the packed house. */
+export async function walkPackedColumn(root: Locator, page: Page) {
+  const column = root.locator(".column", { has: page.locator("[data-more]") });
+  await expect(column.locator("[data-card]")).toHaveCount(10);
+  await expect(column.getByRole("heading", { level: 2 })).toContainText(String(PACKED_TASKS));
+  // Late work comes first, the urgent of it before the rest.
+  await expect(column.locator("[data-card]").first()).toContainText("Pack order 030");
+  await column.getByRole("button", { name: /^See more \(140 more\)/ }).click();
+
+  await expect(root.getByRole("heading", { level: 1, name: "All work in Taken" })).toBeVisible();
+  const count = root.locator(".column-count");
+  await expect(count).toContainText("150 of 150 tasks");
+  const cards = root.locator(".column-cards [data-card]"), rows = root.locator(".column-rows tbody tr");
+  await expect(cards).toHaveCount(50);
+  const view = (name: "Cards" | "List") => root.getByRole("group", { name: "Choose how to show the work" }).getByRole("button", { name });
+  await view("List").click();
+  await expect(rows).toHaveCount(50);
+  // Fifty at a time as the page scrolls, until all of them are there.
+  for (const loaded of [100, 150]) {
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows).toHaveCount(loaded);
+  }
+  await expect(root.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  // A task opens in the middle of the screen, and closing it leads back to the same row.
+  const last = rows.last();
+  await last.scrollIntoViewIfNeeded();
+  const before = (await last.boundingBox())!.y;
+  const title = (await last.locator(".row-title").textContent())!;
+  await last.getByRole("button", { name: title }).click();
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(rows).toHaveCount(150);
+  expect(Math.abs((await last.boundingBox())!.y - before)).toBeLessThan(4);
+
+  // A heading orders by itself, both ways.
+  const points = root.getByRole("columnheader", { name: "Points" });
+  await points.getByRole("button").click();
+  await expect(points).toHaveAttribute("aria-sort", "descending");
+  await expect(rows.first()).toContainText("Pack order 150");
+  await points.getByRole("button").click();
+  await expect(rows.first()).toContainText("Pack order 001");
+
+  // Filters and search say how much they leave.
+  await root.getByRole("combobox", { name: "Deadline" }).selectOption("overdue");
+  await expect(count).toContainText("15 of 150 tasks");
+  await root.getByRole("combobox", { name: "Priority" }).selectOption("urgent");
+  await expect(count).toContainText("5 of 150 tasks");
+  await root.getByRole("button", { name: "Clear search and filters" }).click();
+  await root.getByRole("searchbox").fill("order 14");
+  await expect(count).toContainText("10 of 150 tasks");
+  await expect(rows).toHaveCount(10);
+  await root.getByRole("searchbox").fill("nothing like this");
+  await expect(root.getByText("No task matches")).toBeVisible();
+  await root.locator(".empty").getByRole("button", { name: "Clear search and filters" }).click();
+  await expect(count).toContainText("150 of 150 tasks");
 }

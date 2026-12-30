@@ -365,7 +365,8 @@ def test_board_shows_the_house_in_its_own_columns(h):
     task = new(h, checklist=["One"])
     rule(h, "board.columns", columns)  # the card's old column is gone
     board = data(dash(h, "GET", f"/{h.house}/board"))
-    assert set(board) == {"house", "columns", "cards"}
+    assert set(board) == {"house", "columns", "counts", "cards"}
+    assert board["counts"] == {"z1": 1, "z2": 0, "z3": 0, "z4": 0, "z5": 0, "z6": 0}
     assert [column["id"] for column in board["columns"]] == ["z1", "z2", "z3", "z4", "z5", "z6"]
     (card,) = board["cards"]
     assert set(card) == CARD_KEYS
@@ -825,9 +826,9 @@ def test_employee_work_answer_is_exactly_this(h):
     task = new(h, "Mine")
     mixed = data(portal(h, "GET", "/work"))
     assert set(mixed) == {
-        "houses", "columns", "cards", "offer_count", "review_count", "focus",
+        "houses", "columns", "counts", "cards", "offer_count", "review_count", "focus",
     }  # fmt: skip
-    assert mixed["columns"] == []
+    assert (mixed["columns"], mixed["counts"]) == ([], {})
     assert set(mixed["focus"]) == {
         "current_task_id", "other_work", "tracker_running", "last_task", "pending",
     }  # fmt: skip
@@ -842,6 +843,7 @@ def test_employee_work_answer_is_exactly_this(h):
     assert one["cards"] == mixed["cards"]
     assert data(portal(h, "GET", "/status")) == {
         "enabled": True,
+        "employee_id": str(h.employees["visible"].id),
         "house_count": 1,
         "work_count": 1,
         "auction_count": 0,

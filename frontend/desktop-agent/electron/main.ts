@@ -238,6 +238,8 @@ import {
   isExamWindowOpening,
   openExamWindow,
 } from "./examWindow.js";
+import { allowManagerView, loadManagerView } from "./managerView.js";
+import { checkManagerViewAsk } from "./services/managerViewPolicy.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
   mergeRecoveredCounters,
@@ -6539,8 +6541,11 @@ async function createMainWindow() {
       // ESM imports. Context isolation and disabled Node integration still
       // keep application APIs behind the narrow contextBridge surface.
       sandbox: false,
+      // Spec 023: only for the managers' screens; electron/managerView.ts refuses every other guest.
+      webviewTag: true,
     },
   });
+  allowManagerView(mainWindow, { portalUrl: employeePortalUrl, signedIn: () => runtimeStatus.enrolled });
 
   mainWindow.setMenuBarVisibility(false);
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -8466,15 +8471,16 @@ ipcMain.handle("window:close", () => {
   mainWindow?.close();
 });
 
+function employeePortalUrl() {
+  return process.env.KHALIDUO_EMPLOYEE_PORTAL_URL ?? "http://localhost:5174/employee";
+}
+
 async function openEmployeePortal(section?: string, taskId?: string, notificationId?: string) {
   try {
     const context = captureSyncContext();
     const { handoff_token: handoffToken } = await createEmployeePortalHandoff();
     if (!context || !syncContextIsCurrent(context)) throw new Error("The employee account changed while opening the portal.");
-    const portalUrl = new URL(
-      process.env.KHALIDUO_EMPLOYEE_PORTAL_URL ??
-        "http://localhost:5174/employee",
-    );
+    const portalUrl = new URL(employeePortalUrl());
     portalUrl.searchParams.set("handoff", handoffToken);
     if (section && ["screenshots", "assessments", "tasks", "auctions", "task-history", "request-task"].includes(section)) {
       portalUrl.searchParams.set("view", section);
@@ -8735,6 +8741,19 @@ ipcMain.handle("agent:auction-ask", async (event, input: unknown) => {
   // The house may let them track time on it while it waits.
   if (result.success) void refreshTasks();
   return result;
+});
+
+/** The managers' screens inside this window. The sign-in link is the one the portal is opened with. */
+ipcMain.handle("agent:auction-manage", async (event, input: unknown) => {
+  const asked = checkManagerViewAsk(input);
+  const result = await auctionCall(event, "House manager screens", "The managers' screens could not be opened.",
+    asked && (async (context) => {
+      const { handoff_token: handoff } = await createEmployeePortalHandoff();
+      if (!syncContextIsCurrent(context)) return false;
+      return loadManagerView(employeePortalUrl(), handoff, asked);
+    }));
+  // Nothing about the link or its failure goes to the page.
+  return { success: result.success && result.data === true };
 });
 
 ipcMain.handle("agent:auction-hand-in", async (event, input: unknown) => {

@@ -71,9 +71,10 @@ def test_the_rules_of_helpers_and_acceptance():
         "acceptance.after_ticket": ("resume", everywhere),
         "notifications.share_answered": (["holder", "managers"], houses),
         "board.done_days": (30, houses),
+        "board.column_cards": (10, houses),
     }
     assert {key: (BY_KEY[key].default, set(BY_KEY[key].levels)) for key in expected} == expected
-    assert len(SETTINGS) == 103
+    assert len(SETTINGS) == 104
 
 
 def test_the_rules_of_bulk_and_split_tasks():

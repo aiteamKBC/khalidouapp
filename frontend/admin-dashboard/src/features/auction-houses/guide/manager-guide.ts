@@ -25,6 +25,10 @@ export const MANAGER_GUIDE: Chapter<ManagerChapterId>[] = [
             "تنتقل البطاقات مع تقدّم العمل، ولا يسحبها إلا من ينفّذ المهمة.",
           ),
           say(
+            "A long column shows its first cards. [[See more]] under them opens all of it, as cards or as a list you can search, filter and sort.",
+            "يعرض العمود الطويل أول بطاقاته. اضغط [[عرض المزيد]] تحتها لفتح كل ما فيه، بطاقات أو قائمة تبحث فيها وتصفّيها وترتّبها.",
+          ),
+          say(
             "[[Waiting for a choice]] and [[Came back to you]] mark cards that need you.",
             "[[بانتظار الاختيار]] و[[عادت إليك]] تدلان على بطاقات تحتاج إليك.",
           ),
@@ -43,8 +47,8 @@ export const MANAGER_GUIDE: Chapter<ManagerChapterId>[] = [
             "يُختار المديرون من الموظفين. يُقترح قادة الفرق المختارة أولًا، ويمكن العثور على غيرهم بالبحث.",
           ),
           say(
-            "A manager without a dashboard account opens [[Manage houses]] from their own employee portal.",
-            "المدير الذي ليس لديه حساب في لوحة التحكم يفتح [[إدارة الدور]] من بوابة الموظف الخاصة به.",
+            "A manager without a dashboard account opens [[Manage houses]] from their own employee portal, or from Work in the tracker.",
+            "المدير الذي ليس لديه حساب في لوحة التحكم يفتح [[إدارة الدور]] من بوابة الموظف الخاصة به، أو من العمل في المتتبّع.",
           ),
         ],
       },

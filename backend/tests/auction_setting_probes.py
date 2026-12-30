@@ -595,6 +595,12 @@ def columns(*extra):
     return [*listed, *({"id": one, "name": {"en": one, "ar": ""}, "meaning": "working"} for one in extra)]
 
 
+def cards_drawn_of_seven(h, own):
+    for _ in range(7):
+        work(h, own)
+    return len(on_board(h))
+
+
 def finished_five_days_ago(h, own):
     task_id = work(h, own)
     finish_piece(h, task_id, "visible")

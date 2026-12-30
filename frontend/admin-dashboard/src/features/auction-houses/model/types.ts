@@ -354,6 +354,13 @@ export type EmployeeClient = SharedTaskCalls &
     /** Which screen shows this task to this person now. A notification may be older than the answer. */
     place(taskId: string): Promise<Place>;
     work(houseId?: string): Promise<MyWork>;
+    /** One column of a house in full, 50 at a time from `start`. */
+    column(
+      houseId: string,
+      columnId: string,
+      wanted: ColumnWanted,
+      start: number,
+    ): Promise<ColumnPage>;
     move(id: string, columnId: string): Promise<TaskDetail>;
     /** Portal: leaves a request for the tracker. Desktop: switches the running session. */
     setFocus(taskId: string | null): Promise<void>;
@@ -362,6 +369,8 @@ export type EmployeeClient = SharedTaskCalls &
 /* ---------- employee surfaces ---------- */
 export type EmployeeStatus = {
   enabled: boolean;
+  /** Who is reading. This device keeps some choices apart by it. */
+  employee_id?: string;
   house_count: number;
   work_count: number;
   /** Open for this person and not yet bid on. */
@@ -507,11 +516,49 @@ export type MyWork = {
   houses: HouseBadge[];
   /** Set when one house was asked for; empty for the mixed list. */
   columns: Column[];
+  /** One house: every column in full, while `cards` are only the first ones of each. Empty for the mixed list. */
+  counts: Record<string, number>;
   cards: Card[];
   offer_count: number;
   review_count: number;
   focus: Focus;
 };
+
+/* ---------- one column on a page of its own ---------- */
+export type ColumnSort =
+  "task" | "holder" | "points" | "deadline" | "priority" | "labels" | "kind" | "status";
+export type ColumnKind = "single" | "bulk" | "part" | "routine";
+export type ColumnLook = "cards" | "list";
+/** Filters and order, all optional. No `sort` is the order of the board. */
+export type ColumnWanted = {
+  q?: string;
+  /** An employee's id, or "none". */
+  holder?: string;
+  label?: string;
+  priority?: Priority;
+  due?: "overdue" | "week";
+  blocked?: true;
+  kind?: ColumnKind;
+  sort?: ColumnSort;
+  descending?: true;
+};
+export type ColumnSearch = ColumnWanted & { show?: ColumnLook };
+export type ColumnPage = {
+  house: HouseBadge;
+  column: Column;
+  cards: Card[];
+  /** All of the column, and how many the filters leave. */
+  total: number;
+  found: number;
+  /** Where the next page starts, or null after the last one. */
+  next: number | null;
+  /** What the filters can offer. */
+  holders: { id: string; name: string }[];
+  labels: string[];
+};
+
+/** The same for the managers of the house. */
+export type ManagedColumn = Omit<ColumnPage, "house"> & { house: HouseCard };
 
 /* ---------- dashboard ---------- */
 /** `review_count`: work whose acceptance is this account's turn, also for a named acceptor who
@@ -718,7 +765,13 @@ export type Standing = {
   banned_since: string | null;
   strikes: Strike[];
 };
-export type Board = { house: HouseCard; columns: Column[]; cards: Card[] };
+/** `cards`: the first ones of each column. `counts`: every column in full, by its id. */
+export type Board = {
+  house: HouseCard;
+  columns: Column[];
+  counts: Record<string, number>;
+  cards: Card[];
+};
 /** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
 export type Member = Person & {
   open_tasks: number;
