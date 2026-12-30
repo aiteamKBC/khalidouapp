@@ -34,6 +34,7 @@ namespace Khaliduo.HR
             try
             {
                 Program.Bootstrap();
+                if (args.Length == 1 && args[0] == "--station") return FixtureStation();
                 if (args.Length == 2 && args[0] == "--tray-smoke")
                 {
                     TraySmoke(args[1]);
@@ -60,6 +61,8 @@ namespace Khaliduo.HR
                 Loopback();
                 Receipts();
                 RosterTransfer();
+                StationChecks(args[0]);
+                StationLifecycle(args[0]);
                 Views(args[0]);
                 Console.WriteLine("HR checks passed: " + passed);
                 return 0;
@@ -471,30 +474,126 @@ namespace Khaliduo.HR
             }
         }
 
-        private sealed class DirectoryTransport : HttpMessageHandler
+        internal sealed class ExampleHistory
+        {
+            internal int Reads, Returned;
+            internal bool OutOfRange;
+            public bool ReadTimeGLogData(int device,string start,string end)
+            {
+                Reads++;
+                return device == 1 && start == "2026-12-26 00:00:00" && end == "2026-12-26 12:15:11";
+            }
+            public bool SSR_GetGeneralLogData(int device, out string number, out int method, out int kind,
+                out int year,out int month,out int day,out int hour,out int mins,out int sec,ref int work)
+            {
+                number="007"; method=1;kind=0;year=2026;month=12;day=OutOfRange?25:26;hour=12;mins=0;sec=5;
+                return Returned++==0;
+            }
+            public bool GetSerialNumber(int device,out string serial)
+            {
+                serial="SAMPLE-NOT-A-DEVICE";
+                return device==1;
+            }
+        }
+
+        private sealed class StationTransport : HttpMessageHandler
         {
             internal int Calls;
-            internal string Saved;
-            internal bool Mismatch, Lock;
-            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            internal bool Offline, Rejected, BadReceipt, Approved;
+            internal string FirstBody;
+            internal string Secret=new string('b',64);
+            private static HttpResponseMessage Ok(object data)
             {
-                ++Calls;
-                var url = request.RequestUri;
-                Check(url.Scheme == "https" && url.Query == "" && url.Host == "api.khaliduoapp.kentbusinesscollege.net"
-                    && request.Headers.Contains("X-Khaliduo-Roster") && request.Method == HttpMethod.Post, "scoped pairing");
-                var body = await request.Content.ReadAsStringAsync();
-                if (Lock) return new HttpResponseMessage(HttpStatusCode.Conflict);
-                if (url.AbsolutePath.EndsWith("/preview") && body == "{}")
-                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true,\"data\":{\"company\":\"Test office\"}}") };
-                Check(url.AbsolutePath == "/api/v1/terminal-roster/import" && !body.Contains("must-not") &&
-                    !body.Contains("enabled") && !body.Contains("role") && !body.Contains("1234567890abcdef1234"), "no other fields");
-                if (Saved == null) { Saved = body; throw new HttpRequestException(); }
-                Check(body == Saved || Mismatch, "identical serialized retry");
-                var json = new System.Web.Script.Serialization.JavaScriptSerializer();
-                var data = json.Deserialize<System.Collections.Generic.Dictionary<string, object>>(body);
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json.Serialize(
-                    new { success = true, data = new { count = Mismatch ? 1 : 2, request_id = data["request_id"] } })) };
+                var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content=new StringContent(json.Serialize(new {success=true,data=data})) };
             }
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken stop)
+            {
+                Calls++;
+                var body=await req.Content.ReadAsStringAsync();
+                var uri=req.RequestUri;
+                Check(uri.Scheme=="https" && uri.Query=="" && uri.Host=="api.khaliduoapp.kentbusinesscollege.net" &&
+                    req.Method==HttpMethod.Post && uri.AbsolutePath.StartsWith("/api/v1/terminal-pair/"),"trusted station endpoint");
+                Check(!body.Contains(Secret) && !body.Contains("SAMPLE-") && !body.Contains("must-not-leave-helper") &&
+                    !body.Contains("enabled") && !body.Contains("00000 12345"),"no secrets or SDK extras");
+                if(uri.AbsolutePath.EndsWith("/start"))
+                {
+                    Check(!req.Headers.Contains("X-Khaliduo-Station"),"initial request uses no credentials");
+                    return Ok(new {device_number="0000012345", token=Secret, expires_in=600});
+                }
+                Check(req.Headers.GetValues("X-Khaliduo-Station").Single()==Secret,"station approval bound to token");
+                if(Rejected) return new HttpResponseMessage(HttpStatusCode.Forbidden) {
+                    Content=new StringContent("{\"error\":{\"code\":\"PAIR_INVALID\"}}") };
+                if(uri.AbsolutePath.EndsWith("/status"))return Ok(new {approved=Approved, needs_directory=false});
+                if(Offline)throw new HttpRequestException();
+                var data=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(body);
+                if(uri.AbsolutePath.EndsWith("/directory"))
+                {
+                    if(FirstBody==null)FirstBody=body;
+                    Check(FirstBody==body,"exact directory retry");
+                    return Ok(new {request_id=data["request_id"],count=BadReceipt?99:2});
+                }
+                Check(uri.AbsolutePath.EndsWith("/events")&&body.Contains("007")&&!body.Contains("Example"),"no directory with events");
+                return Ok(new {request_id=data["request_id"],count=1});
+            }
+        }
+
+        private static void StationChecks(string dir)
+        {
+            var driver=new ExampleHistory();
+            var tag=StationDriver.Tag(driver);
+            Check(StationStore.ValidTag(tag),"hashed serial");
+            var items=new System.Collections.Generic.List<Punch>();
+            var end=new DateTime(2026,12,26,12,15,11);
+            Check(StationDriver.ReadRange(driver,Punch.First,end,items) && items.Count==1 && items[0].number=="007","range read");
+            Check(!StationDriver.ReadRange(new ExampleHistory {OutOfRange=true},Punch.First,end,items)&&items.Count==1,"reject unfiltered responses");
+            Check(Punch.Create("01",Punch.First.AddSeconds(-1),0)==null,"no historical import");
+            try { StationDriver.ReadRange(driver,Punch.First.AddDays(-1),end,items); throw new Exception("old request accepted"); }
+            catch(InvalidDataException){Check(driver.Reads==1,"guard before device request");}
+            var file=Path.Combine(dir,"fake-station-"+Guid.NewGuid().ToString("N"));
+            var store=new StationStore(file);
+            var transport=new StationTransport();
+            var none=CancellationToken.None;
+            using(var api=new StationClient(transport))
+            {
+                var state=api.Start(tag,none).GetAwaiter().GetResult();
+                Check(!state.Approved && state.Number=="0000012345","preserve leading zeroes");
+                store.Save(state);
+                Check(!api.Check(store.Load(),"waiting",none).GetAwaiter().GetResult(),"approval pending");
+                var sync=new StationSync(api,state,store,_=>{});
+                try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("unapproved upload");}
+                catch(InvalidOperationException){Check(transport.Calls==2,"no upload before approval");}
+                transport.Approved=true;
+                Check(api.Check(state,"waiting",none).GetAwaiter().GetResult(),"remote approval acknowledged");
+                state.Number=null;
+                sync.Accept(new Reading {People=RosterReader.Read(new DirectoryDriver()),Mode="directory"});
+                sync.Accept(new Reading {Events=new[]{items[0],items[0]},Through=end.Ticks,Mode="range"});
+                var raw=System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file));
+                Check(!raw.Contains(transport.Secret)&&!raw.Contains("2026-12-26")&&!raw.Contains("اسم تجريبي"),"encrypted state");
+                transport.Offline=true;
+                try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("expected offline");}
+                catch(HttpRequestException){Check(store.Load().Pending.Count==1,"pending kept after outage");}
+                state=store.Load();
+                Check(state.Approved&&state.Through==end.Ticks&&state.DirectoryBatch.Length==2,"durable checkpoint");
+                transport.Offline=false;
+                transport.BadReceipt=true;
+                sync=new StationSync(api,state,store,_=>{});
+                sync.Accept(new Reading {Events=items.ToArray(),Mode="range"});
+                try {sync.Flush(none).GetAwaiter().GetResult();throw new Exception("bad receipt accepted");}
+                catch(HttpRequestException){Check(store.Load().DirectoryBatch.Length==2,"bad receipt does not clear batch");}
+                transport.BadReceipt=false;
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(store.Load().Pending.Count==0 && store.Load().DirectoryBatch==null,"acknowledged queue drained");
+                int before=transport.Calls;
+                sync.Accept(new Reading {Events=items.ToArray(),Mode="range"});
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Calls==before && state.Pending.Count==0,"no request on repeat");
+                transport.Rejected=true;
+                try {api.Check(state,"range",none).GetAwaiter().GetResult();throw new Exception("revocation missed");}
+                catch(StationRejected){Check(true,"revocation");}
+            }
+            store.Clear();
+            Check(store.Load()==null,"revoke local approval");
         }
 
         private static void RosterTransfer()
@@ -511,22 +610,60 @@ namespace Khaliduo.HR
             var large = Enumerable.Range(1, 2000).Select(i => new Registration {
                 number = i.ToString(), name = new string('ع', 60) }).ToArray();
             Check(RosterReader.Decode(RosterReader.Encode(large)).Length == 2000, "large pipe payload");
-            var transport = new DirectoryTransport();
-            using (var client = new RosterClient(transport))
+        }
+
+        // This test-only helper runs in the test binary. The shipped executable
+        // has no fixture mode or test devices.
+        private static int FixtureStation()
+        {
+            if (Console.ReadLine() != Terminal.FactoryDefaults().Address.ToString() ||
+                Console.ReadLine() != "0" || Console.ReadLine() != StationDriver.Tag(new ExampleHistory())) return 9;
+            for (int i=0;i<3;++i) Console.ReadLine();
+            var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var people = RosterReader.Read(new DirectoryDriver());
+            var time = new DateTime(2026,12,26,10,0,0);
+            foreach (var reading in new[] {
+                new Reading { People=people, Mode="directory", Clock=time.Ticks },
+                new Reading { Events=new[]{Punch.Create("007",time,0)}, Through=time.Ticks, Clock=time.Ticks, Mode="range" }
+            })
             {
-                var code = "1234567890abcdef1234";
-                var none = CancellationToken.None;
-                try { client.PreviewAsync("bad", none).GetAwaiter().GetResult(); throw new Exception("bad code accepted"); }
-                catch (ImportIssue) { Check(transport.Calls == 0, "no malformed request"); }
-                Check(client.PreviewAsync(code, none).GetAwaiter().GetResult() == "Test office", "company preview");
-                client.UploadAsync(code, items, none).GetAwaiter().GetResult();
-                Check(transport.Calls == 3, "one preview and one lost reply retried");
-                transport.Mismatch = true;
-                try { client.UploadAsync(code, items, none).GetAwaiter().GetResult(); throw new Exception("false receipt"); }
-                catch (ImportIssue) { Check(transport.Calls == 4, "receipt count required"); }
-                transport.Lock = true;
-                try { client.PreviewAsync(code, none).GetAwaiter().GetResult(); throw new Exception("reused grant"); }
-                catch (ImportIssue) { Check(transport.Calls == 5, "no retries on conflict"); }
+                Console.WriteLine(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json.Serialize(reading))));
+                Console.Out.Flush();
+            }
+            Console.ReadLine();
+            return 0;
+        }
+
+        private static void StationLifecycle(string dir)
+        {
+            var file=Path.Combine(dir,"fake-transport-"+Guid.NewGuid().ToString("N"));
+            var store=new StationStore(file);
+            var transport=new StationTransport {Approved=true};
+            using(var api=new StationClient(transport))
+            using(var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(18)))
+            {
+                var state=api.Start(StationDriver.Tag(new ExampleHistory()),timeout.Token).GetAwaiter().GetResult();
+                store.Save(state);
+                bool synced=false,displayed=false;
+                var sync=new StationSync(api,state,store,notice=>{
+                    if(notice.Number!=null)displayed=true;
+                    if(notice.Heading=="Sync running")
+                    {
+                        synced = true;
+                        timeout.Cancel();
+                    }
+                });
+                try {Task.Run(()=>sync.Run(Terminal.FactoryDefaults(),timeout.Token)).GetAwaiter().GetResult();}
+                catch(OperationCanceledException) { }
+                var restored=store.Load();
+                Check(displayed && synced && restored.Approved && restored.Count==2 && restored.Through>0 &&
+                    restored.Pending.Count==0 && restored.DirectoryBatch==null, "desktop approval through worker and durable receipt");
+                transport.Rejected=true;
+                bool ended=false;
+                var restarted=new StationSync(api,restored,store,n=>{if(n.Ended)ended=true;});
+                using(var stop=new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+                    Task.Run(()=>restarted.Run(Terminal.FactoryDefaults(),stop.Token)).GetAwaiter().GetResult();
+                Check(ended && store.Load()==null,"revocation after login clears the station");
             }
         }
 
@@ -752,11 +889,19 @@ namespace Khaliduo.HR
                 Check(on && vendor && calls == 1, "active driver monitoring survives upgrade");
                 Check(((TextBlock)window.FindName("ReceiptState")).Text.Contains("Not sent"), "local check sends no confirmation");
                 Check(((Grid)window.FindName("RosterForm")).IsEnabled &&
-                    ((PasswordBox)window.FindName("PairCode")).Password.Length == 0, "import needs fresh grant");
+                    ((TextBlock)window.FindName("DeviceNumber")).Text == "", "no registration before explicit request");
                 Click(window, "Help");
                 Check(((TextBlock)window.FindName("HelpText")).Visibility == Visibility.Visible, "on-screen help opens");
                 Click(window, "Help");
                 Render(window, Path.Combine(dir, "monitoring.png"), 832, 588);
+                controller.ShowStation();
+                controller.StationStatus(new StationNotice {Number="0000012345",Heading="Waiting for approval",Text="Read this number to your admin. Valid until 15:20."});
+                Check(((TextBlock)window.FindName("DeviceNumber")).Text=="00000 12345","station displays short number");
+                Render(window, Path.Combine(dir, "approve.png"), 832, 588);
+                controller.StationStatus(new StationNotice {Heading="Sync running",Text="10 registrations synced. New punches are sent automatically.",Clock=DateTime.Now.Ticks});
+                Check(((TextBlock)window.FindName("DeviceNumber")).Text=="","number removed after approval");
+                Render(window, Path.Combine(dir, "paired.png"), 832, 588);
+                controller.StationStatus(new StationNotice {Ended=true,Text="Disconnected"});
                 var remember = (CheckBox)window.FindName("Remember");
                 remember.IsChecked = false;
                 remember.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));

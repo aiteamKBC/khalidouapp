@@ -21,10 +21,12 @@ namespace Khaliduo.HR
         private readonly DispatcherTimer timer = new DispatcherTimer();
         private readonly RetrySchedule schedule = new RetrySchedule();
         private readonly ReportClient reports = ReportClient.Create();
-        private readonly RosterClient roster = RosterClient.Create();
-        private readonly PasswordBox pairCode;
-        private bool imported;
-        private const string RosterHelp = "Paste the pairing code from Fingerprints. Only IDs and names are sent.";
+        private readonly StationClient station = new StationClient();
+        private readonly StationStore storage;
+        private bool syncing;
+        private StationSync currentSync;
+        private Task worker;
+        private const string RosterHelp = "Your admin approves this PC once. Names and punch times then sync automatically at sign-in.";
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private Guid? currentCheck;
         private bool busy, reported, suppress, choosingPhoto, updatesStarted, savedForMonitor;
@@ -61,7 +63,7 @@ namespace Khaliduo.HR
             ip = Get<TextBox>("Ip");
             key = Get<PasswordBox>("Key");
             ticket = Get<PasswordBox>("Ticket");
-            pairCode = Get<PasswordBox>("PairCode");
+            storage = new StationStore(profile.StationPath);
             Label("RosterHint").Text = RosterHelp;
             monitor = Get<CheckBox>("Monitor");
             remember = Get<CheckBox>("Remember");
@@ -96,22 +98,7 @@ namespace Khaliduo.HR
             Button("Alternate").Click += async (s, e) => await Connect(false, alternateUsesDriver);
             Button("Forget").Click += (s, e) => Forget();
             Button("Send").Click += async (s, e) => await Confirm();
-            Button("OpenDirectory").Click += (s, e) =>
-            {
-                try
-                {
-                    using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                        RosterClient.Page) { UseShellExecute = true })) { }
-                }
-                catch (Exception) { Label("RosterHint").Text = "Open Fingerprints in the Khaliduo admin dashboard."; }
-            };
-            Button("ImportNames").Click += async (s, e) => await ImportNames();
-            pairCode.GotKeyboardFocus += (s, e) => Button("Connect").IsDefault = false;
-            pairCode.LostKeyboardFocus += (s, e) => Button("Connect").IsDefault = true;
-            pairCode.KeyDown += async (s, e) =>
-            {
-                if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; await ImportNames(); }
-            };
+            Button("DeviceNumberButton").Click += async (s, e) => await Pair();
             ticket.GotKeyboardFocus += (s, e) => Button("Connect").IsDefault = false;
             ticket.LostKeyboardFocus += (s, e) => Button("Connect").IsDefault = true;
             ticket.KeyDown += async (s, e) =>
@@ -196,6 +183,23 @@ namespace Khaliduo.HR
 
         internal async Task RestoreMonitor(string mode)
         {
+            if (hasSaved && ip.Text.Length != 0 && !busy && !syncing)
+            {
+                try
+                {
+                    var saved = storage.Load();
+                    if (saved != null)
+                    {
+                        StartStation(Terminal.Parse(ip.Text, "4370", key.Password), saved);
+                        return;
+                    }
+                }
+                catch (Exception)
+                {
+                    Notice("Windows could not load the saved station. Check this Windows account before pairing again.");
+                    return;
+                }
+            }
             bool resume = mode == "--resume-monitor" || mode == "--resume-driver";
             if ((!savedMonitoring && !resume) || !hasSaved || ip.Text.Length == 0 || busy) return;
             monitorWithDriver = resume ? mode == "--resume-driver" : savedDriver;
@@ -213,6 +217,11 @@ namespace Khaliduo.HR
             if (lifetime.IsCancellationRequested || busy || choosingPhoto || !Monitoring ||
                 DateTime.UtcNow - lastRecoveryUtc < TimeSpan.FromSeconds(20)) return;
             lastRecoveryUtc = DateTime.UtcNow;
+            if (syncing)
+            {
+                if (currentSync != null) currentSync.NetworkRestored();
+                return;
+            }
             timer.Stop();
             timer.Interval = TimeSpan.FromSeconds(3);
             timer.Start();
@@ -296,20 +305,21 @@ namespace Khaliduo.HR
         private void SetBusy(bool value)
         {
             busy = value;
+            value = value || syncing;
             Get<StackPanel>("Form").IsEnabled = !value;
             Button("Connect").IsEnabled = !value;
             Button("Alternate").IsEnabled = !value;
             Button("Forget").Visibility = hasSaved ? Visibility.Visible : Visibility.Collapsed;
             monitor.IsEnabled = !value && (verified || monitor.IsChecked == true);
             Get<Grid>("ReportForm").IsEnabled = !value && verified && currentCheck.HasValue && !reported;
-            Get<Grid>("RosterForm").IsEnabled = !value && verified && !imported;
+            Get<Grid>("RosterForm").IsEnabled = !value && verified;
         }
 
         private void Schedule(bool success)
         {
             timer.Stop();
             var delay = schedule.Next(success);
-            if (monitor.IsChecked != true || lifetime.IsCancellationRequested) return;
+            if (syncing || monitor.IsChecked != true || lifetime.IsCancellationRequested) return;
             timer.Interval = delay;
             timer.Start();
             if (!success)
@@ -336,9 +346,7 @@ namespace Khaliduo.HR
             schedule.Next(true);
             currentCheck = null;
             reported = verified = false;
-            imported = false;
             Get<Grid>("RosterForm").Visibility = Visibility.Visible;
-            pairCode.Clear();
             Label("RosterHint").Text = RosterHelp;
             ticket.Clear();
             Label("CheckId").Text = "";
@@ -406,7 +414,7 @@ namespace Khaliduo.HR
 
         internal async Task Connect(bool automatic, bool useDriver = false)
         {
-            if (busy || lifetime.IsCancellationRequested) return;
+            if (syncing || busy || lifetime.IsCancellationRequested) return;
             timer.Stop();
             bool success = false;
             Button("Alternate").Visibility = Visibility.Collapsed;
@@ -515,57 +523,118 @@ namespace Khaliduo.HR
             if (!reported) Label("ReportHint").Text = ReportHelp;
         }
 
-        private async Task ImportNames()
+        private async Task Pair()
         {
-            if (busy || !verified || imported || lifetime.IsCancellationRequested) return;
+            if (busy || syncing || !verified || lifetime.IsCancellationRequested) return;
             timer.Stop();
             SetBusy(true);
-            var hint = Label("RosterHint");
             var stop = lifetime.Token;
-            var code = pairCode.Password.Trim();
-            pairCode.Clear();
-            bool sending = false;
+            var hint = Label("RosterHint");
             try
             {
-                hint.Text = "Verifying your company…";
-                var company = await roster.PreviewAsync(code, stop);
-                stop.ThrowIfCancellationRequested();
-                var target = Terminal.Parse(ip.Text.Trim(), Get<TextBox>("Port").Text, key.Password);
-                hint.Text = "Reading the MB20 directory…";
-                var people = await Task.Run(() => RosterReader.ReadAsync(target, stop), stop);
-                stop.ThrowIfCancellationRequested();
-                if (!view.IsVisible || MessageBox.Show(view,
-                    "Send " + people.Length + " terminal IDs and names to\n" + company +
-                    "?\n\nOnly send to your company. No profiles will be linked and attendance stays on the terminal.",
-                    "Confirm company", MessageBoxButton.YesNo, MessageBoxImage.Question,
-                    MessageBoxResult.No) != MessageBoxResult.Yes)
+                var terminal = Terminal.Parse(ip.Text.Trim(), "4370", key.Password);
+                hint.Text = "Verifying the MB20…";
+                var saved = storage.Load();
+                if (saved == null)
                 {
-                    hint.Text = "Cancelled. No names sent. Paste the code to try again.";
-                    return;
+                    var tag = await Task.Run(() => StationProcess.Identify(terminal), stop);
+                    stop.ThrowIfCancellationRequested();
+                    hint.Text = "Requesting a device number…";
+                    saved = await station.Start(tag, stop);
+                    stop.ThrowIfCancellationRequested();
+                    profile.Save(terminal, true, true);
+                    storage.Save(saved);
                 }
-                stop.ThrowIfCancellationRequested();
-                sending = true;
-                hint.Text = "Sending one directory to Khaliduo…";
-                await roster.UploadAsync(code, people, stop);
-                imported = true;
-                hint.Text = people.Length + " received. Refresh Fingerprints to review. No automatic links.";
-                Get<Grid>("RosterForm").Visibility = Visibility.Collapsed;
+                StartStation(terminal, saved);
             }
-            catch (ImportIssue ex) { hint.Text = ex.Message; }
-            catch (CheckFailure ex)
+            catch (CheckFailure) { hint.Text = "The installed 32-bit ZKTeco driver is required."; }
+            catch (System.IO.IOException) { hint.Text = "Check the MB20 connection and access to Windows storage."; }
+            catch (StationBusy) { hint.Text = "Please wait before requesting another number."; }
+            catch (Exception) { hint.Text = "Could not start pairing. Check the internet and try again."; }
+            finally { if (!stop.IsCancellationRequested) { SetBusy(false); Schedule(true); } }
+        }
+
+        internal void ShowStation()
+        {
+            syncing = savedForMonitor = hasSaved = monitorWithDriver = true;
+            timer.Stop();
+            restoring = true;
+            remember.IsChecked = monitor.IsChecked = true;
+            restoring = false;
+            Expand(false);
+            Get<StackPanel>("Form").Visibility = Visibility.Collapsed;
+            Button("Connect").Visibility = Visibility.Collapsed;
+            monitor.Visibility = Label("MonitorHint").Visibility = Visibility.Collapsed;
+            Get<Expander>("Optional").Visibility = Get<Grid>("RosterForm").Visibility = Visibility.Collapsed;
+            Label("Fallback").Visibility = Visibility.Collapsed;
+            Label("CheckId").Text = "";
+            after.Visibility = Get<Border>("ReportPanel").Visibility = Visibility.Visible;
+            SetBusy(false);
+        }
+
+        private async void StartStation(Terminal device, StationState state)
+        {
+            ShowStation();
+            var stop = lifetime.Token;
+            var service = new StationSync(station, state, storage, update =>
             {
-                hint.Text = ex.Reason == Failure.Sdk ? "Install the ZKTeco driver on the HR computer." :
-                    "Terminal read timed out. No names sent. Check the terminal and retry.";
+                if (!stop.IsCancellationRequested) view.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!stop.IsCancellationRequested) StationStatus(update);
+                }));
+            });
+            currentSync = service;
+            try
+            {
+                worker = Task.Run(() => service.Run(device, stop), stop);
+                await worker;
             }
+            catch (OperationCanceledException) { }
             catch (Exception)
             {
-                hint.Text = sending ? "Receipt unavailable. Refresh Fingerprints before retrying." :
-                    "Could not verify a complete directory. No names sent. Recheck the MB20.";
+                if (!stop.IsCancellationRequested)
+                    StationStatus(new StationNotice { Heading = "Sync paused", Text = "Check Windows storage and restart Khaliduo HR." });
             }
-            finally
+        }
+
+        internal void StationStatus(StationNotice update)
+        {
+            if (update.Ended)
             {
-                if (!stop.IsCancellationRequested) { SetBusy(false); Schedule(true); }
+                currentSync = null;
+                syncing = false;
+                Get<StackPanel>("Form").Visibility = Button("Connect").Visibility = Visibility.Visible;
+                monitor.Visibility = Label("MonitorHint").Visibility = Get<Expander>("Optional").Visibility = Visibility.Visible;
+                Get<Grid>("RosterForm").Visibility = Visibility.Visible;
+                Get<Border>("NumberBox").Visibility = Visibility.Collapsed;
+                Label("DeviceNumber").Text = "";
+                Label("SyncLabel").Text = "Attendance sync is off";
+                Label("StationTitle").Text = "Connect to Khaliduo";
+                Label("RosterHint").Text = RosterHelp;
+                Notice(update.Text);
+                Button("Connect").Content = "Connect";
+                Label("Heading").Text = "Connect your MB20";
+                Label("Intro").Text = update.Text;
+                Status("Ready to connect", "Select Connect to verify the terminal.", "#BCAEDD", "");
+                SetBusy(false);
+                if (Monitoring) Schedule(true);
+                return;
             }
+            bool waiting = update.Number != null;
+            bool warning = update.Heading == "Sync paused" || update.Heading == "Check terminal time" ||
+                update.Heading == "Different MB20" || update.Heading == "Reconnecting" || update.Heading == "Upload delayed";
+            Label("Heading").Text = waiting ? "Approve this computer" : update.Heading;
+            Label("Intro").Text = waiting ? "Ask your admin to open Fingerprints and enter the number below on their own computer." :
+                "Khaliduo HR runs in the background. Your admin can disconnect this computer from Fingerprints.";
+            Label("StationTitle").Text = waiting ? "Device number" : "MB20 sync";
+            Label("RosterHint").Text = update.Text;
+            Label("SyncLabel").Text = waiting ? "Approval required" : "Automatic sync enabled";
+            Label("DeviceNumber").Text = waiting ? update.Number.Insert(5, " ") : "";
+            Get<Border>("NumberBox").Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
+            Status(waiting ? "Waiting for approval" : update.Heading,
+                waiting ? "No uploads before approval." : update.Clock == 0 ? "Khaliduo HR" : "Last terminal time",
+                waiting ? "#BCAEDD" : warning ? "#FFB48A" : "#78F0BD",
+                update.Clock == 0 ? "" : new DateTime(update.Clock).ToString("HH:mm:ss", CultureInfo.InvariantCulture));
         }
 
         private async Task Confirm()
@@ -618,8 +687,12 @@ namespace Khaliduo.HR
         {
             timer.Stop();
             lifetime.Cancel();
+            if (worker != null)
+            {
+                try { worker.Wait(1800); } catch (AggregateException) { }
+            }
             reports.Dispose();
-            roster.Dispose();
+            station.Dispose();
             lifetime.Dispose();
         }
     }

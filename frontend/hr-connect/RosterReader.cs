@@ -82,41 +82,5 @@ namespace Khaliduo.HR
             var json = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(payload));
             return Validate(new JavaScriptSerializer { RecursionLimit = 5 }.Deserialize<Registration[]>(json));
         }
-
-        internal static async Task<Registration[]> ReadAsync(Terminal device, CancellationToken stop)
-        {
-            stop.ThrowIfCancellationRequested();
-            if (!VendorReader.IsRegistered()) throw new CheckFailure(Failure.Sdk);
-            var info = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--roster")
-            {
-                UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true
-            };
-            using (var proc = Process.Start(info))
-            using (stop.Register(() => Terminate(proc)))
-            {
-                try
-                {
-                    // Drain concurrently. A large roster can fill the pipe before the SDK returns.
-                    var output = proc.StandardOutput.ReadToEndAsync();
-                    proc.StandardInput.WriteLine(device.Address);
-                    proc.StandardInput.WriteLine(device.CommKey.ToString(CultureInfo.InvariantCulture));
-                    proc.StandardInput.Close();
-                    if (!await Task.Run(() => proc.WaitForExit(45000)).ConfigureAwait(false))
-                        throw new CheckFailure(Failure.Timeout);
-                    stop.ThrowIfCancellationRequested();
-                    if (proc.ExitCode != 0) throw new InvalidDataException();
-                    return Decode(await output.ConfigureAwait(false));
-                }
-                finally { Terminate(proc); }
-            }
-        }
-
-        private static void Terminate(Process proc)
-        {
-            try { if (!proc.HasExited) { proc.Kill(); proc.WaitForExit(2000); } }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
-        }
     }
 }

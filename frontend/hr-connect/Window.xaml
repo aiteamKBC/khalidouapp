@@ -79,7 +79,7 @@
         <StackPanel Grid.Row="2">
           <Border BorderBrush="#5C5077" BorderThickness="0,1,0,0" Padding="0,12,0,0">
             <StackPanel>
-              <TextBlock Foreground="#EFEAF9" FontWeight="SemiBold" FontSize="14" Text="Attendance sync is off"/>
+              <TextBlock Foreground="#EFEAF9" FontWeight="SemiBold" FontSize="14" Name="SyncLabel" Text="Attendance sync is off"/>
               <TextBlock Foreground="#E2DDF0" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="13"
                          Text="Close to keep running in the tray. Use the tray menu to exit."/>
             </StackPanel>
@@ -99,7 +99,7 @@
         </DockPanel>
         <TextBlock Name="HelpText" Visibility="Collapsed" Margin="0,10,0,5" Padding="12" Background="#F7F5FB"
                    Style="{StaticResource Hint}" FontSize="13" LineHeight="20"
-                   Text="Connect reads the model and clock. Check again repeats the test.&#10;Remember saves settings for this Windows account. Enable minute checks to resume at sign-in.&#10;Check ID identifies the test. Send confirmation shares its ID and app version once with your company.&#10;Import names needs a pairing code from Fingerprints. Confirm the company before sending IDs and names once. No biometric templates or attendance logs are sent.&#10;Up to date refers to the app version."/>
+                   Text="Connect reads the model and clock. Check again repeats the test.&#10;Remember saves settings for this Windows account. Enable minute checks to resume at sign-in.&#10;Check ID identifies the test. Send confirmation shares its ID and app version once with your company.&#10;Get device number starts approval. Your administrator enters the number under Fingerprints on their own PC. Approval enables automatic directory and punch sync at sign-in. No biometric templates are sent.&#10;Up to date refers to the app version."/>
         <TextBlock Name="Intro" Margin="0,7,0,20" Style="{StaticResource Hint}" LineHeight="21"/>
         <StackPanel Name="Form">
           <Grid Margin="0,0,0,8">
@@ -165,18 +165,15 @@
                      Text="Checks the model and time locally. No attendance upload."/>
           <Border Name="ReportPanel" BorderBrush="#E3E0EB" BorderThickness="0,1,0,0" Padding="0,15,0,0" Margin="0,18,0,0">
             <StackPanel>
-              <DockPanel LastChildFill="True">
-                <Button Name="OpenDirectory" DockPanel.Dock="Right" Content="Open Fingerprints" FontSize="13"
-                        Padding="8,3" Foreground="#8C1254" Background="White" MinHeight="25"/>
-                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="Import terminal names"/>
-              </DockPanel>
+              <TextBlock Name="StationTitle" FontWeight="SemiBold" Text="Connect to Khaliduo"/>
               <TextBlock Name="RosterHint" Margin="0,4,0,5" Style="{StaticResource Hint}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
               <Grid Name="RosterForm" IsEnabled="False">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <PasswordBox Name="PairCode" MaxLength="64" AutomationProperties.Name="Pairing code"/>
-                <Button Name="ImportNames" Grid.Column="2" Content="Import names" Background="#006957" Foreground="White" Margin="0,5,0,0"/>
+                <Button Name="DeviceNumberButton" Content="Get device number" Background="#006957" Foreground="White" Margin="0,5,0,0"/>
               </Grid>
-              <Expander Margin="0,12,0,0" FontSize="13" Foreground="#554A6C" Header="Optional connection report">
+              <Border Name="NumberBox" Visibility="Collapsed" Margin="0,8,0,0" Background="#F3F0FA" CornerRadius="9" Padding="10">
+                <TextBlock Name="DeviceNumber" TextAlignment="Center" FontFamily="Consolas" FontWeight="Bold" FontSize="30" Foreground="#392661"/>
+              </Border>
+              <Expander Name="Optional" Margin="0,12,0,0" FontSize="13" Foreground="#554A6C" Header="Optional connection report">
               <StackPanel Margin="0,8,0,0">
               <TextBlock Name="ReceiptState" FontWeight="SemiBold" Text="Server confirmation · Not sent"/>
               <TextBlock Name="ReportHint" Margin="0,5,0,7" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>

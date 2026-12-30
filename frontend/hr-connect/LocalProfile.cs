@@ -9,6 +9,7 @@ namespace Khaliduo.HR
     internal sealed class LocalProfile
     {
         private readonly string path;
+        internal string StationPath { get { return path + ".station"; } }
         internal LocalProfile(string path) { this.path = path; }
 
         internal static LocalProfile ForUser()

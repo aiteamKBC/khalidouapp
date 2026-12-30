@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace Khaliduo.HR
+{
+    internal sealed class StationRejected : Exception { }
+    internal sealed class StationBusy : Exception { }
+    internal sealed class ClockIssue : Exception { }
+
+    internal sealed class StationClient : IDisposable
+    {
+        private const string Endpoint = "https://api.khaliduoapp.kentbusinesscollege.net/api/v1/terminal-pair/";
+        private readonly HttpClient http;
+
+        internal StationClient(HttpMessageHandler handler = null)
+        {
+            http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            { Timeout = TimeSpan.FromSeconds(18), MaxResponseContentBufferSize = 4096 };
+        }
+
+        private async Task<Dictionary<string,object>> Post(string action, string token, object body, CancellationToken stop)
+        {
+            var json = new JavaScriptSerializer { RecursionLimit = 8 };
+            using (var request = new HttpRequestMessage(HttpMethod.Post, Endpoint + action))
+            {
+                if (token != null)
+                {
+                    if (!StationStore.ValidTag(token)) throw new InvalidOperationException();
+                    request.Headers.Add("X-Khaliduo-Station", token);
+                }
+                request.Content = new StringContent(json.Serialize(body), Encoding.UTF8, "application/json");
+                using (var response = await http.SendAsync(request, stop).ConfigureAwait(false))
+                {
+                    if ((int)response.StatusCode == 429) throw new StationBusy();
+                    if (response.StatusCode == HttpStatusCode.Forbidden && token != null)
+                    {
+                        var rejected = json.Deserialize<Dictionary<string,object>>(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+                        var error = rejected["error"] as Dictionary<string,object>;
+                        if (error != null && object.Equals(error["code"], "PAIR_INVALID")) throw new StationRejected();
+                    }
+                    if ((int)response.StatusCode == 422 && action == "events") throw new ClockIssue();
+                    if (response.StatusCode != HttpStatusCode.OK) throw new HttpRequestException();
+                    var result = json.Deserialize<Dictionary<string,object>>(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+                    var data = result["data"] as Dictionary<string,object>;
+                    if (!object.Equals(result["success"], true) || data == null) throw new HttpRequestException();
+                    return data;
+                }
+            }
+        }
+
+        internal async Task<StationState> Start(string tag, CancellationToken stop)
+        {
+            if (!StationStore.ValidTag(tag)) throw new InvalidOperationException();
+            var data = await Post("start", null, new { terminal_tag = tag }, stop).ConfigureAwait(false);
+            string number = data["device_number"] as string, token = data["token"] as string;
+            if (!StationStore.ValidTag(token) || !Regex.IsMatch(number ?? "", @"\A[0-9]{10}\z") ||
+                !object.Equals(data["expires_in"], 600)) throw new HttpRequestException();
+            return new StationState { Number = number, Token = token, Tag = tag, Expires = DateTime.UtcNow.AddMinutes(10).Ticks };
+        }
+
+        internal async Task<bool> Check(StationState state, string mode, CancellationToken stop)
+        {
+            var data = await Post("status", state.Token, new { mode = mode }, stop).ConfigureAwait(false);
+            if (object.Equals(data["approved"], false)) return false;
+            if (!object.Equals(data["approved"], true) || !(data["needs_directory"] is bool)) throw new HttpRequestException();
+            if ((bool)data["needs_directory"]) state.RosterTime = 0;
+            return true;
+        }
+
+        internal async Task UploadDirectory(StationState state, CancellationToken stop)
+        {
+            var items = RosterReader.Validate(state.DirectoryBatch);
+            var data = await Post("directory", state.Token, new { request_id = state.BatchId, people = items }, stop).ConfigureAwait(false);
+            Receipt(data, state.BatchId, items.Length);
+        }
+
+        internal async Task UploadPunches(string token, Punch[] batch, string mode, CancellationToken stop)
+        {
+            if (batch.Length == 0 || batch.Length > 200) throw new InvalidOperationException();
+            var id = Guid.NewGuid().ToString();
+            var data = await Post("events", token, new { request_id = id, events = batch, mode = mode }, stop).ConfigureAwait(false);
+            Receipt(data, id, batch.Length);
+        }
+
+        private static void Receipt(Dictionary<string,object> data,string id,int size)
+        {
+            if (!object.Equals(data["request_id"], id) || !object.Equals(data["count"], size))
+                throw new HttpRequestException();
+        }
+        public void Dispose() { http.Dispose(); }
+    }
+}

@@ -1,9 +1,9 @@
-# Khaliduo HR 1.0.1 · Build 6
+# Khaliduo HR 1.0.1 · Build 7
 
-Windows directory import for one MB20. The signed per-user add-on coexists with
+Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
 NSIS toolchain. There is no employee update, Windows service, account password,
-attendance pull, automatic matching, biometric transfer or payroll effect in this release.
+automatic employee matching, biometric template transfer or payroll effect in this release.
 
 ## On the office PC
 
@@ -41,7 +41,7 @@ attendance pull, automatic matching, biometric transfer or payroll effect in thi
    Startup folder. At sign-in, the app starts in the tray. With **Remember**
    and monitoring selected, the saved driver and terminal are rechecked. The
    URL for updates is separate. A local check can succeed without internet.
-   The app does not log attendance or send a report during an automatic check.
+   Unpaired checks do not collect attendance. An approved station runs a separate sync loop.
 
 Local setup uses Windows CurrentUser DPAPI. Profiles from Build 4 have no
 saved monitoring flag. An active saved monitor carries over during the live
@@ -58,30 +58,59 @@ The direct adapter allows four standalone TCP operations (connect, read clock,
 read device name and exit). Never disable the device, clear records, set the
 clock or advance another reader's record marker.
 
-## One-time directory import
+## Approve the HR computer once
 
-After successful verification select **Open Fingerprints**. Sign in with company
-HR authority, devices.manage and people.view. On the Terminal tab select
-**Get pairing code**. Paste the private 10-minute code in the HR window,
-choose **Import names** and verify the destination and count. Do not share
-the code or use the separate connection report code. Press **Refresh** on
-Fingerprints after receipt. The server accepts a single directory per company.
-A new grant invalidates the old one before the first successful import.
+1. On the HR PC, verify the MB20 and click **Get device number**. The installed
+   32-bit ZKTeco driver reads the terminal serial and sends a one-way tag. Only
+   read the ten digits to your own administrator over a trusted channel.
+2. On a separate computer the administrator opens **Fingerprints**, enters the
+   number and selects **Approve**. Company HR authority, devices.manage and
+   people.view are required. No administrator login is needed on the HR PC.
+   This pilot requires exactly one active company on the server. It refuses
+   ambiguous setup. Pending numbers expire after ten minutes and cannot be reused.
+3. Wait for the directory. The client verifies the model, clock and device tag,
+   compares the user count before and after enumeration and sends only numbers
+   and names. The SDK iterator has mandatory out parameters that the helper
+   discards. Missing or duplicate IDs, incomplete reads and directories over
+   2,000 people fail closed. Normal refresh is on a count change or after six
+   hours. Missing or changed linked records are marked for review.
+4. Confirm each assignment separately with the owner before using **Link profile**.
+   Only administrators with people.manage can confirm or remove a link.
+   Check both IDs. An assigned number is on the employee's admin profile.
+   Punches have no effect on payroll, idle, break or employee tracker calculations.
+5. **Disconnect** revokes uploads immediately on the server. It preserves received
+   records and profile links. The station discards local approval and pending
+   data on receiving a verified revocation response. Check the queue first.
+   Re-pair only to the original terminal. Disconnect before replacing the PC.
 
-Automatic checks never request a directory. A manual import pauses monitoring
-and uses the installed 32-bit SDK in a separate process with a 45-second
-deadline. The SDK iterator has additional mandatory outputs. Only registration
-numbers and display names leave the helper. Reject a changed count, incomplete
-read, duplicate ID or more than 2,000 entries. No record is written to the device.
-The app keeps the batch in memory, retries temporary upload failures twice with
-the same request ID, and checks the returned ID and count. If unsure, refresh
-the admin page before retrying. There is no permanent device access token.
+## Attendance transport
 
-A company administrator with people.manage can select **Link profile**, pick
-an employee and verify both IDs before confirming. Use **Unlink** and its
-confirmation to correct an assignment. No profile is selected by the importer.
-Check the assigned MB20 ID on the employee's admin profile. Attendance
-synchronization remains off.
+Pairing saves the HR user's Windows sign-in settings. The locally encrypted
+station file binds an opaque upload credential to this Windows account and
+the terminal tag. The server stores digests of the credential and number.
+The station cannot read employee profiles, manage links or change the terminal.
+No screenshots are taken by this program.
+
+The driver runs in one isolated child process with a watchdog and an STA
+message loop. It listens for OnAttTransactionEx (attendance only) and checks
+the clock and registration count once per minute. When the SDK supports
+ReadTimeGLogData it requests a bounded window starting no earlier than
+26 Dec 2026 00:00 Cairo and advances at most a day per successful cycle.
+The two-minute overlap is deduplicated. Older drivers may only provide
+live events. The UI indicates that earlier or missed punches are unconfirmed.
+Never fall back to a full history read or change a shared read marker.
+Correct a clock offset above five minutes before relying on punch times.
+
+Approval checks run every 12 seconds while pending. After approval an idle
+station checks in at most every ten minutes while its state is unchanged.
+The app update check is independent. Directory updates and punches are sent
+over HTTPS. A Windows DPAPI checkpoint keeps the cursor and at most 20,000
+pending events. Each upload carries at most 200 punches. Retry delays grow
+to five minutes and network restoration can bring a retry forward. The
+server deduplicates device number, local second and punch kind within a
+roster. Identical same-second events cannot be distinguished. Exit, sign-out,
+sleep and power loss suspend capture. A live-only device cannot guarantee
+backfill. Confirm on site using one actual punch and a directory count.
 
 ## Driver-first connection
 
@@ -95,7 +124,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.6. Product version and optional
+The signed Windows file version is 1.0.1.7. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
@@ -164,11 +193,9 @@ to check discovery, trust, the staged installer and ETag reuse without launching
 Rollback by restoring that single prior HR file atomically, or withdrawing only
 that file on first release. The API returns unavailable when the file is absent.
 
-## Next milestone after the office reviews profile links
+## Office verification
 
-Use 2026-12-26 00:00 Africa/Cairo as the earliest authorized import point.
-Verify incremental reads and event identity before enabling any ingestion.
-Require separate enrollment with narrow credentials. Neither the report nor the roster code
-can authorize that operation. The reader must not request the entire device
-history, even for local filtering. If incremental reads are unavailable, stop
-and review a supported source. Keep break rules and payroll unchanged.
+Verify one real directory upload, then compare a test punch time with the
+terminal. Leave employee links pending until the owner confirms them.
+Check the station mode after a reboot. Confirm that a second administrator
+cannot claim another station without disconnecting the first.
