@@ -20,13 +20,14 @@ export function isManagerGuest(params: { src?: string; partition?: string }): bo
   return params.src === "about:blank" && PARTITION.test(params.partition ?? "");
 }
 
-/** `<portal>?handoff=<one-time sign-in>&view=manage-houses` */
+/** `<portal>?view=manage-houses#handoff=<one-time sign-in>`. A browser never sends what follows the `#`, so the
+ *  sign-in is in no server's log and in no referrer. The portal takes it out of the address as it reads it. */
 export function managerViewUrl(portalUrl: string, handoff: string, ask: ManagerViewAsk): string {
   const url = new URL(portalUrl);
-  url.searchParams.set("handoff", handoff);
   url.searchParams.set("view", "manage-houses");
   url.searchParams.set("lang", ask.language);
   url.searchParams.set("look", ask.look);
+  url.hash = new URLSearchParams({ handoff }).toString();
   return url.toString();
 }
 
@@ -41,6 +42,14 @@ export function isManagerPage(target: string, portalUrl: string): boolean {
   }
 }
 const isHousesPath = (path: string) => path === "/auction-houses" || path.startsWith("/auction-houses/");
+
+/** The number of a failed load and nothing else: Electron's message repeats the whole address, sign-in included. */
+export function managerLoadError(error: unknown): number | null {
+  const errno = typeof error === "object" && error !== null ? (error as { errno?: unknown }).errno : null;
+  return typeof errno === "number" ? errno : null;
+}
+/** Another load took its place, which is not a failure. */
+export const LOAD_REPLACED = -3;
 
 /** Where the guest is after a move inside its page. Leaving the houses again means "back to my work". */
 export function managerPlace(address: string): "houses" | "elsewhere" {

@@ -238,7 +238,7 @@ import {
   isExamWindowOpening,
   openExamWindow,
 } from "./examWindow.js";
-import { allowManagerView, loadManagerView } from "./managerView.js";
+import { allowManagerView, closeManagerView, loadManagerView } from "./managerView.js";
 import { checkManagerViewAsk } from "./services/managerViewPolicy.js";
 import { sessionSnapshotIsApplicable } from "./services/sessionSnapshotGuard.js";
 import {
@@ -6450,6 +6450,7 @@ async function logoutDevice() {
   // Bank the pre-intent interval once before isSigningOut freezes accrual (G3).
   recalculateWorkedTime({ finalCheckpoint: true });
   isSigningOut = true;
+  closeManagerView();
   invalidateInFlightScreenshotCaptures();
   trackingPausedByUser = true;
   unpaidPauseActive = false;
@@ -6545,7 +6546,9 @@ async function createMainWindow() {
       webviewTag: true,
     },
   });
-  allowManagerView(mainWindow, { portalUrl: employeePortalUrl, signedIn: () => runtimeStatus.enrolled });
+  allowManagerView(mainWindow, {
+    portalUrl: employeePortalUrl, signedIn: () => runtimeStatus.enrolled && !isSigningOut,
+    refused: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("agent:auction-manage-refused"); } });
 
   mainWindow.setMenuBarVisibility(false);
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -8750,7 +8753,8 @@ ipcMain.handle("agent:auction-manage", async (event, input: unknown) => {
     asked && (async (context) => {
       const { handoff_token: handoff } = await createEmployeePortalHandoff();
       if (!syncContextIsCurrent(context)) return false;
-      return loadManagerView(employeePortalUrl(), handoff, asked);
+      return loadManagerView(employeePortalUrl(), handoff, asked,
+        (errno) => log.warn("House manager screens did not load", { errno }));
     }));
   // Nothing about the link or its failure goes to the page.
   return { success: result.success && result.data === true };

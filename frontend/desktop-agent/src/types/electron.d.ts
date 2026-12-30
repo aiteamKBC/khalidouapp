@@ -516,6 +516,8 @@ declare global {
       auctionScreenshot: AuctionHost["auctionScreenshot"];
       /** Signs the open managers' view in and loads it. */
       auctionManage: (asked: { language: "en" | "ar"; look: "cards" | "list" }) => Promise<{ success: boolean }>;
+      /** The managers' view asked for a file or a new window and did not get it. */
+      onAuctionManageRefused: (callback: () => void) => () => void;
       /** Something asked to open Work; `takeOpenWork` says what, once. */
       onOpenWork: (callback: () => void) => () => void;
       takeOpenWork: () => Promise<OpenWork | null>;

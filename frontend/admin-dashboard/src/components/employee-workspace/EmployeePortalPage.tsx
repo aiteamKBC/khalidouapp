@@ -35,7 +35,10 @@ export default function EmployeePortalPage({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handoffToken = new URLSearchParams(window.location.search).get("handoff");
+    // The tracker's own window sends it after the `#`, which no server sees (spec 023).
+    const handoffToken =
+      new URLSearchParams(window.location.search).get("handoff") ??
+      new URLSearchParams(window.location.hash.slice(1)).get("handoff");
     if (!handoffToken) return;
 
     let active = true;

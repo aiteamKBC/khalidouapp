@@ -252,6 +252,7 @@ export function context(overrides: Record<string, unknown> = {}) {
     examFocusReportable: () => false,
     idleAlertFocusKind: () => "idle_alert",
     resetExamState: noop,
+    closeManagerView: noop,
     heldIdleAlertId: null,
     updateAttentionHeld: false,
     idleAlertFocusEventId: null,

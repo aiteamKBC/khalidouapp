@@ -7,6 +7,8 @@ import type { Lang } from "../../../../admin-dashboard/src/features/auction-hous
 import { managerPlace } from "../../../electron/services/managerViewPolicy.ts";
 
 type Guest = HTMLElement & { reload: () => void };
+/** A connection that dies half way gives no event at all, so an opening that takes this long has failed. */
+const OPENING_LIMIT_MS = 45_000;
 type Moved = Event & { url: string; isMainFrame?: boolean };
 
 /** The managers' screens of the portal, inside this window. "Back to my portal" in there leads back to Work. */
@@ -23,13 +25,16 @@ function Screens({ lang, me, onBack }: { lang: Lang; me: string; onBack: () => v
   // A new try is a new guest: nothing of the failed one stays.
   const [turn, setTurn] = useState(() => crypto.randomUUID());
   const [state, setState] = useState<"opening" | "open" | "failed">("opening");
+  const [refused, setRefused] = useState(false);
   const guest = useRef<Guest>(null);
+  useEffect(() => window.khaliduo?.onAuctionManageRefused(() => setRefused(true)), []);
   const latest = useRef({ lang, onBack });
   useEffect(() => { latest.current = { lang, onBack }; });
   useEffect(() => {
     const view = guest.current;
     if (!view) return;
     let gone = false, asked = false, inside = false;
+    const late = setTimeout(() => setState((now) => (now === "opening" ? "failed" : now)), OPENING_LIMIT_MS);
     const ready = async () => {
       if (asked) return;
       asked = true;
@@ -55,18 +60,23 @@ function Screens({ lang, me, onBack }: { lang: Lang; me: string; onBack: () => v
       if ((event as Event & { errorCode?: number; isMainFrame?: boolean }).errorCode !== -3 && (event as Moved).isMainFrame) setState("failed");
     };
     const crashed = () => setState("failed");
+    // The page closed itself: there is nothing left in here to look at.
+    const closed = () => setTimeout(() => { if (!gone) latest.current.onBack(); });
     view.addEventListener("dom-ready", ready);
     view.addEventListener("did-navigate", moved);
     view.addEventListener("did-navigate-in-page", moved);
     view.addEventListener("did-fail-load", failed);
     view.addEventListener("render-process-gone", crashed);
+    view.addEventListener("close", closed);
     return () => {
       gone = true;
+      clearTimeout(late);
       view.removeEventListener("dom-ready", ready);
       view.removeEventListener("did-navigate", moved);
       view.removeEventListener("did-navigate-in-page", moved);
       view.removeEventListener("did-fail-load", failed);
       view.removeEventListener("render-process-gone", crashed);
+      view.removeEventListener("close", closed);
     };
   }, [turn, me]);
   const back = (
@@ -94,7 +104,14 @@ function Screens({ lang, me, onBack }: { lang: Lang; me: string; onBack: () => v
               {back}
             </div>
           )}
-          <webview key={turn} ref={guest} src="about:blank" partition={`houses-${turn}`} title={t("Manage houses", "إدارة الدور")} />
+          {refused && (
+            <div className="manage-refused" role="status">
+              <span>{t("Links and files open only in the browser. Open your portal there and go to Manage houses.", "تُفتح الروابط والملفات في المتصفح فقط. افتح بوابتك هناك ثم انتقل إلى إدارة الدور.")}</span>
+              <Button kind="quiet" onClick={() => setRefused(false)}>{t("Close", "إغلاق")}</Button>
+            </div>
+          )}
+          {/* With popups allowed the main process hears of a link that wants a window. It always refuses, and says so. */}
+          <webview key={turn} allowpopups={"true" as unknown as boolean} ref={guest} src="about:blank" partition={`houses-${turn}`} title={t("Manage houses", "إدارة الدور")} />
         </>
       )}
     </div>
