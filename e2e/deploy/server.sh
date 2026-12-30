@@ -26,8 +26,8 @@ su postgres -c "psql -qc \"CREATE ROLE khaliduo SUPERUSER LOGIN PASSWORD 'rehear
 git clone -q --bare /r/repo.bundle /srv/repo.git 2>/dev/null; git clone -q /srv/repo.git /srv/work 2>/dev/null; cd /srv/work
 git checkout -q -B main rehearsal-new; F="$(ls backend/alembic/versions/${FAILS}_*.py)"; cp "$F" /tmp/whole.py
 python3 - "$F" <<'P'
-import sys
-path = sys.argv[1]; s = open(path).read(); i = s.index("def downgrade")
+import re, sys
+path = sys.argv[1]; s = open(path).read(); i = re.compile(r"^def ", re.M).search(s, s.index("def upgrade") + 1).start()
 open(path, "w").write(s[:i].rstrip() + '\n    op.execute("SELECT 1/0")  # the fault of the rehearsal\n\n\n' + s[i:])
 P
 git commit -qam "$FAILS fails on purpose"; git tag broken; cp /tmp/whole.py "$F"; git commit -qam "$FAILS repaired"; git tag repaired; git push -q /srv/repo.git broken repaired
@@ -57,7 +57,7 @@ echo; echo "B. The same on a database that is already half-way, at $HALF"
 systemctl stop khaliduo-api; (cd /srv/work/backend && cp $R/backend/.env .env && $R/venv/bin/python -m alembic upgrade "$HALF" >/dev/null 2>&1); systemctl start khaliduo-api; health
 deploy by_script /tmp/b.log; facts /tmp/b.log; check "deploy" $code 1; on_the_old_code "$HALF"
 echo; echo "C. $FAILS is repaired, but another connection keeps a table open: the lock timeout"
-main_is repaired; su postgres -c "psql khaliduo -qc 'BEGIN; SELECT count(*) FROM admin_users; SELECT pg_sleep(300);'" >/dev/null 2>&1 &
+main_is repaired; su postgres -c "psql khaliduo -qc 'BEGIN; SELECT count(*) FROM admin_users; SELECT count(*) FROM work_sessions; SELECT pg_sleep(300);'" >/dev/null 2>&1 &
 sleep 1; deploy by_script /tmp/c.log; facts /tmp/c.log; check "lock timeouts" "$(grep -c '^psycopg.errors.LockNotAvailable' /tmp/c.log)" 3; check "deploy" $code 1; on_the_old_code "$HALF"
 su postgres -c "psql khaliduo -qAtc \"select pg_terminate_backend(pid) from pg_stat_activity where query like '%pg_sleep%' and pid <> pg_backend_pid()\"" >/dev/null
 echo; echo "D. The connection is gone. The workflow deploys again and carries on from $HALF to the end"
