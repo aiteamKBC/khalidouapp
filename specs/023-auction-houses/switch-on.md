@@ -4,10 +4,10 @@ Everything is off until step 3. Work from top to bottom and tick as you go.
 
 ## 1. Before you deploy
 
-- [ ] The full test run has passed (`final-test-run.md`). It passed on 30 December 2026. If `main` has moved since, run it again.
+- [ ] The full test run has passed (`final-test-run.md`). The report of a run names its commit. If `main` has moved since, run it again.
 - [ ] You have a fresh backup of the production database, and you know how to restore it.
 - [ ] Run the nine migrations **before** the new backend starts, even if the feature stays off. The new code reads
-      the new columns either way. The new columns do not disturb the old backend.
+      the new columns either way. The new columns do not disturb the old backend (tried at each of the nine).
 
 | Order | Migration | Adds |
 |---|---|---|
@@ -40,15 +40,19 @@ SELECT pid, usename, application_name, state, now() - xact_start AS open_for, le
 FROM pg_stat_activity WHERE xact_start < now() - interval '10 seconds' AND pid <> pg_backend_pid();
 ```
 
-- [ ] **If the deploy says that a migration failed ("lock timeout")**: nothing in the database has changed, but the API is now
-      running the new code on the old database, and **nobody can sign in** although the health check says "ready". Close the
-      connection that was in the way and run the deploy again at once. More in `migration-stall.md`.
+- [ ] **If the deploy says `MIGRATION FAILED`**: it has put the old code back and started the API on it, so everybody can go on
+      working. It never downgrades the database. Read the lines it prints: `DATABASE_REVISION`, `FAILED_MIGRATION` and
+      `MIGRATION_LOG`. With "lock timeout", close the connection that was in the way and run the deploy again. With any other
+      error, have the migration repaired first. The next deploy carries on from that revision.
+- [ ] **If it says `THE OLD CODE COULD NOT BE PUT BACK`**: somebody changed a file on the server by hand. The API stays stopped
+      on purpose. Look at `git status` in `/var/www/khalidouapp`, save those changes, run
+      `git reset --keep <the commit it prints>`, then `systemctl start khaliduo-api khaliduo-healthcheck.timer`.
 
 **The order of the release.** The portal goes first, then the tracker:
 
 - [ ] **First the backend, the dashboard and the portal**, together, with the feature still off. The deploy script stops
-      the API, migrates, and then starts the API again. It also starts it when a migration has failed: see step 1. Check that the dashboard, the
-      portal, the tracker and the present task points work as before.
+      the API, migrates, and starts the API again. Check that the dashboard, the portal, the tracker and the present task
+      points work as before.
 - [ ] **Then the new tracker version.** Its Manage houses opens the portal's pages and signs in in a way that only the new
       portal understands. With the old portal it would only say that the screens did not open. Older trackers keep
       working with the new portal, but show nothing about houses.

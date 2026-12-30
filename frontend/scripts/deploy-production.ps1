@@ -180,16 +180,55 @@ NEXT_OUTPUT="$DASHBOARD/.output.next-$DEPLOY_ID"
 ROLLBACK_OUTPUT="$DASHBOARD/.output.rollback-$DEPLOY_ID"
 API_NEEDS_RESTORE=0
 RUNTIME_NEEDS_ROLLBACK=0
+CODE_NEEDS_ROLLBACK=0
+MIGRATION_FAILED=0
 OLD_RUNTIME=""
+OLD_COMMIT=""
+MIGRATION_LOG="$BACKUP_ROOT/audits/migration-$DEPLOY_ID.log"
+
+# What a person needs in order to decide. Needs the new code: only that knows every revision.
+report_failed_migration() {
+  local revision failed
+  revision="$(cd "$APP_ROOT/backend" && "$APP_ROOT/venv/bin/python" -m alembic current 2>/dev/null | tail -n 1)"
+  failed="$(grep -F "Running upgrade" "$MIGRATION_LOG" 2>/dev/null | tail -n 1 | sed 's/.*Running upgrade //')"
+  echo "MIGRATION FAILED. The database was not downgraded." >&2
+  echo "DATABASE_REVISION=${revision:-unknown: the database did not answer}" >&2
+  echo "FAILED_MIGRATION=${failed:-none was started}" >&2
+  echo "MIGRATION_LOG=$MIGRATION_LOG" >&2
+}
 
 restore_deploy_services() {
+  # Every step below must be tried, also after a failed one or a lost connection.
+  set +e
+  trap '' PIPE HUP
+  if [ "$MIGRATION_FAILED" -eq 1 ]; then
+    report_failed_migration
+  fi
   if [ "$RUNTIME_NEEDS_ROLLBACK" -eq 1 ] && [ -n "$OLD_RUNTIME" ]; then
     systemctl stop khaliduo-api >/dev/null 2>&1 || true
     ln -s "$OLD_RUNTIME" "$APP_ROOT/venv.rollback-$DEPLOY_ID"
     mv -Tf "$APP_ROOT/venv.rollback-$DEPLOY_ID" "$APP_ROOT/venv"
   fi
+  # Until the migrations are done, the new code would run on a database that it does not know. --keep leaves
+  # local changes on the server alone, and refuses instead of overwriting them.
+  if [ "$CODE_NEEDS_ROLLBACK" -eq 1 ]; then
+    if git -C "$APP_ROOT" reset --quiet --keep "$OLD_COMMIT"; then
+      echo "The old code is back: $OLD_COMMIT" >&2
+    else
+      # Leaves the health timer off as well: within a minute it would start the API on the wrong code.
+      echo "THE OLD CODE COULD NOT BE PUT BACK. If the API was stopped, it stays stopped: it must not start on this code." >&2
+      echo "WANTED_COMMIT=$OLD_COMMIT" >&2
+      return
+    fi
+  fi
   if [ "$API_NEEDS_RESTORE" -eq 1 ]; then
     systemctl start khaliduo-api >/dev/null 2>&1 || true
+    if curl -fsS --retry 30 --retry-delay 1 --retry-connrefused --max-time 10 \
+        "http://127.0.0.1:8100/api/v1/health/db" >/dev/null 2>&1; then
+      echo "The API is running again." >&2
+    else
+      echo "THE API DID NOT COME BACK. Look at: journalctl -u khaliduo-api" >&2
+    fi
   fi
   systemctl start khaliduo-healthcheck.timer >/dev/null 2>&1 || true
 }
@@ -199,6 +238,8 @@ systemctl stop khaliduo-healthcheck.timer khaliduo-healthcheck.service 2>/dev/nu
 cd "$APP_ROOT"
 git fetch origin main
 test "$(git rev-parse origin/main)" = "$EXPECTED_COMMIT"
+OLD_COMMIT="$(git rev-parse HEAD)"
+CODE_NEEDS_ROLLBACK=1
 git merge --ff-only origin/main
 test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
 
@@ -259,20 +300,26 @@ if "$APP_ROOT/venv/bin/python" -m alembic current --check-heads >/dev/null; then
 else
   # Revision 54 adds ledger-wide constraints. Stop the old API briefly so its
   # writes cannot deadlock with PostgreSQL's validation locks. The EXIT trap
-  # restores the service if migration or any following command fails.
+  # puts the old code back and restores the service if the migration fails.
   API_NEEDS_RESTORE=1
   systemctl stop khaliduo-api
+  install -m 0600 /dev/null "$MIGRATION_LOG"
   migrated=0
   for attempt in 1 2 3; do
-    if "$APP_ROOT/venv/bin/python" -m alembic upgrade head; then
+    if "$APP_ROOT/venv/bin/python" -m alembic upgrade head 2>&1 | tee -a "$MIGRATION_LOG"; then
       migrated=1
       break
     fi
     echo "Alembic upgrade attempt $attempt failed; retrying." >&2
     sleep $((attempt * 2))
   done
-  test "$migrated" -eq 1
+  if [ "$migrated" -ne 1 ]; then
+    MIGRATION_FAILED=1
+    exit 1
+  fi
 fi
+# From here on the database is the new code's.
+CODE_NEEDS_ROLLBACK=0
 "$APP_ROOT/venv/bin/python" -m compileall -q app scripts
 PYTHONPATH="$APP_ROOT/backend:$APP_ROOT" "$APP_ROOT/venv/bin/python" "$APP_ROOT/scripts/operations/hci_storage.py" --prepare --owner www-data
 mkdir -p \

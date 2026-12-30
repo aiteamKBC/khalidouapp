@@ -170,6 +170,16 @@ Closing that gap means changing the screenshot code, which you asked not to touc
 | A page that closes itself leads back to Work. | It left an empty space before. |
 | If the tracker's own window crashes after Manage houses was open, it loads again by itself. | It would stay blank until a restart. Time is counted elsewhere and goes on. |
 
+## Migrations and the deploy (30 December 2026)
+
+| Choice | Why |
+|---|---|
+| A migration waits at most 5 seconds for a table (`MIGRATION_LOCK_TIMEOUT`). It holds for all of Khaliduo. | You asked for a limit. The API is stopped meanwhile, so waiting is an outage. |
+| The old code comes back after any failure before the migrations are done, not only after a failed migration. | A failed download of packages left the new code on the server for the next restart. |
+| Files changed by hand on the server are never overwritten. The API then stays stopped. | They may matter, and the wrong code must not start. |
+| The fourth migration is called `20261230_000097_lots`. | `main` got a migration with exactly that number on the same day. |
+| The test database does not wait for the disk. | It is thrown away after each run. Waiting caused the stall. |
+
 ## Settings checked against the server
 
 Every one of the 104 settings is used. How some of them read:

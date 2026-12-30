@@ -1,39 +1,19 @@
 # Final test run: the running list
 
-**Since the final run (30 December 2026), written and not run yet:** the tests for columns with many tasks and for the
-tracker's screens. They are in the table "Columns and the tracker window" below. The numbers under "State" are from before.
+**Nothing in this list is waiting to be run.** Every file below runs in the quality gate, except the Monitoring stage and the
+deploy rehearsal, whose commands are under "Commands". A run writes its numbers and its commit to `test-reports/<run>/summary.json`.
+A result counts only for the commit it names: when the code or `main` changes, run it again.
 
-The owner decided on 27 Dec 2026 that no test is run during the milestones.
-After the last milestone, when the owner asks, every suite below is run and what
-fails is fixed. Until then this file lists every test file the feature adds or
-changes. Update it in the same commit as the test.
-
-State on 29 Dec 2026: **the final run is complete.** Every suite passed on the last run, on this computer, with a local
-server and a local PostgreSQL. It ran after `main` was merged in (`e228fc92`, with Khaliduo Monitoring and the exam window fixes), and
-the branch was compared with that `main`.
-
-| Suite | Passed | Failed | Skipped |
-|---|---|---|---|
-| Backend, whole | 4,367 | 0 | 28 |
-| PostgreSQL, with the migrations up, down and refused | 320 | 0 | 0 |
-| Dashboard and portal | 840 | 0 | 0 |
-| Tracker | 637 | 0 | 0 |
-| End to end, feature off: tracker | 10 | 0 | 4 |
-| End to end, feature off: network faults and website | 168 | 0 | 30 |
-| End to end: the full workday | 22 | 0 | 0 |
-| End to end: task points on | 9 | 0 | 0 |
-| End to end: auction houses on | 21 | 0 | 0 |
-| End to end: Monitoring and permissions with auction houses on | 51 | 0 | 0 |
-| End to end: switched off again | 7 | 0 | 0 |
-
-The 34 end-to-end specs skipped with the feature off need points or auction houses, and ran in the later stages.
+How many there are on 30 December 2026, before `main`'s fingerprint work: backend 4,445 (28 of them need PostgreSQL and run there),
+PostgreSQL 325, dashboard, portal and scripts 851, tracker 644. End to end the specs of the points and of the houses skip themselves with
+the feature off and run in the later stages, so each runs once.
 
 - **The feature switched off:** the backend runs with it off unless a test turns it on. The older test files are the ones
   on `main`; four of them only gained cases or a helper (`conftest.py`, `test_quality_gate.py`, `adapters.test.ts`,
   `admin-navigation.test.ts`). The end-to-end projects ran with the feature off first, and the switched-off specs again
   after it had been on.
 - **The 17 scenarios of spec section 15:** `test_auction_acceptance.py` 1 to 9 and `test_auction_acceptance_work.py` 10
-  to 17. **The settings (103 then, 104 now):** `test_auction_settings.py` and `test_auction_settings_effect.py`.
+  to 17. **The settings (104):** `test_auction_settings.py` and `test_auction_settings_effect.py`.
 - **Do the guards guard?** In a throwaway copy, another person's bid points were added to an employee's auction answer: 52
   cases of `test_auction_lot_sealed.py` failed. In another, `/attendance/daily` took the portal sign-in of a house
   manager: 2 cases of `test_auction_portal_managers.py` failed. The untouched copy passed all 191.
@@ -47,7 +27,7 @@ The 34 end-to-end specs skipped with the feature off need points or auction hous
   `seed_houses.py` saves the three crests together.
 - **Time limit:** every backend test stops after 300 seconds.
 - **Left alone, not from this feature:** the 500 on an employee's first portal visit of the day (fixed on
-  `fix/attendance-first-visit`), the 549 type errors outside this feature (9 came with Monitoring), and the formatting that
+  `fix/attendance-first-visit`), the type errors outside this feature, and the formatting that
   `npm run lint` still reports in 26 dashboard files this feature did not touch. The files it added or changed are clean. `test_job_descriptions.py`, listed here before as failing on `main` too, passed.
 
 ## Test files
@@ -125,8 +105,8 @@ The 34 end-to-end specs skipped with the feature off need points or auction hous
 | `frontend/admin-dashboard/src/features/auction-houses/guide.test.ts` | after M9 | new: the guide is complete in both languages and uses real screen names |
 | `backend/tests/test_auction_accounts.py` | after M9 | new: accounts linked to no employee |
 | `backend/tests/auction_request_world.py` | Requests | new, shared helpers for task requests, holds no tests |
-| `backend/tests/test_auction_requests.py` | Requests | new: asking, answering, own request, chain, points, time while it waits; never run |
-| `frontend/admin-dashboard/src/features/auction-houses/task-requests.test.ts` | Requests | new: what is checked and sent, and when it goes back; never run |
+| `backend/tests/test_auction_requests.py` | Requests | new: asking, answering, own request, chain, points, time while it waits |
+| `frontend/admin-dashboard/src/features/auction-houses/task-requests.test.ts` | Requests | new: what is checked and sent, and when it goes back |
 | `backend/tests/conftest.py` | after M9 | existing, changed: one event loop for the test client |
 | `backend/tests/test_auction_routine_employees.py` | M5 | new |
 | `backend/tests/test_auction_routine_next.py` | M5 | new |
@@ -166,7 +146,7 @@ The 34 end-to-end specs skipped with the feature off need points or auction hous
 | `scripts/test_khaliduo.py` | End to end | existing, changed: the stage, and the unit tests of the feature in the dashboard step |
 | `backend/tests/test_quality_gate.py` | End to end | existing, changed: the new steps and result files |
 
-Also changed for managers chosen from employees (28 December 2026), and to run again:
+Also changed for managers chosen from employees (28 December 2026), and run again since:
 `backend/tests/auction_world.py`, `test_auction_acceptance.py`, `test_auction_failure.py`,
 `test_auction_flag_off.py`, `test_auction_houses.py`, `test_auction_sealed.py`, `test_auction_tasks.py`,
 `test_auction_settings.py` (unchanged, uses a changed helper), the dashboard's `auction-houses.test.ts` and
@@ -177,7 +157,7 @@ Manage houses opened from the portal (opened by hand in the local demo only).
 
 The end-to-end specs were written with the milestones and run on 29 Dec 2026, on and off.
 
-### Columns and the tracker window (30 December 2026), not run
+### Columns and the tracker window (30 December 2026)
 
 | File | What |
 |---|---|
@@ -188,6 +168,11 @@ The end-to-end specs were written with the milestones and run on 29 Dec 2026, on
 | `frontend/desktop-agent/tests/auctionBridge.test.ts` | changed: the new address and what it refuses |
 | `frontend/desktop-agent/tests/managerView.test.ts` | new: what the managers' view may load |
 | `e2e/web/auction-houses-columns.spec.ts` | new: 150 cards in one column in the dashboard and in the portal |
+| `e2e/desktop/auction-houses-manager-view.spec.ts` | new: Manage houses closed in every way, its sign-in, and what it refuses to load |
+| `backend/tests/test_deploy_recovery.py` | new: what the deploy does when a migration fails |
+| `e2e/deploy/` | new: the whole deploy rehearsed in a container |
+| `e2e/tools/test_auction_houses_migrations.py` | changed: a migration gives up after 5 seconds when a table is in use |
+| `e2e/journey/workday.spec.ts` | changed: the pause must stop the clock entirely, once the server knows of it |
 | `e2e/desktop/auction-houses-screens.spec.ts` | new: 150 cards in the tracker; every screen for an employee in a house, in none, and a house manager without a dashboard account |
 | `backend/tests/test_auction_tasks.py` | changed: the counts beside the cards, the reader's id in the status |
 | `e2e/fixtures/houses.ts`, `e2e/fixtures/api.ts`, `scripts/test_khaliduo.py`, `scripts/quality_report.py` | changed: the invented column, one more person, the two specs in the stage and in what must have run |
@@ -199,15 +184,15 @@ tracking and notification code changed. Use a local or disposable database,
 never the one in `backend/.env`. Check which database the backend suite uses
 before starting it.
 
-Backend type check. **The backend was not type-checked in M4** (no type checker was installed), so it must be at the
-final run, over all of `app`. Install the version the project pins, if any, before running it:
+Backend type check. Over all of `app`:
 
 ```
 cd backend
 python -m mypy app
 ```
 
-On 29 Dec 2026, with `main` merged in, it reported 549 errors, none in the auction house files; all are in older code.
+It reports no error in the auction house files. The rest are in older code: 538 on 30 Dec 2026, and 7 more that came with `main`'s
+fingerprint pages.
 
 Backend:
 
@@ -272,7 +257,25 @@ node lib/down.ts
 Quality gate, last:
 
 ```
-./scripts/test-khaliduo.ps1 -Suite all -Profile quick -InstallTools
+./scripts/test-khaliduo.ps1 -Suite all -Profile nightly -InstallTools
+```
+
+The backend tests run on one worker for each processor core, at most 14. On a computer with little free memory, set
+`PYTEST_XDIST_AUTO_NUM_WORKERS=6` first. `KHALIDUO_E2E_PORT_OFFSET` moves the ports when the usual ones are taken.
+
+Monitoring and permissions with auction houses on. These need the built website, not the development one:
+
+```
+cd e2e
+E2E_WEB_MODE=production node lib/houses-demo.ts
+E2E_WEB_MODE=production E2E_REUSE_STACK=1 npx playwright test web/cycle-review.spec.ts web/permissions.spec.ts
+node lib/down.ts
+```
+
+The deploy, in a local Linux container (needs Docker):
+
+```
+bash e2e/deploy/rehearse.sh
 ```
 
 ## To check by hand, not yet verified

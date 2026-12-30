@@ -81,6 +81,27 @@ WHERE relname IN ('tasks','task_checklist_items','task_comments','task_notificat
 
 The deploy script stops the API before it migrates, so in a normal deploy no request waits for these locks.
 
+## Can the old code run on a partly upgraded database?
+
+**Yes, at every one of the nine.** The structure of the database was compared before and after each migration, for every
+table that `main` has. Nothing is removed, renamed or given another type, and nothing `main` writes is refused.
+
+| Migration | In tables that exist | Only adds? |
+|---|---|---|
+| 094 | `tasks`: two columns that may be empty, an index, a link to houses. **`tasks.project_id` may now be empty**, with a rule that a task has a project or a house | No: one rule is relaxed |
+| 095 | `task_checklist_items`: one column that may be empty. `task_notifications`: two | Yes |
+| 096 | `task_point_entries`: one column that may be empty, an index | Yes |
+| 097, 098, 099, 102 | nothing | Yes |
+| 100 | `task_comments`: one column that fills itself in | Yes |
+| 101 | `admin_users`: one column that fills itself in | Yes |
+
+**Why 094 is safe.** The old code always writes a project, so the new rule never refuses it. A task without a project can only
+be made by the new code with the feature switched on, which cannot have happened when a migration has just failed. **After the
+feature has been used, going back to older code is another matter:** see "turn it off" in `switch-on.md`, and leave the code.
+
+Also tried: `main`'s code (`897ac5f6`) on a database at each of the nine, with 441 page reads as an admin, an employee and a
+tracker, and a project, a task, checklist items, a comment and a tracked session written. All 458 answers were the same as before.
+
 ## A limit on the wait
 
 `backend/alembic/env.py` now waits at most 5 seconds for a table (`MIGRATION_LOCK_TIMEOUT` changes that). It holds for every
@@ -90,7 +111,23 @@ changed, and the upgrade can be run again. Tested with a reader on `tasks` and o
 **What the deploy does then.** It tries three times, with pauses of 2, 4 and 6 seconds, so another connection has roughly half
 a minute to finish. If the third fails, the deploy stops with an error and starts the API again.
 
-**That is a danger, and it is older than this feature.** The recovery puts back the old Python packages, but not the old
-code. The API then runs the new code on the old database. Tried locally: signing in fails with error 500, for the dashboard
-and for employees (`column admin_users.keeps_own_sign_in does not exist`), while `/api/v1/health/db` still says "ready".
-The deploy script has not been changed. What to do is in `switch-on.md`, step 1.
+**It used to start it on the new code.** The recovery put back the old Python packages, but not the old code. Tried locally:
+signing in failed with error 500, for the dashboard and for employees (`column admin_users.keeps_own_sign_in does not exist`),
+while `/api/v1/health/db` still said "ready". Now, whatever fails before the migrations are done:
+
+1. the database is left at the revision where it stopped, never downgraded;
+2. that revision, the migration that failed and the place of its log are printed;
+3. the old packages and the old code are put back, and the API is started and checked;
+4. the deploy ends with an error.
+
+If the old code cannot be put back, because a file was changed on the server by hand, the API is not started and the health
+timer stays off: within a minute it would start the API on the wrong code.
+
+`deploy-production.ps1` holds the script, and the GitHub workflow runs that same text, so both behave the same.
+
+**All nine run in one transaction.** When one fails, those before it in the same upgrade are undone too: the database stays
+at the revision of before the deploy, not half-way. Half-way is only possible when somebody ran some of them earlier by hand.
+
+`bash e2e/deploy/rehearse.sh` runs the real script on an invented server in a local Linux container: 098 failing, the same on
+a database at 097, a table kept open, and then the repaired deploy to the end. systemd is a stand-in there; Git, Python,
+PostgreSQL, the packages, the website build and the script are real.
