@@ -48,63 +48,6 @@ export interface Team {
   createdAt: string;
 }
 
-export interface Project {
-  id: string;
-  teamId: string;
-  teamName?: string;
-  name: string;
-  description?: string;
-  status: "active" | "archived";
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Task {
-  rewardPoints?: number | null;
-  deliveryMode?: string | null;
-  auctionState?: string | null;
-  id: string;
-  projectId: string;
-  projectName: string;
-  teamId: string;
-  teamName: string;
-  assigneeEmployeeId?: string;
-  collaboratorEmployeeIds: string[];
-  position: number;
-  completedAt?: string;
-  startDate?: string;
-  deadline?: string;
-  estimatedMinutes?: number;
-  labels: string[];
-  recurrenceRule?: string;
-  priority: "low" | "medium" | "high" | "urgent";
-  createdByEmployeeId?: string;
-  blockedReason?: string;
-  blockedAt?: string;
-  blockedByEmployeeId?: string;
-  blockedByAdminUserId?: string;
-  blockResolutionNote?: string;
-  reviewNote?: string;
-  completionNote?: string;
-  reviewedAt?: string;
-  isSystemDefault?: boolean;
-  checklist: TaskChecklistItem[];
-  name: string;
-  description?: string;
-  status: "active" | "archived";
-  stage: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface TaskChecklistItem {
-  id: string;
-  title: string;
-  completed: boolean;
-  position: number;
-  assigneeEmployeeId?: string;
-}
-
 export interface Employee {
   terminalNumber?: string;
   id: string;
@@ -127,9 +70,8 @@ export interface Employee {
   currentDeviceId?: string;
   currentDeviceName?: string;
   currentTeamId?: string;
-  currentProjectId?: string;
   currentTaskId?: string;
-  /** Spec 023: only for a house task, or "No task"; absent while auction houses are off. */
+  /** Spec 023: "No task" when there is none; the house only for a house task. */
   currentTaskName?: string;
   currentHouseName?: string;
   inputIntegrity?: {
@@ -195,7 +137,6 @@ export interface WorkSession {
   employeeId: string;
   deviceId: string;
   teamId?: string;
-  projectId?: string;
   taskId?: string;
   startedAt: string;
   endedAt?: string;
@@ -221,8 +162,8 @@ export interface WorkdayInterval {
   endedAt?: string;
   durationSeconds: number;
   sessionId?: string;
-  projectId?: string;
   taskId?: string;
+  /** The name of the house. */
   projectName?: string;
   taskName?: string;
   isCurrent: boolean;
@@ -261,9 +202,8 @@ export interface Screenshot {
   id: string;
   employeeId: string;
   teamId: string;
-  projectId?: string;
   taskId?: string;
-  /** Spec 023: only for a house task, or "No task"; absent while auction houses are off. */
+  /** Spec 023: "No task" when there is none; the house only for a house task. */
   taskName?: string;
   houseName?: string;
   sessionId?: string;

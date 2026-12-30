@@ -7,7 +7,6 @@ type BackendSession = {
   employee_id: string;
   device_id: string;
   team_id?: string | null;
-  project_id?: string | null;
   task_id?: string | null;
   started_at: string;
   ended_at?: string | null;
@@ -73,7 +72,6 @@ function mapSession(session: BackendSession): WorkSession {
     employeeId: session.employee_id,
     deviceId: session.device_id,
     teamId: session.team_id ?? undefined,
-    projectId: session.project_id ?? undefined,
     taskId: session.task_id ?? undefined,
     startedAt: session.started_at,
     endedAt: session.ended_at ?? undefined,
@@ -119,11 +117,7 @@ export async function listActivity(
   return events.map(mapActivity);
 }
 
-export async function getWorkdayTimeline(
-  employeeId: string,
-  day: string,
-  signal?: AbortSignal,
-) {
+export async function getWorkdayTimeline(employeeId: string, day: string, signal?: AbortSignal) {
   const timeline = await apiFetch<BackendWorkdayTimeline>(
     withQuery("/activity/timeline", { employee_id: employeeId, day }),
     { signal },

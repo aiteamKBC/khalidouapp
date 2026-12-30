@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   Users,
   UsersRound,
-  BriefcaseBusiness,
   Camera,
   Clock,
   ClockPlus,
@@ -117,12 +116,6 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         icon: Inbox,
         permission: permissions.peopleView,
         superAdminOrHr: true,
-      },
-      {
-        to: "/projects",
-        label: "Projects & Tasks",
-        icon: BriefcaseBusiness,
-        permission: permissions.projectsView,
       },
       { to: "/auction-houses", label: "Auction houses", icon: Gavel, auctionHouses: true },
       {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { PortalPeriod, PortalSummary, PortalTask } from "@/api/employee-portal";
-import { mapAttendance, mapRequests, mapSummaries, mapTask, notificationText } from "./adapters.ts";
+import type { PortalPeriod, PortalSummary } from "@/api/employee-portal";
+import { mapAttendance, mapRequests, mapSummaries, notificationText } from "./adapters.ts";
 import { countedSeconds } from "./model.ts";
 import { activityData, activityDays } from "./activity-data.ts";
 import {
@@ -100,27 +100,6 @@ test("historical attendance uses that day's recorded schedule and employee timez
 test("holiday estimates follow the employee's assigned days, including Sunday", () => {
   assert.equal(workingDaysBetween("2026-10-25", "2026-10-25", [6, 0, 1, 2, 3]), 1);
   assert.equal(workingDaysBetween("2026-10-23", "2026-10-24", [6, 0, 1, 2, 3]), 0);
-});
-
-test("task approval and edit permissions come from the server workflow", () => {
-  const task: PortalTask = {
-    id: "task",
-    name: "Review",
-    project_name: "Project",
-    team_name: "Team",
-    project_id: "p",
-    stage: "ready_for_review",
-    priority: "high",
-    can_update_stage: false,
-    active_seconds: 3600,
-    idle_seconds: 600,
-    tracked_seconds: 4200,
-  };
-  assert.equal(mapTask(task).approval, "Pending");
-  assert.equal(mapTask(task).status, "In review");
-  assert.equal(mapTask(task).canUpdateStatus, false);
-  assert.equal(mapTask(task).workedSeconds, 3600);
-  assert.equal(mapTask({ ...task, stage: "new_requests" }).approval, "Pending");
 });
 
 test("a pending manual claim is never labelled as counted", () => {

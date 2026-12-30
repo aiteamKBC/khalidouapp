@@ -4,7 +4,6 @@ import { listEmployees } from "@/api/employees";
 import { listScreenshots } from "@/api/screenshots";
 import { listTimesheets } from "@/api/timesheets";
 import { listDevices } from "@/api/devices";
-import { listProjects, listTaskMetrics, listTasks } from "@/api/projects";
 import { listUsers } from "@/api/users";
 
 // A team header is not a second membership cache. Each tab owns its reads.
@@ -26,7 +25,6 @@ export function useTeamDetailData(teamId: string, activeTab: string, canManage: 
       activeTab === "members" ||
       activeTab === "live" ||
       activeTab === "screenshots" ||
-      activeTab === "work" ||
       activeTab === "devices" ||
       activeTab === "timesheets",
   });
@@ -60,21 +58,6 @@ export function useTeamDetailData(teamId: string, activeTab: string, canManage: 
     queryFn: ({ signal }) => listDevices([teamId], signal),
     enabled: activeTab === "devices",
   });
-  const workTasks = useQuery({
-    queryKey: ["tasks", "team", teamId],
-    queryFn: ({ signal }) => listTasks({ teamId }, signal),
-    enabled: activeTab === "work",
-  });
-  const workProjects = useQuery({
-    queryKey: ["projects", "team", teamId],
-    queryFn: ({ signal }) => listProjects([teamId], signal),
-    enabled: activeTab === "work",
-  });
-  const workMetrics = useQuery({
-    queryKey: ["task-metrics", teamId],
-    queryFn: ({ signal }) => listTaskMetrics(teamId, signal),
-    enabled: activeTab === "work",
-  });
   return {
     team,
     stats,
@@ -85,8 +68,5 @@ export function useTeamDetailData(teamId: string, activeTab: string, canManage: 
     shots,
     ts,
     devs,
-    workTasks,
-    workProjects,
-    workMetrics,
   };
 }

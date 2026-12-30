@@ -1,17 +1,11 @@
-import { useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  employeeScreenshots,
-  createEmployeeTask,
-  type PortalProject,
-  type PortalTask,
-  type PortalSummary,
-} from "@/api/employee-portal";
+import { useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { employeeScreenshots, type PortalSummary } from "@/api/employee-portal";
 import { ProtectedImage } from "@/components/ProtectedImage";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import { retryTransientRequest } from "@/api/client";
 import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
-import { rowLabel } from "@/lib/task-label";
+import { currentWork, rowLabel } from "@/lib/task-label";
 import { TrackerFrame, TrackerStage } from "../tracker-ui/TrackerWorkspace";
 import type { Employee, TimeSummary } from "./model";
 import { WorkspaceIcon } from "./WorkspaceIcon";
@@ -23,8 +17,6 @@ export default function EmployeeTracker({
   profile,
   summary,
   summaries,
-  projects,
-  tasks,
   shiftLabel,
   theme,
   onThemeChange,
@@ -41,14 +33,12 @@ export default function EmployeeTracker({
   onViewChange,
   onAsk,
 }: {
-  /** With auction houses on: a task without a project is asked for in a house. */
+  /** With auction houses on: a new task is asked for in a house. */
   onAsk?: (title: string) => void;
   token: string;
   profile: Employee;
   summary: PortalSummary;
   summaries: TimeSummary[];
-  projects: PortalProject[];
-  tasks: PortalTask[];
   shiftLabel: string;
   theme: "light" | "dark";
   onThemeChange: () => void;
@@ -59,10 +49,7 @@ export default function EmployeeTracker({
   onProfile: () => void;
   onQuotes: () => void;
   onRequestTime: () => void;
-  panels: Record<
-    "tasks" | "screenshots" | "attendance" | "insights" | "requests" | "deductions",
-    ReactNode
-  >;
+  panels: Record<"screenshots" | "attendance" | "insights" | "requests" | "deductions", ReactNode>;
   refreshError: boolean;
   view: string;
   onViewChange: (view: string) => void;
@@ -71,16 +58,7 @@ export default function EmployeeTracker({
   const { language } = useProfileLanguage();
   const scope = ["employee-portal", jwtSubjectScopeKey(token)];
   const setView = onViewChange;
-  const [projectSelection, setProjectId] = useState<string | null>(null);
-  const projectId =
-    projectSelection ??
-    projects.find((project) => project.name.trim().toLowerCase() === "general work")?.id ??
-    (projects.length === 1 ? projects[0].id : "");
-  const [taskId, setTaskId] = useState("");
-  const [newTaskName, setNewTaskName] = useState("");
-  const [taskMessage, setTaskMessage] = useState<string | null>(null);
-  const [taskError, setTaskError] = useState<string | null>(null);
-  const creatingTask = useRef(false);
+  const [request, setRequest] = useState("");
   const day = summary.todayTimeline.date;
   const shots = useQuery({
     queryKey: [...scope, "screenshots", day],
@@ -90,36 +68,6 @@ export default function EmployeeTracker({
     refetchInterval: view === "tracker" ? 30_000 : false,
     retry: retryTransientRequest,
   });
-  const createTask = useMutation({
-    mutationFn: (input: { name: string; projectId: string }) => createEmployeeTask(token, input),
-    onSuccess: (task) => {
-      setNewTaskName("");
-      setTaskMessage(
-        task.stage === "new_requests" ? "Task sent for manager approval." : "Task created.",
-      );
-      void client.invalidateQueries({ queryKey: scope });
-    },
-    onError: (error) =>
-      setTaskError(
-        error instanceof Error ? error.message : "Could not create the task. Please try again.",
-      ),
-    onSettled: () => {
-      creatingTask.current = false;
-    },
-  });
-  const submitQuickTask = () => {
-    const name = newTaskName.trim();
-    if (!name || name.length > 255 || creatingTask.current) return;
-    setTaskError(null);
-    setTaskMessage(null);
-    if (!projectId && onAsk) return onAsk(name);
-    if (!projectId) {
-      setTaskError("Choose a project for the new task.");
-      return;
-    }
-    creatingTask.current = true;
-    createTask.mutate({ name, projectId });
-  };
   const today = summary.today;
   const running = summary.todayTimeline.isRunning;
   const stateLabel = running
@@ -156,7 +104,6 @@ export default function EmployeeTracker({
       sections={[
         { id: "tracker", label: "Tracker", icon: "ri-timer-line" },
         { id: "screenshots", label: "Screenshots", icon: "ri-image-line" },
-        { id: "tasks", label: "Tasks", icon: "ri-task-line" },
         { id: "attendance", label: "Attendance", icon: "ri-focus-line" },
         { id: "deductions", label: "Deductions", icon: "ri-file-list-3-line" },
         { id: "insights", label: "Insights", icon: "ri-bar-chart-line" },
@@ -201,26 +148,10 @@ export default function EmployeeTracker({
         <TrackerStage
           name={profile.name}
           avatar={profile.avatar}
-          projects={projects}
-          projectId={projectId}
-          onProjectChange={(id) => {
-            setProjectId(id);
-            setTaskId("");
-          }}
-          tasks={tasks
-            .filter((task) => !["cancelled", "rejected", "completed"].includes(task.stage))
-            .map((task) => ({ id: task.id, name: task.name, projectId: task.project_id }))}
-          taskId={taskId}
-          onTaskChange={setTaskId}
-          selectionDisabled={createTask.isPending}
-          note={newTaskName}
-          onNoteChange={(value) => {
-            setNewTaskName(value);
-            setTaskError(null);
-            setTaskMessage(null);
-          }}
-          noteSaving={createTask.isPending}
-          onNoteSubmit={submitQuickTask}
+          work={currentWork(summary.todayTimeline.intervals, language)}
+          request={request}
+          onRequestChange={setRequest}
+          onRequestSubmit={onAsk && (() => onAsk(request.trim()))}
           running={running}
           stateLabel={stateLabel}
           seconds={countedSeconds(summaries[0].breakdown)}
@@ -262,8 +193,6 @@ export default function EmployeeTracker({
             category: item.workCategory,
           }))}
         >
-          {taskError && <p role="alert">{taskError}</p>}
-          {taskMessage && <p role="status">{taskMessage}</p>}
           {shots.isError && (
             <p role="alert">Could not refresh the latest capture. Use Retry sync to try again.</p>
           )}

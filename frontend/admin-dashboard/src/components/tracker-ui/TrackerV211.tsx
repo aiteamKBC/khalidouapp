@@ -10,7 +10,6 @@ import {
 import { clock, isTimerStyle, type TimerStyle } from "./timer-style";
 import TimerStylePicker from "./TimerStylePicker";
 import SwipeTimer from "./SwipeTimer";
-import SelectMenu from "./SelectMenu";
 import { TrackerIcon } from "./TrackerIcon";
 import type { Appearance, AppearancePatch } from "../../../../shared/appearance-store";
 import { appearanceVariables } from "../../../../shared/appearance-palettes";
@@ -24,7 +23,6 @@ const TimerContext = createContext<{
   change: (style: TimerStyle) => void;
 }>({ style: "ring", change: () => {} });
 export type TrackerSection = { id: string; label: string; icon: string };
-export type TrackerTask = { id: string; name: string; projectId: string };
 export type TrackerTimelineRow = {
   id: string;
   label: string;
@@ -315,17 +313,10 @@ export function TrackerFrame({
 
 export function TrackerStage({
   name,
-  projects,
-  projectId,
-  onProjectChange,
-  tasks,
-  taskId,
-  onTaskChange,
-  selectionDisabled,
-  note,
-  onNoteChange,
-  onNoteSubmit,
-  noteSaving = false,
+  work,
+  request,
+  onRequestChange,
+  onRequestSubmit,
   running,
   stateLabel,
   seconds,
@@ -357,17 +348,12 @@ export function TrackerStage({
 }: {
   name: string;
   avatar?: string | null;
-  projects: { id: string; name: string }[];
-  projectId: string;
-  onProjectChange: (id: string) => void;
-  tasks: TrackerTask[];
-  taskId: string;
-  onTaskChange: (id: string) => void;
-  selectionDisabled?: boolean;
-  note: string;
-  onNoteChange: (note: string) => void;
-  onNoteSubmit?: () => void;
-  noteSaving?: boolean;
+  /** What the time is recorded on now, or "No task". */
+  work: string;
+  request: string;
+  onRequestChange: (title: string) => void;
+  /** Left out when nobody can be asked for a task. */
+  onRequestSubmit?: () => void;
   running: boolean;
   stateLabel: string;
   seconds: number;
@@ -403,7 +389,6 @@ export function TrackerStage({
     targetSeconds > 0 ? Math.min(100, Math.round((counted / targetSeconds) * 100)) : 0;
   const activity =
     activityPct === null ? "—" : `${Math.max(0, Math.min(100, Math.round(activityPct)))}%`;
-  const activeTask = tasks.find((task) => task.id === taskId);
   useEffect(() => {
     if (!onToggle || controlBusy) return;
     const shortcut = (event: KeyboardEvent) => {
@@ -466,66 +451,28 @@ export function TrackerStage({
   return (
     <section className="v211-tracker" aria-label={`${name}'s tracking workspace`}>
       <div className="v211-quickbar">
-        <div className="tp-pill">
-          <label htmlFor="live-project" className="tp-pill-key">
-            Project:
-          </label>
-          <SelectMenu
-            id="live-project"
-            ariaLabel="Project"
-            variant="app"
-            value={projectId}
-            options={[
-              { value: "", label: "All projects" },
-              ...projects.map((project) => ({
-                value: project.id,
-                label: project.name,
-              })),
-            ]}
-            onChange={onProjectChange}
-            disabled={selectionDisabled}
-          />
-        </div>
-        <div className="tp-pill">
-          <TrackerIcon className="ri-focus-line" aria-hidden="true" />
-          <SelectMenu
-            id="live-task"
-            ariaLabel="Task"
-            variant="app"
-            value={taskId}
-            options={[
-              { value: "", label: "Choose a task…" },
-              ...tasks
-                .filter((task) => !projectId || task.projectId === projectId || task.id === taskId)
-                .map((task) => ({ value: task.id, label: task.name })),
-            ]}
-            onChange={onTaskChange}
-            disabled={selectionDisabled}
-          />
-        </div>
-        <form
-          className="tp-pill v211-note"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onNoteSubmit?.();
-          }}
-        >
-          <TrackerIcon className="ri-quill-pen-line" aria-hidden="true" />
-          <input
-            id="live-note"
-            aria-label="New task name"
-            disabled={noteSaving}
-            value={note}
-            onChange={(event) => onNoteChange(event.target.value)}
-            maxLength={255}
-            placeholder="Create a new task…"
-          />
-          {onNoteSubmit ? (
-            <button type="submit" disabled={!note.trim() || noteSaving} className="v211-save-note">
-              {noteSaving ? "Saving…" : "Save"}
+        {onRequestSubmit ? (
+          <form
+            className="tp-pill v211-note"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (request.trim()) onRequestSubmit();
+            }}
+          >
+            <TrackerIcon className="ri-quill-pen-line" aria-hidden="true" />
+            <input
+              id="live-note"
+              aria-label="Name of the task to request"
+              value={request}
+              onChange={(event) => onRequestChange(event.target.value)}
+              maxLength={255}
+              placeholder="Request a task…"
+            />
+            <button type="submit" disabled={!request.trim()} className="v211-save-note">
+              Request
             </button>
-          ) : null}
-        </form>
+          </form>
+        ) : null}
         <button type="button" className="tp-ghost" onClick={onOpenShots}>
           <TrackerIcon className="ri-image-line" aria-hidden="true" />
           Screenshots
@@ -579,9 +526,7 @@ export function TrackerStage({
             </div>
             <p className="v211-task-caption">
               <TrackerIcon className="ri-arrow-right-up-line" aria-hidden="true" />
-              {activeTask?.name ??
-                projects.find((project) => project.id === projectId)?.name ??
-                "No task selected"}
+              <span dir="auto">{work}</span>
             </p>
             <div className="v211-goal">
               <span className="tp-eyebrow">Daily goal</span>
@@ -650,7 +595,9 @@ export function TrackerStage({
                     className={
                       row.kind === "idle"
                         ? "is-away is-idle"
-                        : row.kind === "worked" || row.kind === "manual" ? "is-work" : "is-away"
+                        : row.kind === "worked" || row.kind === "manual"
+                          ? "is-work"
+                          : "is-away"
                     }
                   >
                     <i />

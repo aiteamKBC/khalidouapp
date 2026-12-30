@@ -44,11 +44,10 @@ import {
   listScreenshotPage,
 } from "@/api/screenshots";
 import { listEmployees } from "@/api/employees";
-import { listTasks } from "@/api/projects";
 import { listTeams } from "@/api/teams";
 import { useAdminLanguage } from "@/features/assessments/i18n/admin";
 import { useAuth } from "@/lib/auth";
-import { linkedWork } from "@/lib/task-label";
+import { screenshotLabel } from "@/lib/task-label";
 import { permissions } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "sonner";
@@ -117,13 +116,6 @@ function ScreenshotsPage() {
     gcTime: 30 * 60_000,
     retry: retryTransientRequest,
   });
-  const tasks = useQuery({
-    queryKey: ["tasks", scope],
-    queryFn: ({ signal }) => listTasks({ scopedTeamIds: scope }, signal),
-    staleTime: 5 * 60_000,
-    retry: retryTransientRequest,
-  });
-
   const initialRangeMode = Boolean(search.startDate && search.endDate);
   const [empId, setEmpId] = useState(search.employeeId ?? "all");
   const [teamId, setTeamId] = useState("all");
@@ -275,12 +267,7 @@ function ScreenshotsPage() {
   const empOf = (id: string) =>
     (emps.data ?? []).find((employee) => employee.id === id)?.name ?? "-";
   const teamOf = (id: string) => (teams.data ?? []).find((team) => team.id === id)?.name ?? "-";
-  const workOf = (screenshot: Screenshot) => {
-    const known = (tasks.data ?? []).find((task) => task.id === screenshot.taskId);
-    const work = linkedWork(known, screenshot, language);
-    if (work.task && !work.project && !screenshot.taskId) return work.task;
-    return `${work.project ?? "No project"} - ${work.task ?? "No task"}`;
-  };
+  const workOf = (screenshot: Screenshot) => screenshotLabel(screenshot, language);
   const selectedFolder = selectedFolderId
     ? folders.data?.items.find((folder) => folder.employeeId === selectedFolderId)
     : null;
