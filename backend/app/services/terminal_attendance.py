@@ -23,6 +23,7 @@ from app.services.audit import record_audit_log
 from app.services.permissions import has_capability
 
 FIRST = datetime(2026, 12, 26)
+FIRST_PUNCH = datetime(2026, 12, 30)
 CAIRO = ZoneInfo("Africa/Cairo")
 PAGE = 50
 EXPORT_MAX = 20000
@@ -50,7 +51,7 @@ def attach_open_events(db: Session, person: TerminalRosterPerson):
 def store_punches(
     db: Session, roster: TerminalRoster, items: list[dict], origin: str, now: datetime
 ) -> int:
-    if any(not FIRST <= item["occurred_at"] <= now + timedelta(minutes=5) for item in items):
+    if any(not FIRST_PUNCH <= item["occurred_at"] <= now + timedelta(minutes=5) for item in items):
         raise ApiError("CLOCK_RANGE", "Check terminal time.", 422)
     # The same lock orders profile changes, replacements, manual imports and station deliveries.
     db.scalar(

@@ -727,7 +727,13 @@ export default function EmployeeWorkspace({
             <Suspense fallback={<SectionLoading />}>
               {tab === "fingerprints" && (
                 <div role="tabpanel" id="panel-fingerprints" aria-labelledby="tab-fingerprints">
-                  <MyFingerprints key={me.data.id} token={token} employeeId={me.data.id} />
+                  <MyFingerprints
+                    key={me.data.id}
+                    token={token}
+                    employeeId={me.data.id}
+                    firstActivity={attendance.firstActivity}
+                    onAttendance={() => setTab("attendance")}
+                  />
                 </div>
               )}
               {tab === "profile" && (

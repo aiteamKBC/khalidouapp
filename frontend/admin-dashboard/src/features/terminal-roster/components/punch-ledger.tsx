@@ -12,10 +12,18 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth";
 import { permissions } from "@/lib/permissions";
-import { cairoDate, readPunches, type Punch } from "../model/punches";
+import { cairoDate, readPunches, regularPeriod, type Punch } from "../model/punches";
 import { useLedger } from "../use-ledger";
 
-export function PunchLedger({ employeeId, onBack }: { employeeId?: string; onBack?: () => void }) {
+export function PunchLedger({
+  employeeId,
+  onBack,
+  onWorkday,
+}: {
+  employeeId?: string;
+  onBack?: () => void;
+  onWorkday?: (day: string) => void;
+}) {
   const { can } = useAuth();
   const { query, result, busy, run, error, receipt } = useLedger(employeeId);
   const [search, setSearch] = useState("");
@@ -23,6 +31,7 @@ export function PunchLedger({ employeeId, onBack }: { employeeId?: string; onBac
   const [fileError, fail] = useState("");
   const today = cairoDate();
   const month = query.period.length === 7;
+  const regular = regularPeriod(query.period);
   const last = result?.last_seen ? new Date(result.last_seen) : null;
   const stale = !last || Date.now() - last.getTime() > 15 * 60000;
   const status =
@@ -54,10 +63,15 @@ export function PunchLedger({ employeeId, onBack }: { employeeId?: string; onBac
             Fingerprint attendance
           </h2>
           <p className="text-sm text-muted-foreground">
-            Cairo time · From 26 Dec 2026 · Separate from tracked work and payroll
+            Cairo time · Fingerprints from 30 Dec 2026 · Separate from tracked work and payroll
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!month && onWorkday && (
+            <Button variant="outline" disabled={busy} onClick={() => onWorkday(query.period)}>
+              View tracker for this day
+            </Button>
+          )}
           <Button variant="outline" disabled={busy} onClick={() => void run(query)}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
             Refresh
@@ -180,6 +194,7 @@ export function PunchLedger({ employeeId, onBack }: { employeeId?: string; onBac
             </form>
           )}
         </div>
+        {regular && <p className="px-4 py-3 text-sm font-medium bg-muted/50">{regular}</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-y bg-muted/60 text-xs text-muted-foreground">
@@ -235,7 +250,7 @@ export function PunchLedger({ employeeId, onBack }: { employeeId?: string; onBac
             </tbody>
           </table>
         </div>
-        {result && !result.rows.length && (
+        {result && !result.rows.length && (!regular || month) && (
           <div className="space-y-2 p-9 text-center">
             <Fingerprint className="mx-auto text-muted-foreground" size={32} />
             <p className="font-medium">No punches received for this period</p>
@@ -276,13 +291,13 @@ export function PunchLedger({ employeeId, onBack }: { employeeId?: string; onBac
           <DialogContent>
             <DialogTitle>Import missing punches</DialogTitle>
             <DialogDescription>
-              Choose a CSV from this MB20, in Cairo time. Use up to 2,000 rows from 26 Dec 2026
+              Choose a CSV from this MB20, in Cairo time. Use up to 2,000 rows from 30 Dec 2026
               onward. Only the three fields below are accepted. Existing punches are skipped.
             </DialogDescription>
             <code className="rounded-lg bg-muted p-3 text-sm">
               number,occurred_at,kind
               <br />
-              007,2026-12-26 10:03:00,0
+              007,2026-12-30 10:03:00,0
             </code>
             <Input
               type="file"

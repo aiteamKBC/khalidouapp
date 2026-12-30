@@ -17,6 +17,15 @@ export type Sheet = {
   }[];
 };
 
+// 26–29 December use the existing tracker records. No synthetic punches.
+export function regularPeriod(period: string) {
+  if (period === "2026-12")
+    return "26–29 Dec · Regular days. Khaliduo time applies. Fingerprint records start on 30 Dec.";
+  return period >= "2026-12-26" && period < "2026-12-30"
+    ? "Regular day · Khaliduo time applies. No terminal punch required."
+    : null;
+}
+
 export function cairoDate() {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Africa/Cairo",
@@ -50,7 +59,7 @@ export function readPunches(input: string): Punch[] {
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(time) ||
       !Number.isFinite(parsed.getTime()) ||
       parsed.toISOString().slice(0, 19) !== time ||
-      time < "2026-12-26T00:00:00" ||
+      time < "2026-12-30T00:00:00" ||
       !/^\d{1,3}$/.test(code) ||
       Number(code) > 255
     )

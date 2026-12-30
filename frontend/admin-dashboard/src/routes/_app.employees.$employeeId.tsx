@@ -563,7 +563,14 @@ function EmployeeDetailPage() {
 
         {canSeeTerminal && activeTab === "fingerprints" && (
           <TabsContent value="fingerprints">
-            <PunchLedger key={currentUser.id + employeeId} employeeId={employeeId} />
+            <PunchLedger
+              key={currentUser.id + employeeId}
+              employeeId={employeeId}
+              onWorkday={(day) => {
+                setTimelineDay(day);
+                setActiveTab("workday");
+              }}
+            />
           </TabsContent>
         )}
         <TabsContent value="attendance">
