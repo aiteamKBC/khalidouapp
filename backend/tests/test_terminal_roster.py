@@ -431,6 +431,7 @@ def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
     feed = "/api/v1/agent/task-notifications"
     assert client.get(uri + "2026-12").status_code == 401
     assert client.get(feed + "?include_punch=true").status_code == 401
+    assert client.get(feed + "?include_punches=true").status_code == 401
     app.dependency_overrides[get_current_employee] = lambda: a
     device = SimpleNamespace(company_id=a.company_id, employee_id=a.id)
     app.dependency_overrides[get_current_device] = lambda: SimpleNamespace(device=device)
@@ -445,21 +446,64 @@ def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
     assert client.get(uri + "2026-12-32").status_code == 422
     assert client.get(uri + "2026-12&page=0").status_code == 422
     assert "last_punch" not in client.get(feed).json()["data"]
+    assert "punches_today" not in client.get(feed).json()["data"]
+
+    def dropdown():
+        reply = client.get(feed + "?include_punches=true&employee_id=" + str(b.id))
+        assert "no-store" in reply.headers["cache-control"]
+        assert "last_punch" not in reply.json()["data"]
+        return reply.json()["data"]["punches_today"]
+
+    for hour in (15, 9, 14, 11, 13):
+        db.add(
+            TerminalEvent(
+                roster_id=roster.id,
+                number="1",
+                employee_id=a.id,
+                occurred_at=now.replace(hour=hour),
+                origin="terminal",
+                kind=0,
+            )
+        )
+    db.commit()
+    assert dropdown() == {
+        "day": "2026-12-30",
+        "times": ["09:00:00", "11:00:00", "13:00:00", "14:00:00", "15:00:00", "17:00:00"],
+        "more": False,
+    }
 
     def latest():
         return client.get(feed + "?include_punch=true").json()["data"]["last_punch"]
 
     assert latest() == "2026-12-30T17:00:00"
+    db.add_all(
+        TerminalEvent(
+            roster_id=roster.id,
+            number="1",
+            employee_id=a.id,
+            occurred_at=now.replace(hour=10) + timedelta(seconds=i),
+            origin="terminal",
+            kind=0,
+        )
+        for i in range(500)
+    )
+    db.commit()
+    page = dropdown()
+    assert page["more"] and len(page["times"]) == 500
+    assert page["times"][0] == "09:00:00"
     device.employee_id = b.id
     app.dependency_overrides[get_current_employee] = lambda: b
     assert latest() == "2026-12-30T17:00:01"
+    assert dropdown()["times"] == ["17:00:01"]
     assert client.get(uri + "2026-12-29").json()["data"]["times"] == []
     now += timedelta(days=1)
     assert latest() is None
+    assert dropdown() == {"day": "2026-12-31", "times": [], "more": False}
     device.company_id = uuid4()
     b.company_id = device.company_id
     now -= timedelta(days=1)
     assert latest() is None
+    assert dropdown()["times"] == []
     assert client.get(uri + "2026-12").json()["data"]["times"] == []
 
 

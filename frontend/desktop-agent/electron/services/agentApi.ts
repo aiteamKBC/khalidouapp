@@ -531,7 +531,7 @@ function getAuthHeaders(context?: SyncContext) {
 export async function getTaskNoticeFeed(context: SyncContext): Promise<TaskNoticeFeed> {
   const response = await axios.get<ApiSuccess<TaskNoticeFeed>>(`${getApiBaseUrl()}/agent/task-notifications`, {
     headers: getAuthHeaders(context),
-    params: { include_punch: true },
+    params: { include_punches: true },
     timeout: 15_000,
   });
   if (!syncContextIsCurrent(context)) throw new Error("Task notification identity changed.");

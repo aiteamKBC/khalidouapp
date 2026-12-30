@@ -7,7 +7,7 @@ export type TaskNotice = {
   created_at: string;
 };
 export type TaskNoticeFeed = {
-  last_punch?: string | null;
+  punches_today?: { day: string; times: string[]; more: boolean };
   enabled: boolean;
   unread_count: number;
   items: TaskNotice[];
