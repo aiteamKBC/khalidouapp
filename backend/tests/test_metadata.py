@@ -13,9 +13,7 @@ def test_initial_schema_tables_are_registered() -> None:
         "screenshots",
         "tracking_settings",
         "enrollment_codes",
-        "projects",
         "tasks",
-        "task_workflow_requests",
         "admin_refresh_tokens",
         "admin_password_reset_tokens",
         "device_tokens",
@@ -26,7 +24,10 @@ def test_initial_schema_tables_are_registered() -> None:
 
     assert expected_tables.issubset(set(Base.metadata.tables))
     assert "requires_review" not in Base.metadata.tables["tasks"].c
-    pending_indexes = {
-        index.name: index for index in Base.metadata.tables["task_workflow_requests"].indexes
-    }
-    assert pending_indexes["uq_task_workflow_requests_pending_task"].unique is True
+
+
+def test_the_old_projects_system_is_not_in_the_models() -> None:
+    gone = {"projects", "task_workflow_requests", "task_collaborators", "task_deliveries", "task_bids"}
+    assert not gone & set(Base.metadata.tables)
+    for table in ("tasks", "work_sessions", "screenshots", "meeting_records"):
+        assert "project_id" not in Base.metadata.tables[table].c, table

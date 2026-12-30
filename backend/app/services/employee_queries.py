@@ -11,7 +11,6 @@ from app.models import (
     AuctionHouse,
     Task,
 )
-from app.services.auction_labels import house_name
 
 
 def employee_task_preview(db: Session, admin: AdminUser, employee_id: UUID) -> dict:
@@ -19,7 +18,10 @@ def employee_task_preview(db: Session, admin: AdminUser, employee_id: UUID) -> d
     if not settings.auction_houses_enabled:
         return {"items": [], "total": 0}
     rows = db.execute(
-        select(Task, AuctionHouse, func.count().over().label("total"))
+        select(
+            Task.id, Task.name, Task.stage, Task.priority, AuctionHouse.name_en, AuctionHouse.name_ar,
+            func.count().over().label("total"),
+        )
         .join(AuctionHouse, AuctionHouse.id == Task.house_id)
         .where(
             Task.company_id == admin.company_id,
@@ -28,16 +30,16 @@ def employee_task_preview(db: Session, admin: AdminUser, employee_id: UUID) -> d
         )
         .order_by(Task.deadline.asc().nulls_last(), Task.name, Task.id)
         .limit(5)
-    ).unique().all()
+    ).all()
     items = [
         {
-            "id": str(task.id),
-            "name": task.name,
-            "stage": task.stage,
-            "priority": task.priority,
-            "project_name": house_name(house),
+            "id": str(row.id),
+            "name": row.name,
+            "stage": row.stage,
+            "priority": row.priority,
+            "project_name": row.name_en or row.name_ar or "",
             "team_name": "Auction house",
         }
-        for task, house, _total in rows
+        for row in rows
     ]
     return {"items": items, "total": rows[0].total if rows else 0}

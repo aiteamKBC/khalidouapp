@@ -218,7 +218,7 @@ def test_creating_gives_the_work_at_once(h):
 
     saved = rows(h, Task)[0]
     award = rows(h, TaskAward)[0]
-    assert (saved.project_id, saved.house_id, saved.stage) == (None, h.house, "held")
+    assert (saved.house_id, saved.stage) == (h.house, "held")
     assert saved.assignee_employee_id == award.employee_id == h.employees["visible"].id
     assert (award.state, award.source, int(award.agreed_points)) == ("active", "direct", 50)
     assert {row.action for row in rows(h, TaskActivity)} == {"created", "assigned"}
@@ -957,6 +957,6 @@ def test_old_kinds_carry_no_new_fields(h):
     ):
         (item,) = data(h.client.get("/api/v1" + url, headers=who))
         assert set(item) == {
-            "id", "task_id", "type", "workflow_request_id", "workflow_request", "title",
+            "id", "task_id", "type", "title",
             "message", "read_at", "created_at",
         }  # fmt: skip

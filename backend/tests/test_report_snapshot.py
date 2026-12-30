@@ -1,7 +1,7 @@
 import pytest
 
 from test_team_authorization import team_client  # noqa: F401
-from test_project_permissions import headers_for
+from test_tracking_settings_permissions import headers_for
 
 
 @pytest.mark.parametrize("selection", ["all", "employee", "empty_dates"])
