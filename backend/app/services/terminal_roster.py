@@ -10,7 +10,15 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ApiError
 from app.core.security import hash_token
 from uuid import UUID
-from app.models import AdminUser, Company, Employee, TerminalRoster, TerminalRosterPerson
+from app.models import (
+    AdminUser,
+    Company,
+    Employee,
+    TerminalEvent,
+    TerminalPair,
+    TerminalRoster,
+    TerminalRosterPerson,
+)
 from app.services.audit import record_audit_log
 from app.services.permissions import has_capability, has_company_data_scope, has_hr_authority
 
@@ -29,7 +37,7 @@ def _can_review(admin: AdminUser) -> bool:
     )
 
 
-def _allowed(admin: AdminUser) -> None:
+def require_access(admin: AdminUser) -> None:
     if not _can_review(admin):
         raise ApiError("FORBIDDEN", "Company HR permissions required.", 403)
 
@@ -43,7 +51,7 @@ def _locked() -> ApiError:
 
 
 def issue(db: Session, admin: AdminUser) -> dict:
-    _allowed(admin)
+    require_access(admin)
     company = db.scalar(
         select(Company)
         .where(Company.id == admin.company_id, Company.status == "active")
@@ -54,7 +62,7 @@ def issue(db: Session, admin: AdminUser) -> dict:
     roster = db.scalar(
         select(TerminalRoster).where(TerminalRoster.company_id == company.id).with_for_update()
     )
-    if roster is not None and roster.imported_at is not None:
+    if roster is not None and (roster.imported_at is not None or roster.terminal_tag):
         raise _locked()
     if roster is None:
         roster = TerminalRoster(company_id=company.id)
@@ -93,7 +101,7 @@ def _grant(db: Session, code: str, lock: bool = False):
     )
     if not company or not issuer:
         raise _reject()
-    _allowed(issuer)
+    require_access(issuer)
     return row, issuer, company
 
 
@@ -130,8 +138,17 @@ def receive(db: Session, code: str, request_id, people: list[dict]) -> dict:
 
 
 def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> dict:
-    _allowed(admin)
+    require_access(admin)
     roster = db.scalar(select(TerminalRoster).where(TerminalRoster.company_id == admin.company_id))
+    pair = (
+        db.scalar(
+            select(TerminalPair).where(
+                TerminalPair.company_id == admin.company_id, TerminalPair.active.is_(True)
+            )
+        )
+        if roster and roster.terminal_tag
+        else None
+    )
     imported = roster is not None and roster.imported_at is not None
     employees = select(Employee.id, Employee.name, Employee.employee_code).where(
         Employee.company_id == admin.company_id,
@@ -141,6 +158,14 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
     size = db.scalar(select(func.count()).select_from(employees.subquery()))
     data = {
         "imported_at": roster.imported_at.isoformat() if imported else None,
+        "connection": {
+            "id": str(pair.id),
+            "mode": pair.mode,
+            "last_seen": pair.last_seen.isoformat() if pair.last_seen else None,
+            "directory_at": pair.directory_at.isoformat() if pair.directory_at else None,
+        }
+        if pair
+        else None,
         "count": roster.count if imported else 0,
         "employees": size,
         "rows": [],
@@ -154,6 +179,17 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
             select(
                 person.number,
                 person.name,
+                person.present,
+                select(TerminalEvent.occurred_at)
+                .where(
+                    TerminalEvent.roster_id == person.roster_id,
+                    TerminalEvent.number == person.number,
+                )
+                .order_by(TerminalEvent.occurred_at.desc())
+                .limit(1)
+                .correlate(person)
+                .scalar_subquery()
+                .label("last_punch"),
                 Employee.id,
                 Employee.name.label("profile"),
                 Employee.employee_code,
@@ -196,6 +232,8 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
             {
                 "number": row.number,
                 "name": row.name,
+                "present": row.present,
+                "last_punch": row.last_punch.isoformat() if row.last_punch else None,
                 "employee": (
                     {"id": str(row.id), "name": row.profile, "code": row.employee_code}
                     if row.id
@@ -225,7 +263,7 @@ def include_terminal_number(statement, admin: AdminUser):
 
 
 def change_link(db: Session, admin: AdminUser, number: str, employee_id: UUID, action: str) -> dict:
-    _allowed(admin)
+    require_access(admin)
     if not has_capability(admin, "people.manage"):
         raise ApiError("FORBIDDEN", "People management required.", 403)
     # Serialize edits per company so two administrators cannot steal each other's assignments.
@@ -244,7 +282,11 @@ def change_link(db: Session, admin: AdminUser, number: str, employee_id: UUID, a
     )
     if action == "link":
         query = query.where(Employee.archived_at.is_(None), Employee.status == "active")
-    if not person or db.scalar(query.with_for_update()) is None:
+    if (
+        not person
+        or (action == "link" and not person.present)
+        or db.scalar(query.with_for_update()) is None
+    ):
         raise ApiError("UNAVAILABLE", "Check the terminal ID and employee.", 404)
     if action == "link":
         if person.employee_id == employee_id:

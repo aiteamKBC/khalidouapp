@@ -3,7 +3,14 @@ from uuid import uuid4
 
 from sqlalchemy import select
 from app.services.terminal_roster import include_terminal_number
-from app.models import Company, Employee, TerminalRoster, TerminalRosterPerson
+from app.models import (
+    Company,
+    Employee,
+    TerminalRoster,
+    TerminalRosterPerson,
+    TerminalPair,
+    TerminalEvent,
+)
 from test_terminal_checks import office as office_fixture
 
 office = office_fixture
@@ -13,7 +20,14 @@ BASE = "/api/v1/terminal-roster"
 
 def setup_review(office):
     client, db, admin = office
-    for model in [Company, Employee, TerminalRoster, TerminalRosterPerson]:
+    for model in [
+        Company,
+        Employee,
+        TerminalRoster,
+        TerminalRosterPerson,
+        TerminalPair,
+        TerminalEvent,
+    ]:
         model.__table__.create(db.get_bind())
     db.add(Company(id=admin.company_id, name="Test office"))
     db.commit()
@@ -62,7 +76,13 @@ def test_roster_is_one_company_one_review_no_assignments(office):
     review = client.post(BASE + "/review", json={}).json()["data"]
     assert review["employees"] == 1 and review["count"] == 2
     same = next(row for row in review["rows"] if row["number"] == "002")
-    assert same == {"name": "Ahmed Ali", "number": "002", "employee": None}
+    assert same == {
+        "name": "Ahmed Ali",
+        "number": "002",
+        "employee": None,
+        "present": True,
+        "last_punch": None,
+    }
     assert "OUTSIDE" not in str(review)
     admin.company_id = uuid4()
     db.commit()
@@ -154,3 +174,104 @@ def test_replace_grant_and_link_only_on_explicit_action(office):
     db.commit()
     assert client.post(url, json=command).status_code == 403
     assert len(db.execute(include_terminal_number(statement, admin)).one()) == 1
+
+
+PAIR = "/api/v1/terminal-pair"
+
+
+def test_device_approval_directory_and_revocation(office, monkeypatch):
+    from app.services import terminal_pairs
+
+    class Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 30, 15, 0, 0, tzinfo=tz)
+
+    monkeypatch.setattr(terminal_pairs, "datetime", Fixed)
+    client, db, admin = office
+    previous = setup_review(office)
+    start = client.post(PAIR + "/start", json={"terminal_tag": "a" * 64})
+    assert start.status_code == 200 and "no-store" in start.headers["cache-control"]
+    pending = start.json()["data"]
+    code = {"device_number": pending["device_number"]}
+    assert len(code["device_number"]) == 10 and code["device_number"].isdigit()
+    headers = {"X-Khaliduo-Station": pending["token"]}
+    pair = db.query(TerminalPair).one()
+    assert pair.token_digest != pending["token"] and pair.code_digest != code["device_number"]
+    status = {"mode": "waiting"}
+    assert client.post(PAIR + "/status", headers=headers, json=status).json()["data"] == {
+        "approved": False
+    }
+    people = [{"number": "07", "name": "Example"}]
+    snap = {"request_id": str(uuid4()), "people": people}
+    assert client.post(PAIR + "/directory", json=snap, headers=headers).status_code == 403
+    admin.data_scope = "assigned_teams"
+    db.commit()
+    assert client.post(PAIR + "/approve", json=code).status_code == 403
+    admin.data_scope = "company"
+    db.commit()
+    assert client.post(PAIR + "/approve", json=code).status_code == 200
+    assert client.post(PAIR + "/approve", json=code).status_code == 403
+    assert client.post(BASE + "/preview", headers=previous).status_code == 403
+    assert client.post(BASE + "/codes").status_code == 409
+    assert client.post(PAIR + "/status", headers=headers, json=status).json()["data"][
+        "needs_directory"
+    ]
+    event = {"number": "07", "occurred_at": "2026-12-26T00:00:00", "kind": 0}
+    data = {"request_id": str(uuid4()), "mode": "range", "events": [event]}
+
+    def push(body):
+        return client.post(PAIR + "/events", json=body, headers=headers)
+
+    assert push(data).status_code == 409
+    for _ in range(2):
+        assert (
+            client.post(PAIR + "/directory", json=snap, headers=headers).json()["data"]["count"]
+            == 1
+        )
+    for invalid in ["2026-12-25T23:59:59", "2026-12-31T12:34:56", "2026-12-27T12:34:56Z"]:
+        assert push({**data, "events": [{**event, "occurred_at": invalid}]}).status_code == 422
+    assert push({**data, "events": [{**event, "photo": "private"}]}).status_code == 422
+    assert db.query(TerminalEvent).count() == 0
+    for _ in range(2):
+        assert push(data).status_code == 200
+    assert db.query(TerminalEvent).count() == 1
+    review = client.post(BASE + "/review", json={}).json()["data"]
+    assert (
+        review["rows"][0]["employee"] is None
+        and review["rows"][0]["last_punch"] == event["occurred_at"]
+    )
+    assert "token" not in str(review) and "terminal_tag" not in str(review)
+    assert (
+        client.post(PAIR + "/disconnect", json={"connection_id": str(uuid4())}).status_code == 403
+    )
+    assert (
+        client.post(
+            PAIR + "/disconnect", json={"connection_id": review["connection"]["id"]}
+        ).status_code
+        == 200
+    )
+    assert push(data).status_code == 403 and db.query(TerminalEvent).count() == 1
+    assert client.post(PAIR + "/directory", json=snap, headers=headers).status_code == 403
+    replacement = client.post(PAIR + "/start", json={"terminal_tag": "b" * 64}).json()["data"]
+    assert (
+        client.post(
+            PAIR + "/approve", json={"device_number": replacement["device_number"]}
+        ).status_code
+        == 409
+    )
+
+
+def test_pairing_fails_closed_for_expiry_or_ambiguous_company(office):
+    client, db, admin = office
+    setup_review(office)
+    start = client.post(PAIR + "/start", json={"terminal_tag": "c" * 64}).json()["data"]
+    db.query(TerminalPair).one().expires_at = datetime.now(UTC) - timedelta(seconds=5)
+    db.commit()
+    assert (
+        client.post(PAIR + "/approve", json={"device_number": start["device_number"]}).status_code
+        == 403
+    )
+    db.add(Company(name="Another office"))
+    db.commit()
+    assert client.post(PAIR + "/start", json={"terminal_tag": "c" * 64}).status_code == 409
