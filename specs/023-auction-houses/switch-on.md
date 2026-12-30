@@ -182,8 +182,9 @@ The longer list for the final test run is at the end of `final-test-run.md`.
 This cannot be undone. You run it by hand, on the server. No deploy ever runs it.
 
 - [ ] Auction houses are on, and nobody needs the old tasks any more, not even to read them.
-- [ ] Take a **fresh backup** of the live database, and of the folder `backend/storage`, where the attachments are.
-- [ ] Choose a quiet hour. The API may keep running.
+- [ ] Take a **fresh backup** of the live database, and of the attachments folder. The dry run prints where it is.
+- [ ] Choose a quiet hour. The API may keep running. With 200,000 sessions the deletion took 33 seconds on a test computer;
+      while it runs, changes to those old rows wait. House work goes on.
 - [ ] **Dry run.** It only counts:
 
 ```
@@ -199,6 +200,7 @@ cd /var/www/khalidouapp/backend
 |---|---|
 | Auction houses are off | Turn them on first (step 3) |
 | Old points were posted | Stop. It prints them. It has to be decided first what should happen to them; the command never deletes points |
+| Other rows still name an old task | Stop. It names the table. It never empties something it does not know |
 | Work is still being recorded on an old task | That person stops and starts the tracker, then run it again |
 
 - [ ] **The deletion**, only when the counts are right:

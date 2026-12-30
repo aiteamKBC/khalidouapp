@@ -181,6 +181,21 @@ Closing that gap means changing the screenshot code, which you asked not to touc
 | The gate's list of required tests now names seven tests as they are called today. | Survey storage and exams were rewritten on `main` in December and the list was not. A full gate run could not pass on `main` either. No test was changed, and one more was added to the list: the lock after wrong exam codes. |
 | The test database does not wait for the disk. | It is thrown away after each run. Waiting caused the stall. |
 
+## M8, removing the old projects and tasks (31 December 2026)
+
+| Choice | Why |
+|---|---|
+| The migration that drops the old tables has a branch of its own, `feat/023-m8-drop-old-tables`, one commit after this one. | A deploy runs every migration it finds. This one would refuse until you have run the command, and the deploy would put the old code back. |
+| The code runs on the database before and after that migration. | You decide when, or never. |
+| With auction houses off nobody has any task. | There is no other task system left. Hours and screenshots go on. |
+| Old rights that were saved for a person stay in the database and do nothing. | Changing people's saved rights is not needed. |
+| Until the command has run, time recorded earlier still says the name of its old task. New time is never linked to an old task. | The rows are still there. After the command it says "No task". |
+| A tracker that names an old task starts and goes on without a task. It is never refused. | A task must never cost anybody time. |
+| `/agent/task-notifications` no longer gives house notices. | Trackers read them at the house address too and would show each one twice. |
+| The deletion is checked with the database's own count of rows added, changed and deleted, table by table, before it is saved. | Counting rows before and after would be wrong on a live site, where people keep working. |
+| It also refuses when a table it does not know names an old task. | Such rows would be deleted along without a word. |
+| "Assigned tasks" on the employee page leaves out finished work. | It says "currently assigned". |
+
 ## Settings checked against the server
 
 Every one of the 104 settings is used. How some of them read:
