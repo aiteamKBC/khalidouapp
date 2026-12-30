@@ -160,6 +160,23 @@ def _personal_times(company_id: UUID, employee_id: UUID, start: datetime, end: d
     )
 
 
+def tracker_punches(db: Session, company_id: UUID, employee_id: UUID) -> dict:
+    """First punches first, with an explicit overflow link to the paged portal."""
+    start = wall_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    query = (
+        _personal_times(company_id, employee_id, max(FIRST_PUNCH, start), start + timedelta(days=1))
+        .order_by(None)
+        .order_by(TerminalEvent.occurred_at, TerminalEvent.kind, TerminalEvent.number)
+    )
+    limit = 500
+    times = db.scalars(query.limit(limit + 1)).all()
+    return {
+        "day": start.date().isoformat(),
+        "times": [stamp.strftime("%H:%M:%S") for stamp in times[:limit]],
+        "more": len(times) > limit,
+    }
+
+
 def latest_today(db: Session, company_id: UUID, employee_id: UUID):
     start = wall_now().replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + timedelta(days=1)

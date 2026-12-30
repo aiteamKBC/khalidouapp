@@ -26,7 +26,7 @@ from app.schemas.task_delivery import (
     Submission,
 )
 from app.services import task_delivery as delivery
-from app.services.terminal_attendance import latest_today
+from app.services.terminal_attendance import latest_today, tracker_punches
 
 router = APIRouter(tags=["task-delivery"])
 DB = Annotated[Session, Depends(get_db)]
@@ -181,11 +181,14 @@ def agent_notifications(
     db: DB,
     response: Response,
     include_punch: bool = False,
+    include_punches: bool = False,
 ):
     response.headers["Cache-Control"] = "private, no-store"
     device = context.device
     data = delivery.device_notifications(db, device)
-    if include_punch:
+    if include_punches:
+        data["punches_today"] = tracker_punches(db, device.company_id, device.employee_id)
+    elif include_punch:
         data["last_punch"] = latest_today(db, device.company_id, device.employee_id)
     return success_response(data=data)
 

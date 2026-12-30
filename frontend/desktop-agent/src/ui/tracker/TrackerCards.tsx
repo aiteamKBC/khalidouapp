@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SwipeTimer } from "./SwipeTimer";
 import { TimerStylePicker } from "./TimerStylePicker";
+import { PunchMenu } from "./PunchMenu";
+import type { PunchDay } from "./punchTime";
 import type { TimerStyle } from "./timerStyle";
 
 /*
@@ -131,7 +133,7 @@ export type BreakChip = {
 
 export function HeroCard({
   mode,
-  punchTime,
+  punches,
   onOpenPunches,
   openingPortal,
   statusText,
@@ -161,7 +163,7 @@ export function HeroCard({
   onTimerStyle,
 }: {
   mode: HeroMode;
-  punchTime: string | null;
+  punches: PunchDay;
   onOpenPunches: () => void;
   openingPortal: boolean;
   statusText: string;
@@ -209,18 +211,7 @@ export function HeroCard({
           {statusText}
         </span>
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenPunches}
-            disabled={openingPortal}
-            className="tp-punch"
-            data-confirmed={Boolean(punchTime)}
-            title={punchTime ? `Latest punch today at ${punchTime} (Cairo). View my fingerprints` : "View my fingerprint records"}
-            aria-label={punchTime ? `My fingerprints, latest punch today at ${punchTime} Cairo time` : "My fingerprints"}
-          >
-            <i aria-hidden="true" className="ri-fingerprint-line" />
-            {punchTime && <span className="app-num">{punchTime}</span>}
-          </button>
+          <PunchMenu key={punches.scope} punches={punches} onOpen={onOpenPunches} opening={openingPortal} />
           <TimerStylePicker value={timerStyle} onChange={onTimerStyle} />
         </div>
       </div>
