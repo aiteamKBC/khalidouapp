@@ -384,6 +384,85 @@ def test_name_edit_and_number_reuse_are_reviewed_before_linking(office):
     assert client.post(BASE + "/acknowledge", json=review).status_code == 403
 
 
+def test_employee_reads_only_personal_times_and_today_feed(office, monkeypatch):
+    from types import SimpleNamespace
+    from app.api.deps import get_current_employee, get_current_device
+    from app.main import app
+    from app.services import terminal_attendance
+    from app.core.config import settings
+
+    client, db, admin = office
+    setup_review(office)
+    roster = db.query(TerminalRoster).one()
+    now = datetime(2026, 12, 30, 17)
+    monkeypatch.setattr(terminal_attendance, "wall_now", lambda: now)
+    monkeypatch.setattr(settings, "task_points_enabled", False)
+    a, b = [
+        Employee(
+            name="Test",
+            company_id=admin.company_id,
+            employee_code=code,
+            email=f"{code}@example.invalid",
+        )
+        for code in ("EA", "EB")
+    ]
+    db.add_all([a, b])
+    db.flush()
+    for i, (person, stamp) in enumerate(
+        [
+            (a, now - timedelta(days=1)),
+            (a, now),
+            (b, now + timedelta(seconds=1)),
+            (None, now + timedelta(seconds=2)),
+        ]
+    ):
+        db.add(
+            TerminalEvent(
+                roster_id=roster.id,
+                number=str(i),
+                employee_id=person.id if person else None,
+                occurred_at=stamp,
+                origin="terminal",
+                kind=0,
+            )
+        )
+    db.commit()
+    uri = "/api/v1/employee-portal/fingerprints?period="
+    feed = "/api/v1/agent/task-notifications"
+    assert client.get(uri + "2026-12").status_code == 401
+    assert client.get(feed + "?include_punch=true").status_code == 401
+    app.dependency_overrides[get_current_employee] = lambda: a
+    device = SimpleNamespace(company_id=a.company_id, employee_id=a.id)
+    app.dependency_overrides[get_current_device] = lambda: SimpleNamespace(device=device)
+    response = client.get(uri + "2026-12&employee_id=" + str(b.id))
+    assert "no-store" in response.headers["cache-control"]
+    assert response.json()["data"] == {
+        "times": ["2026-12-30T17:00:00", "2026-12-29T17:00:00"],
+        "more": False,
+    }
+    assert client.get(uri + "2026-12-29").json()["data"]["times"] == ["2026-12-29T17:00:00"]
+    assert client.get(uri + "2026-12-25").status_code == 422
+    assert client.get(uri + "2026-12-32").status_code == 422
+    assert client.get(uri + "2026-12&page=0").status_code == 422
+    assert "last_punch" not in client.get(feed).json()["data"]
+
+    def latest():
+        return client.get(feed + "?include_punch=true").json()["data"]["last_punch"]
+
+    assert latest() == "2026-12-30T17:00:00"
+    device.employee_id = b.id
+    app.dependency_overrides[get_current_employee] = lambda: b
+    assert latest() == "2026-12-30T17:00:01"
+    assert client.get(uri + "2026-12-29").json()["data"]["times"] == []
+    now += timedelta(days=1)
+    assert latest() is None
+    device.company_id = uuid4()
+    b.company_id = device.company_id
+    now -= timedelta(days=1)
+    assert latest() is None
+    assert client.get(uri + "2026-12").json()["data"]["times"] == []
+
+
 def test_ledger_is_scoped_deduplicated_and_never_reassigns_old_punches(office, monkeypatch):
     from io import BytesIO
     from openpyxl import load_workbook

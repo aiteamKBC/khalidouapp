@@ -127,6 +127,56 @@ def import_rows(db: Session, admin: AdminUser, items: list[dict]):
     return {"added": total, "duplicates": len(items) - total}
 
 
+def period_bounds(period: str) -> tuple[datetime, datetime]:
+    if len(period) not in (7, 10):
+        raise ApiError("BAD_PERIOD", "Choose a valid day or month.", 422)
+    try:
+        start = datetime.strptime(period, "%Y-%m-%d" if len(period) == 10 else "%Y-%m")
+        end = (
+            start + timedelta(days=1)
+            if len(period) == 10
+            else (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        )
+    except (ValueError, OverflowError):
+        raise ApiError("BAD_PERIOD", "Choose a valid day or month.", 422) from None
+    if end <= FIRST:
+        raise ApiError("BAD_PERIOD", "Records begin on 26 Dec 2026.", 422)
+    return max(FIRST, start), end
+
+
+def _personal_times(company_id: UUID, employee_id: UUID, start: datetime, end: datetime):
+    event = TerminalEvent
+    return (
+        select(event.occurred_at)
+        .join(TerminalRoster, TerminalRoster.id == event.roster_id)
+        .where(
+            TerminalRoster.company_id == company_id,
+            event.employee_id == employee_id,
+            event.occurred_at >= start,
+            event.occurred_at < end,
+        )
+        .order_by(event.occurred_at.desc(), event.kind.desc(), event.number)
+    )
+
+
+def latest_today(db: Session, company_id: UUID, employee_id: UUID):
+    start = wall_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    end = start + timedelta(days=1)
+    last = db.scalar(_personal_times(company_id, employee_id, max(FIRST, start), end).limit(1))
+    return last.isoformat(timespec="seconds") if last else None
+
+
+def my_punches(db: Session, employee: Employee, period: str, page: int):
+    start, end = period_bounds(period)
+    query = _personal_times(employee.company_id, employee.id, start, end)
+    limit = 500
+    times = db.scalars(query.offset((page - 1) * limit).limit(limit + 1)).all()
+    return {
+        "times": [t.isoformat(timespec="seconds") for t in times[:limit]],
+        "more": len(times) > limit,
+    }
+
+
 def ledger(
     db: Session,
     admin: AdminUser,
@@ -139,17 +189,7 @@ def ledger(
     from app.services.terminal_roster import require_access
 
     require_access(admin)
-    try:
-        start = datetime.strptime(period, "%Y-%m-%d" if len(period) == 10 else "%Y-%m")
-        end = (
-            start + timedelta(days=1)
-            if len(period) == 10
-            else (start.replace(day=28) + timedelta(days=4)).replace(day=1)
-        )
-    except (ValueError, OverflowError):
-        raise ApiError("BAD_PERIOD", "Choose a valid day or month.", 422) from None
-    if end <= FIRST:
-        raise ApiError("BAD_PERIOD", "Records begin on 26 Dec 2026.", 422)
+    start, end = period_bounds(period)
     event = TerminalEvent
     day = func.date(event.occurred_at)
     key = [day, event.number, event.employee_id]
