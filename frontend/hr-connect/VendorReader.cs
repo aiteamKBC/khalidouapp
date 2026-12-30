@@ -24,6 +24,41 @@ namespace Khaliduo.HR
             catch (Exception) { return false; }
         }
 
+        // ZKEM 6.2.4.11 exposes GetSysOption and GetProductCode with BSTR
+        // output parameters. There is no GetDeviceName method in this SDK.
+        // Keep these reads inside the session which returned the clock.
+        internal static string ReadModel(object driver)
+        {
+            dynamic sdk = driver;
+            string name = "";
+            try
+            {
+                if (sdk.GetSysOption(1, "~DeviceName", out name))
+                {
+                    name = OptionValue(name, "~DeviceName");
+                    if (name.Length != 0) return name;
+                }
+            }
+            catch (COMException) { }
+            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            try
+            {
+                string model;
+                if (sdk.GetProductCode(1, out model)) return OptionValue(model, "~ProductCode");
+            }
+            catch (COMException) { }
+            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            return "";
+        }
+
+        private static string OptionValue(string value, string option)
+        {
+            string text = (value ?? "").TrimEnd('\0').Trim();
+            if (text.StartsWith(option + "=", StringComparison.OrdinalIgnoreCase))
+                text = text.Substring(option.Length + 1).Trim();
+            return text;
+        }
+
         internal static Failure DriverFailure(int code)
         {
             switch (code)
@@ -61,6 +96,8 @@ namespace Khaliduo.HR
                 if (proc.ExitCode != 0) throw new CheckFailure(DriverFailure(proc.ExitCode), ReadStage.Driver);
                 var name = proc.StandardOutput.ReadLine();
                 var ticks = long.Parse(proc.StandardOutput.ReadLine(), CultureInfo.InvariantCulture);
+                if (name == "UNAVAILABLE")
+                    throw new CheckFailure(Failure.DriverName, ReadStage.Driver, new DateTime(ticks));
                 return new ProbeResult(name, new DateTime(ticks));
             }
         }
@@ -85,10 +122,11 @@ namespace Khaliduo.HR
                 if (!sdk.GetDeviceTime(1, ref y, ref m, ref d, ref h, ref min, ref s)) return step;
                 var clock = new DateTime(y, m, d, h, min, s);
                 step = 6;
-                string model = "";
-                if (!sdk.GetDeviceName(1, out model) || string.IsNullOrWhiteSpace(model)) return step;
+                string model = ReadModel((object)sdk);
                 var check = new ProbeResult(model, clock);
-                Console.WriteLine(check.Model);
+                // Never forward an arbitrary device label from the driver.
+                Console.WriteLine(model.Length == 0 ? "UNAVAILABLE" :
+                    string.Equals(check.Model, "MB20", StringComparison.OrdinalIgnoreCase) ? "MB20" : "OTHER");
                 Console.WriteLine(check.Clock.Ticks.ToString(CultureInfo.InvariantCulture));
                 return 0;
             }

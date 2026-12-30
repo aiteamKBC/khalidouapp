@@ -145,7 +145,7 @@
                    FontSize="14" AutomationProperties.LiveSetting="Polite"/>
         <Button Name="Connect" Margin="0,18,0,0" Background="#A3155F" Foreground="White"
                 MinHeight="47" FontSize="16" Content="Connect" IsDefault="True"/>
-        <Button Name="UseDriver" Visibility="Collapsed" Margin="0,8,0,0" Content="Try installed ZKTeco driver" FontSize="14"/>
+        <Button Name="Alternate" Visibility="Collapsed" Margin="0,8,0,0" Content="Try installed ZKTeco driver" FontSize="14"/>
         <TextBlock Name="Fallback" Margin="0,16,0,0" TextAlignment="Center" Style="{StaticResource Hint}" LineHeight="21"
                    Text="No QR needed. Edit the address in Connection settings."/>
         <StackPanel Name="AfterCheck" Visibility="Collapsed">

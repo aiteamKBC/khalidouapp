@@ -13,10 +13,12 @@ namespace Khaliduo.HR
     {
         internal readonly Failure Reason;
         internal readonly ReadStage Stage;
-        internal CheckFailure(Failure reason, ReadStage stage = ReadStage.Opening)
+        internal readonly DateTime? ObservedClock;
+        internal CheckFailure(Failure reason, ReadStage stage = ReadStage.Opening, DateTime? observedClock = null)
         {
             Reason = reason;
             Stage = stage;
+            ObservedClock = observedClock;
         }
     }
 
@@ -79,7 +81,7 @@ namespace Khaliduo.HR
         internal void RequireMb20()
         {
             if (!string.Equals(Model.Trim(), "MB20", StringComparison.OrdinalIgnoreCase))
-                throw new CheckFailure(Failure.Model);
+                throw new CheckFailure(Failure.Model, ReadStage.Model, Clock);
         }
 
         internal static DateTime DecodeClock(uint raw)

@@ -50,6 +50,7 @@ namespace Khaliduo.HR
                 UpdateRequests(args[0]);
                 Protocol();
                 SupportCodes();
+                ModelLookups();
                 Loopback();
                 Receipts();
                 Views(args[0]);
@@ -323,6 +324,43 @@ namespace Khaliduo.HR
             throw new Exception("expected support code " + expected);
         }
 
+        internal class ProductOnly
+        {
+            internal int reads;
+            public bool GetProductCode(int device, out string output)
+            {
+                reads++;
+                output = "MB20";
+                return device == 1;
+            }
+        }
+
+        internal sealed class SdkFixture : ProductOnly
+        {
+            internal string name;
+            public bool GetSysOption(int device, string option, out string output)
+            {
+                if (device != 1 || option != "~DeviceName") throw new Exception("unexpected request");
+                if (name == null) throw new System.Runtime.InteropServices.COMException();
+                output = name;
+                return true;
+            }
+        }
+
+        private static void ModelLookups()
+        {
+            var api = new SdkFixture { name = "~DeviceName=MB20\r\n\0" };
+            Check(VendorReader.ReadModel(api) == "MB20" && api.reads == 0, "model with option prefix");
+            api.name = "MB200";
+            Check(VendorReader.ReadModel(api) == "MB200" && api.reads == 0, "do not override another model");
+            api.name = null;
+            Check(VendorReader.ReadModel(api) == "MB20" && api.reads == 1, "unsupported option uses the product code");
+            api.name = " ";
+            Check(VendorReader.ReadModel(api) == "MB20" && api.reads == 2, "blank name fallback");
+            Check(VendorReader.ReadModel(new ProductOnly()) == "MB20", "legacy SDK exposes only product code");
+            Check(VendorReader.ReadModel(new object()) == "", "missing SDK model APIs fail closed");
+        }
+
         private static void SupportCodes()
         {
             ExpectCode(() => Probe(new FixtureStream("0000000000000000")), "H2");
@@ -421,7 +459,7 @@ namespace Khaliduo.HR
             var settings = (StackPanel)window.FindName("Settings");
             var check = (TextBlock)window.FindName("CheckId");
             var monitor = (CheckBox)window.FindName("Monitor");
-            using (var controller = new ConnectWindow(window, profile, read))
+            using (var controller = new ConnectWindow(window, profile, read, available: () => false))
             {
                 Check(probes == 0 && !report.IsEnabled, "no implicit connection or report at launch");
                 Check(settings.Visibility == Visibility.Collapsed, "settings hidden by default");
@@ -468,7 +506,7 @@ namespace Khaliduo.HR
             }
             window.Close();
             var restored = Program.Window();
-            using (var controller = new ConnectWindow(restored, profile, read))
+            using (var controller = new ConnectWindow(restored, profile, read, available: () => false))
             {
                 Check(probes == 5 && ((TextBox)restored.FindName("Ip")).Text == "10.20.4.2",
                       "prefer saved address without probing");
@@ -511,7 +549,7 @@ namespace Khaliduo.HR
             var invalid = Program.Window();
             try
             {
-                using (var controller = new ConnectWindow(invalid, new LocalProfile(invalidPath), read))
+                using (var controller = new ConnectWindow(invalid, new LocalProfile(invalidPath), read, available: () => false))
                 {
                     Check(probes == 8 && ((TextBox)invalid.FindName("Ip")).Text == "" &&
                           ((StackPanel)invalid.FindName("Settings")).Visibility == Visibility.Visible,
@@ -543,7 +581,7 @@ namespace Khaliduo.HR
             var profile = new LocalProfile(Path.Combine(dir, Guid.NewGuid().ToString("N") + ".view-test"));
             var state = (TextBlock)window.FindName("State");
             var report = (Grid)window.FindName("ReportForm");
-            var alternative = (Button)window.FindName("UseDriver");
+            var alternative = (Button)window.FindName("Alternate");
             int attempts = 0;
             int vendorCalls = 0;
             bool installed = false;
@@ -552,34 +590,44 @@ namespace Khaliduo.HR
                 (terminal, stop) => { attempts++; throw failure; },
                 (terminal, stop) => {
                     vendorCalls++;
-                    return Task.FromResult(new ProbeResult(vendorCalls == 1 ? "Other" : "MB20", DateTime.Now));
+                    if (vendorCalls == 2) throw new CheckFailure(Failure.DriverName, ReadStage.Driver, new DateTime(2026,12,30,10,20,30));
+                    if (vendorCalls == 6) throw new CheckFailure(Failure.Sdk, ReadStage.Driver);
+                    return Task.FromResult(new ProbeResult(vendorCalls == 1 ? "Other" : VendorReader.ReadModel(new ProductOnly()), DateTime.Now));
                 }, () => installed))
             {
                 Click(window, "Connect");
                 Check(alternative.Visibility == Visibility.Collapsed && state.Text == "Support code T2", "no driver installed");
-                installed = true;
                 failure = new CheckFailure(Failure.Key, ReadStage.Hello);
                 Click(window, "Connect");
                 Check(alternative.Visibility == Visibility.Collapsed && state.Text == "Support code K1", "no fallback on authorization");
                 Render(window, Path.Combine(dir, "key.png"), 832, 588);
-                failure = new CheckFailure(Failure.Timeout, ReadStage.Hello);
+                failure = new CheckFailure(Failure.Network, ReadStage.Hello);
                 Click(window, "Connect");
-                Check(attempts == 3 && vendorCalls == 0 && alternative.Visibility == Visibility.Visible, "driver is opt-in only");
+                Check(attempts == 3 && vendorCalls == 0 && state.Text == "Support code H3", "interrupted direct handshake");
                 Check(!report.IsEnabled && profile.Load() == null, "partial handshake never confirms");
                 Render(window, Path.Combine(dir, "handshake.png"), 832, 588);
-                Click(window, "UseDriver");
+                installed = true;
+                Click(window, "Connect");
                 Check(vendorCalls == 1 && state.Text == "Support code M1" && !report.IsEnabled, "driver must verify MB20");
                 Check(alternative.Visibility == Visibility.Collapsed && profile.Load() == null, "no retry on model mismatch");
                 Click(window, "Connect");
-                Click(window, "UseDriver");
-                Check(attempts == 4 && vendorCalls == 2 && report.IsEnabled && state.Text == "MB20 connected", "successful driver check");
+                Check(state.Text == "Support code D5" && ((TextBlock)window.FindName("Detail")).Text.Contains("10:20:30"),
+                      "show the actual clock when no model was available");
+                Check(!report.IsEnabled && profile.Load() == null, "time alone is not verified");
+                Render(window, Path.Combine(dir, "clock-only.png"), 832, 588);
+                Click(window, "Connect");
+                Check(attempts == 3 && vendorCalls == 3 && report.IsEnabled && state.Text == "MB20 connected", "one driver-first attempt");
                 Check(profile.Load().Address.Equals(Terminal.FactoryDefaults().Address), "verified driver endpoint");
                 Click(window, "Connect");
-                Check(attempts == 4 && vendorCalls == 3, "recheck uses the verified transport");
+                Check(attempts == 3 && vendorCalls == 4, "recheck uses the verified transport");
                 Click(window, "Edit");
                 Click(window, "Defaults");
                 Click(window, "Connect");
-                Check(attempts == 5 && vendorCalls == 3, "editing resets the verified transport");
+                Check(attempts == 3 && vendorCalls == 5, "new connection prefers registered driver");
+                Click(window, "Connect");
+                Check(alternative.Visibility == Visibility.Visible && attempts == 3, "no repeated probe on driver load failure");
+                Click(window, "Alternate");
+                Check(attempts == 4 && state.Text == "Support code H3", "explicit direct retry after driver load error");
                 profile.Forget();
             }
             window.Close();

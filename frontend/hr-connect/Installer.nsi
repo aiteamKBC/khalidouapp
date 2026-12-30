@@ -4,11 +4,11 @@ OutFile "${OUT}\KhaliduoHRSetup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Khaliduo HR"
 Icon "${OUT}\app.ico"
-VIProductVersion "1.0.1.3"
+VIProductVersion "1.0.1.4"
 VIAddVersionKey "CompanyName" "Kent Consultancy"
 VIAddVersionKey "ProductName" "Khaliduo HR"
 VIAddVersionKey "ProductVersion" "1.0.1"
-VIAddVersionKey "FileVersion" "1.0.1.3"
+VIAddVersionKey "FileVersion" "1.0.1.4"
 VIAddVersionKey "FileDescription" "Khaliduo HR installer"
 VIAddVersionKey "LegalCopyright" "Kent Consultancy"
 SetCompressor /SOLID lzma
@@ -79,7 +79,7 @@ Section
   IntCmp $4 0 recover recover replace
   updated:
   StrCmp "$INSTDIR" "$LOCALAPPDATA\Programs\Khaliduo HR" 0 testDone
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.3"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.4"
   System::Call 'kernel32::ReleaseMutex(p r5)'
   System::Call 'kernel32::CloseHandle(p r5)'
   ClearErrors
@@ -115,7 +115,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Khaliduo HR.lnk" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayName" "Khaliduo HR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "Publisher" "Kent Consultancy"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.3"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayVersion" "1.0.1.4"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "DisplayIcon" "$INSTDIR\KhaliduoHR.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KhaliduoHR" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   Exec '"$INSTDIR\KhaliduoHR.exe"'

@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 3
+# Khaliduo HR 1.0.1 · Build 4
 
 Windows connection pilot for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -44,9 +44,19 @@ The direct adapter allows four standalone TCP operations (connect, read clock,
 read device name and exit). Never disable the device, clear records, set the
 clock or advance another reader's record marker.
 
+## Driver-first connection
+
+Connect prefers the installed 32-bit ZKTeco SDK. After the driver returns
+the terminal time, it requests the device name through GetSysOption and, if
+unavailable, the model through GetProductCode. A different device name
+stops verification. A clock alone never enables saving or reporting.
+A PC without the driver uses the direct protocol for a blank Comm Key.
+A registered driver that fails to load can be replaced for a single attempt
+by choosing Try direct connection if the key is blank.
+
 ## Support codes
 
-The signed Windows file version is 1.0.1.3. Product version and optional
+The signed Windows file version is 1.0.1.4. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
@@ -68,7 +78,7 @@ edited or the window is closed. The selected driver is not stored.
 
 ## Automatic HR updates
 
-Install Build 3 manually once on PCs with older pilots. The standard per-user
+Upgrade pre-Build 3 pilots manually once. Build 3 and later update automatically. The standard per-user
 install checks the fixed HTTPS HR endpoint at startup and every minute while
 open. A successful check caches the signed version and strong ETag. Later
 checks request byte zero only. Changes trigger a bounded full download.

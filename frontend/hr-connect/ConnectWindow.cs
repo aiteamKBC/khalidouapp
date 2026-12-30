@@ -72,8 +72,8 @@ namespace Khaliduo.HR
             Button("Edit").Click += (s, e) => Expand(settings.Visibility != Visibility.Visible);
             Button("Defaults").Click += (s, e) => Populate(Terminal.FactoryDefaults(), "Default address");
             Button("Photo").Click += async (s, e) => await Photo();
-            Button("Connect").Click += async (s, e) => await Connect(false, verified && monitorWithDriver);
-            Button("UseDriver").Click += async (s, e) => await Connect(false, true);
+            Button("Connect").Click += async (s, e) => await Connect(false, verified ? monitorWithDriver : hasDriver());
+            Button("Alternate").Click += async (s, e) => await Connect(false, alternateUsesDriver);
             Button("Forget").Click += (s, e) => Forget();
             Button("Send").Click += async (s, e) => await Confirm();
             ticket.GotKeyboardFocus += (s, e) => Button("Connect").IsDefault = false;
@@ -162,6 +162,8 @@ namespace Khaliduo.HR
             }
         }
 
+        private bool alternateUsesDriver;
+
         private void Expand(bool open)
         {
             settings.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -181,7 +183,7 @@ namespace Khaliduo.HR
             busy = value;
             Get<StackPanel>("Form").IsEnabled = !value;
             Button("Connect").IsEnabled = !value;
-            Button("UseDriver").IsEnabled = !value;
+            Button("Alternate").IsEnabled = !value;
             Button("Forget").Visibility = hasSaved ? Visibility.Visible : Visibility.Collapsed;
             monitor.IsEnabled = !value && (verified || monitor.IsChecked == true);
             Get<Grid>("ReportForm").IsEnabled = !value && verified && currentCheck.HasValue && !reported;
@@ -212,7 +214,7 @@ namespace Khaliduo.HR
             savedForMonitor = false;
             monitor.IsChecked = false;
             monitorWithDriver = false;
-            Button("UseDriver").Visibility = Visibility.Collapsed;
+            Button("Alternate").Visibility = Visibility.Collapsed;
             schedule.Next(true);
             currentCheck = null;
             reported = verified = false;
@@ -284,7 +286,7 @@ namespace Khaliduo.HR
             if (busy || lifetime.IsCancellationRequested) return;
             timer.Stop();
             bool success = false;
-            Button("UseDriver").Visibility = Visibility.Collapsed;
+            Button("Alternate").Visibility = Visibility.Collapsed;
             SetBusy(true);
             Notice("");
             if (!automatic)
@@ -342,12 +344,19 @@ namespace Khaliduo.HR
                 Label("Fallback").Visibility = Visibility.Collapsed;
                 after.Visibility = monitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
                 Get<Border>("ReportPanel").Visibility = Visibility.Collapsed;
-                Status("Support code " + issue.Code, "Share this code only. Keep your connection settings private.", "#FFB896", "");
+                string detail = failure.ObservedClock.HasValue
+                    ? "Clock read at " + failure.ObservedClock.Value.ToString("HH:mm:ss", CultureInfo.InvariantCulture) +
+                      "\nModel not confirmed."
+                    : "Share this code only. Keep your connection settings private.";
+                Status("Support code " + issue.Code, detail, "#FFB896", "");
                 if (!automatic || !currentCheck.HasValue)
                 {
-                    bool canUseDriver = !useDriver && issue.CanTryDriver && string.IsNullOrEmpty(key.Password) && hasDriver();
-                    Button("UseDriver").Visibility = canUseDriver ? Visibility.Visible : Visibility.Collapsed;
-                    Expand(!canUseDriver && (failure.Stage == ReadStage.Opening || reason == Failure.Key ||
+                    alternateUsesDriver = !useDriver && issue.CanTryDriver && hasDriver();
+                    bool showAlternative = string.IsNullOrEmpty(key.Password) &&
+                        (alternateUsesDriver || (useDriver && reason == Failure.Sdk));
+                    Button("Alternate").Content = alternateUsesDriver ? "Try installed ZKTeco driver" : "Try direct connection";
+                    Button("Alternate").Visibility = showAlternative ? Visibility.Visible : Visibility.Collapsed;
+                    Expand(!showAlternative && (failure.Stage == ReadStage.Opening || reason == Failure.Key ||
                            reason == Failure.Sdk || reason == Failure.DriverConnect || reason == Failure.DriverKey));
                     Label("Fallback").Visibility = Visibility.Collapsed;
                 }
