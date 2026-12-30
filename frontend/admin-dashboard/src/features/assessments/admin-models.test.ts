@@ -124,12 +124,12 @@ test("capability gating: leader never sees HR-only sections", () => {
     "schedule",
   ]);
   // Owner decision 2026-12-13: candidates and access & mapping are HR only.
-  for (const hidden of ["sessions", "insights", "candidates", "settings", "logs"])
+  for (const hidden of ["sessions", "insights", "team_analysis", "candidates", "settings", "logs"])
     assert.ok(!keys.includes(hidden as never), hidden);
   // Spec 015: the Exam devices section is gone.
   // Spec 020 adds the Employees list (13 sections).
-  // Spec 021 adds Logs (HR only): 14 sections.
-  assert.equal(visibleSections(HR).length, 14);
+  // Spec 021 adds Logs, spec 024 adds Team analysis (both HR only): 15 sections.
+  assert.equal(visibleSections(HR).length, 15);
   assert.ok(!visibleSections(HR).some((section) => section.path === "/assessments/devices"));
 });
 

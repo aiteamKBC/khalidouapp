@@ -61,6 +61,7 @@ import { Route as AppAssessmentsResultsRouteImport } from './routes/_app.assessm
 import { Route as AppAssessmentsScheduleRouteImport } from './routes/_app.assessments.schedule'
 import { Route as AppAssessmentsSessionsRouteImport } from './routes/_app.assessments.sessions'
 import { Route as AppAssessmentsSettingsRouteImport } from './routes/_app.assessments.settings'
+import { Route as AppAssessmentsTeamAnalysisRouteImport } from './routes/_app.assessments.team-analysis'
 import { Route as AppAssessmentsTestsRouteImport } from './routes/_app.assessments.tests'
 import { Route as AppDevicesDeviceIdRouteImport } from './routes/_app.devices.$deviceId'
 import { Route as AppEmployeesEmployeeIdRouteImport } from './routes/_app.employees.$employeeId'
@@ -355,6 +356,12 @@ const AppAssessmentsSettingsRoute = AppAssessmentsSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppAssessmentsRoute,
 } as any)
+const AppAssessmentsTeamAnalysisRoute =
+  AppAssessmentsTeamAnalysisRouteImport.update({
+    id: '/team-analysis',
+    path: '/team-analysis',
+    getParentRoute: () => AppAssessmentsRoute,
+  } as any)
 const AppAssessmentsTestsRoute = AppAssessmentsTestsRouteImport.update({
   id: '/tests',
   path: '/tests',
@@ -592,6 +599,7 @@ export interface FileRoutesByFullPath {
   '/assessments/schedule': typeof AppAssessmentsScheduleRoute
   '/assessments/sessions': typeof AppAssessmentsSessionsRoute
   '/assessments/settings': typeof AppAssessmentsSettingsRoute
+  '/assessments/team-analysis': typeof AppAssessmentsTeamAnalysisRoute
   '/assessments/tests': typeof AppAssessmentsTestsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -676,6 +684,7 @@ export interface FileRoutesByTo {
   '/assessments/schedule': typeof AppAssessmentsScheduleRoute
   '/assessments/sessions': typeof AppAssessmentsSessionsRoute
   '/assessments/settings': typeof AppAssessmentsSettingsRoute
+  '/assessments/team-analysis': typeof AppAssessmentsTeamAnalysisRoute
   '/assessments/tests': typeof AppAssessmentsTestsRoute
   '/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -763,6 +772,7 @@ export interface FileRoutesById {
   '/_app/assessments/schedule': typeof AppAssessmentsScheduleRoute
   '/_app/assessments/sessions': typeof AppAssessmentsSessionsRoute
   '/_app/assessments/settings': typeof AppAssessmentsSettingsRoute
+  '/_app/assessments/team-analysis': typeof AppAssessmentsTeamAnalysisRoute
   '/_app/assessments/tests': typeof AppAssessmentsTestsRoute
   '/_app/devices/$deviceId': typeof AppDevicesDeviceIdRoute
   '/_app/employees/$employeeId': typeof AppEmployeesEmployeeIdRoute
@@ -851,6 +861,7 @@ export interface FileRouteTypes {
     | '/assessments/schedule'
     | '/assessments/sessions'
     | '/assessments/settings'
+    | '/assessments/team-analysis'
     | '/assessments/tests'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
@@ -935,6 +946,7 @@ export interface FileRouteTypes {
     | '/assessments/schedule'
     | '/assessments/sessions'
     | '/assessments/settings'
+    | '/assessments/team-analysis'
     | '/assessments/tests'
     | '/devices/$deviceId'
     | '/employees/$employeeId'
@@ -1021,6 +1033,7 @@ export interface FileRouteTypes {
     | '/_app/assessments/schedule'
     | '/_app/assessments/sessions'
     | '/_app/assessments/settings'
+    | '/_app/assessments/team-analysis'
     | '/_app/assessments/tests'
     | '/_app/devices/$deviceId'
     | '/_app/employees/$employeeId'
@@ -1437,6 +1450,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssessmentsSettingsRouteImport
       parentRoute: typeof AppAssessmentsRoute
     }
+    '/_app/assessments/team-analysis': {
+      id: '/_app/assessments/team-analysis'
+      path: '/team-analysis'
+      fullPath: '/assessments/team-analysis'
+      preLoaderRoute: typeof AppAssessmentsTeamAnalysisRouteImport
+      parentRoute: typeof AppAssessmentsRoute
+    }
     '/_app/assessments/tests': {
       id: '/_app/assessments/tests'
       path: '/tests'
@@ -1692,6 +1712,7 @@ interface AppAssessmentsRouteChildren {
   AppAssessmentsScheduleRoute: typeof AppAssessmentsScheduleRoute
   AppAssessmentsSessionsRoute: typeof AppAssessmentsSessionsRoute
   AppAssessmentsSettingsRoute: typeof AppAssessmentsSettingsRoute
+  AppAssessmentsTeamAnalysisRoute: typeof AppAssessmentsTeamAnalysisRoute
   AppAssessmentsTestsRoute: typeof AppAssessmentsTestsRoute
   AppAssessmentsIndexRoute: typeof AppAssessmentsIndexRoute
   AppAssessmentsBankInstrumentIdRoute: typeof AppAssessmentsBankInstrumentIdRoute
@@ -1717,6 +1738,7 @@ const AppAssessmentsRouteChildren: AppAssessmentsRouteChildren = {
   AppAssessmentsScheduleRoute: AppAssessmentsScheduleRoute,
   AppAssessmentsSessionsRoute: AppAssessmentsSessionsRoute,
   AppAssessmentsSettingsRoute: AppAssessmentsSettingsRoute,
+  AppAssessmentsTeamAnalysisRoute: AppAssessmentsTeamAnalysisRoute,
   AppAssessmentsTestsRoute: AppAssessmentsTestsRoute,
   AppAssessmentsIndexRoute: AppAssessmentsIndexRoute,
   AppAssessmentsBankInstrumentIdRoute: AppAssessmentsBankInstrumentIdRoute,

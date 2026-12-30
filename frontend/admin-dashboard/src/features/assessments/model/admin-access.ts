@@ -24,6 +24,7 @@ export type AdminSectionKey =
   | "schedule"
   | "results"
   | "insights"
+  | "team_analysis"
   | "plans"
   | "candidates"
   | "employees"
@@ -133,6 +134,14 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     path: "/assessments/insights",
     label: "Survey insights",
     anyOf: ["assessments.survey.insights"],
+  },
+  {
+    // Spec 024 phase 5: the mix of a team. Never a team leader.
+    key: "team_analysis",
+    path: "/assessments/team-analysis",
+    label: "Team analysis",
+    anyOf: [],
+    hrOnly: true,
   },
   {
     key: "settings",

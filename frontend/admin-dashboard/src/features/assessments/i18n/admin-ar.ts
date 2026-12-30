@@ -32,6 +32,7 @@ export const adminAr: AdminStrings = {
     marking: "التصحيح",
     plans: "خطط التطوير",
     insights: "نتائج الاستبيانات",
+    team_analysis: "تحليل الفرق",
     logs: "السجل",
     employees: "الموظفون",
     candidates: "المرشحون",

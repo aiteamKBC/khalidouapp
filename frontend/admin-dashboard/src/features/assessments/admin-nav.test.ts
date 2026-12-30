@@ -111,6 +111,7 @@ test("second-level items per role", () => {
     "marking",
     "plans",
     "insights",
+    "team_analysis",
     "logs",
   ]);
   assert.deepEqual(itemKeys(LEADER, "exams"), ["requests", "assignments", "schedule"]);
