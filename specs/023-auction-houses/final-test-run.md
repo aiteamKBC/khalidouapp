@@ -28,7 +28,7 @@ the feature off and run in the later stages, so each runs once.
 - **Time limit:** every backend test stops after 300 seconds.
 - **Left alone, not from this feature:** the 500 on an employee's first portal visit of the day (fixed on
   `fix/attendance-first-visit`), the type errors outside this feature, and the formatting that
-  `npm run lint` still reports in 26 dashboard files this feature did not touch. The files it added or changed are clean. `test_job_descriptions.py`, listed here before as failing on `main` too, passed.
+  `npm run lint` still reports in 26 dashboard files this feature did not touch. The files it added or changed are clean. `test_job_descriptions.py`, listed here before as failing on `main` too, failed only between midnight and 02:00 in Cairo: the days that a job description waits mixed UTC and the server's own time zone. Fixed in M8.
 
 ## Test files
 
