@@ -176,6 +176,10 @@ def main():
         print(f"[quality] {error}", flush=True)
     finally:
         if stack_up:
+            # The next start of the stack empties its folder; what the database said belongs to this run.
+            database_log = ROOT / "e2e/.runtime/logs/postgres.log"
+            if database_log.is_file():
+                shutil.copyfile(database_log, report / "postgres.log")
             try:
                 step("stack-stop", [node, str(ROOT / "e2e/lib/down.ts")], extra={"E2E_REUSE_STACK": "0"}, timeout=60)
                 if WINDOWS:
