@@ -14,11 +14,23 @@ test("HR opens one cycle, drills down without day requests and downloads the fil
   });
   await page.goto("/khaliduo-monitoring");
   await expect(
-    page.getByRole("heading", { name: "Khaliduo Monitoring" }),
+    page.getByRole("heading", { name: "Attendance Overview" }),
   ).toBeVisible();
   await page.getByPlaceholder("Find employee").fill(seed().employees.day.name);
   const first = page.locator(".km-person").first();
   await expect(first).toBeVisible({ timeout: 60000 });
+  const source = page.getByRole("group", { name: "Attendance source" });
+  if (await source.isVisible()) {
+    await expect(
+      page.getByRole("columnheader", { name: "Fingerprint late days" }),
+    ).toBeVisible();
+    await first.click();
+    await expect(
+      page.getByRole("group", { name: "Filter attendance days" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await source.getByRole("button", { name: "Khaliduo Tracker" }).click();
+  }
   await expect(
     page.getByRole("columnheader", { name: "Deductions" }),
   ).toBeVisible();

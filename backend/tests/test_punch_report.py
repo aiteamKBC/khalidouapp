@@ -73,6 +73,30 @@ def test_office_report_uses_only_owned_evidence_and_schedule(monkeypatch):
         assert today["times"] == ["09:15:00"] and today["status"] == "Grace"
         assert yesterday["times"] == ["09:15:01", "14:00:00", "15:05:00", "18:00:00"]
         assert before["status"] == "No history"
+        from app.services.cycle_review import cycle_page
+        from app.services.personal_cycle import personal_cycle
+
+        until = date(2027, 1, 25)
+        plain = cycle_page(db, admin, start, until)
+        statements.clear()
+        combined = cycle_page(db, admin, start, until, arrivals=True)
+        assert sum("terminal_events" in q for q in statements) == 1
+        target = next(item for item in combined["rows"] if item["id"] == str(a.id))
+        assert [d.get("arrival") for d in target["days"][:4]] == [before, yesterday, today, None]
+        for item in combined["rows"]:
+            for d in item["days"]:
+                d.pop("arrival", None)
+        assert combined == plain
+        statements.clear()
+        own = personal_cycle(db, a, end, details=True, arrivals=True)
+        assert sum("terminal_events" in q for q in statements) == 1
+        day = next(d for d in own["days"] if d["date"] == "2026-12-30")
+        assert day["arrival"] == yesterday and day["punch_count"] == 4
+        assert day["first_punch"] == "2026-12-30T09:15:01"
+        assert "08:35:00" not in str(own) and "number" not in day["arrival"]
+        for d in own["days"]:
+            d.pop("arrival", None)
+        assert own == personal_cycle(db, a, end, details=True)
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from app.api.v1.employee_portal import router
@@ -115,6 +139,8 @@ def test_office_report_uses_only_owned_evidence_and_schedule(monkeypatch):
             with pytest.raises(ApiError):
                 report.personal_report(db, a, lo, hi)
         admin.data_scope = "assigned_teams"
+        with pytest.raises(ApiError):
+            cycle_page(db, admin, start, end, arrivals=True)
         with pytest.raises(ApiError):
             report.company_report(db, admin, start, end, 1, "", None)
 
