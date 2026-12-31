@@ -1,4 +1,15 @@
 from app.models.activity_event import ActivityEvent
+from app.models.auction_house import (
+    AuctionHouse,
+    AuctionHouseManager,
+    AuctionHouseTeam,
+    AuctionSettingChange,
+    AuctionSettingValue,
+    TaskAward,
+    TaskMetricScore,
+    TeamArms,
+    WorkFocusRequest,
+)
 from app.models.terminal_roster import TerminalEvent, TerminalPair, TerminalRoster, TerminalRosterPerson
 from app.models.audit_log import AuditLog
 from app.models.admin_refresh_token import AdminRefreshToken
@@ -40,19 +51,30 @@ from app.models.payroll import (
 )
 from app.models.email_delivery import EmailDelivery
 from app.models.enrollment_code import EnrollmentCode
-from app.models.project import Project
 from app.models.screenshot import Screenshot, ScreenshotCaptureEvent
 from app.models.shift_reschedule_request import ShiftRescheduleRequest
 from app.models.task import Task
-from app.models.task_delivery import TaskBid, TaskDelivery, TaskPointEntry
+from app.models.task_point_entry import TaskPointEntry
 from app.models.task_checklist_item import TaskChecklistItem
-from app.models.task_collaborator import TaskCollaborator
 from app.models.task_attachment import TaskAttachment
 from app.models.task_activity import TaskActivity
 from app.models.task_comment import TaskComment
 from app.models.task_dependency import TaskDependency
+from app.models.house_auction import AuctionInvite, HouseBid, HouseBidFile, TaskAuction
+from app.models.house_delivery import (
+    TaskAcceptanceStep,
+    TaskAwardShare,
+    TaskBidReader,
+    TaskSubmission,
+    TaskSubmissionFile,
+    TaskTicket,
+    TaskTicketMessage,
+)
+from app.models.house_lot import AuctionPart, HouseBidPart, TaskLot
+from app.models.house_request import HouseTaskRequest
+from app.models.house_routine import RoutineTask, RoutineVersion
+from app.models.house_strike import BiddingBan, HouseStrike
 from app.models.task_notification import TaskNotification
-from app.models.task_workflow_request import TaskWorkflowRequest
 from app.models.team import Team
 from app.models.team_member import TeamMember
 from app.models.team_owner import TeamOwner
@@ -61,6 +83,35 @@ from app.models.tracking_settings import TrackingSettings
 from app.models.work_session import WorkSession
 
 __all__ = [
+    "AuctionHouse",
+    "AuctionHouseManager",
+    "AuctionHouseTeam",
+    "AuctionSettingChange",
+    "AuctionSettingValue",
+    "TaskAuction",
+    "AuctionInvite",
+    "HouseBid",
+    "HouseBidFile",
+    "AuctionPart",
+    "HouseBidPart",
+    "HouseTaskRequest",
+    "RoutineTask",
+    "RoutineVersion",
+    "BiddingBan",
+    "HouseStrike",
+    "TaskLot",
+    "TaskAcceptanceStep",
+    "TaskAwardShare",
+    "TaskBidReader",
+    "TaskPointEntry",
+    "TaskSubmission",
+    "TaskSubmissionFile",
+    "TaskTicket",
+    "TaskTicketMessage",
+    "TaskAward",
+    "TaskMetricScore",
+    "TeamArms",
+    "WorkFocusRequest",
     "TerminalRoster",
     "TerminalPair",
     "TerminalEvent",
@@ -102,19 +153,16 @@ __all__ = [
     "PayrollRun",
     "EmailDelivery",
     "EnrollmentCode",
-    "Project",
     "Screenshot",
     "ScreenshotCaptureEvent",
     "ShiftRescheduleRequest",
     "Task",
     "TaskChecklistItem",
-    "TaskCollaborator",
     "TaskAttachment",
     "TaskActivity",
     "TaskComment",
     "TaskDependency",
     "TaskNotification",
-    "TaskWorkflowRequest",
     "Team",
     "TeamMember",
     "TeamOwner",

@@ -1,49 +1,3 @@
-export type TaskStatus = "Not started" | "In progress" | "In review" | "Blocked" | "Completed";
-export type ApprovalState = "Not submitted" | "Pending" | "Approved" | "Rejected";
-export type Priority = "Low" | "Medium" | "High" | "Urgent";
-
-export const TASK_STATUSES: TaskStatus[] = [
-  "Not started",
-  "In progress",
-  "In review",
-  "Blocked",
-  "Completed",
-];
-
-export const PRIORITIES: Priority[] = ["Low", "Medium", "High", "Urgent"];
-
-export type ChecklistItem = { id: string; text: string; done: boolean };
-export type TaskComment = {
-  id: string;
-  author: string;
-  initials: string;
-  at: string;
-  body: string;
-};
-export type TaskAttachment = { id: string; name: string; size: string; kind: string };
-
-export type Task = {
-  rewardPoints?: number | null;
-  id: string;
-  name: string;
-  project: string;
-  team: string;
-  priority: Priority;
-  status: TaskStatus;
-  approval: ApprovalState;
-  workedSeconds: number;
-  startDate: string;
-  deadline: string;
-  description: string;
-  outcome: string;
-  checklist: ChecklistItem[];
-  comments: TaskComment[];
-  attachments: TaskAttachment[];
-  approvalNote?: string;
-  canUpdateStatus: boolean;
-  stage: string;
-};
-
 export type Breakdown = {
   paidBreakSeconds?: number;
   workedSeconds: number;
@@ -123,6 +77,10 @@ export type Employee = {
 };
 
 export type Notification = {
+  /** Shown in Arabic: right to left. */
+  arabic?: boolean;
+  /** Opens the task on this page, so the list closes. */
+  opensWork?: boolean;
   id: string;
   title: string;
   body: string;

@@ -17,6 +17,26 @@ MAX_TASK_ATTACHMENT_BYTES = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
+def clean_file_name(filename: str | None) -> str:
+    """The name to show and download with. It is never part of a path."""
+    name = PurePosixPath((filename or "attachment").replace("\\", "/")).name
+    return (
+        "".join(character for character in name if ord(character) >= 32 and ord(character) != 127)[
+            :255
+        ]
+        or "attachment"
+    )
+
+
+def clean_media_type(content_type: str | None) -> str:
+    media_type = (content_type or "application/octet-stream").split(";", 1)[0].strip()
+    if len(media_type) > 150 or not re.fullmatch(
+        r"[\w!#$&^.+-]+/[\w!#$&^.+-]+", media_type, re.ASCII
+    ):
+        return "application/octet-stream"
+    return media_type
+
+
 def stage_task_attachment(
     db: Session,
     task: Task,
@@ -38,18 +58,8 @@ def stage_task_attachment(
         raise ApiError("EMPTY_ATTACHMENT", "The selected file is empty.", 400)
     if len(content) > MAX_TASK_ATTACHMENT_BYTES:
         raise ApiError("ATTACHMENT_TOO_LARGE", "Attachments must be 20 MB or smaller.", 413)
-    name = PurePosixPath((filename or "attachment").replace("\\", "/")).name
-    name = (
-        "".join(character for character in name if ord(character) >= 32 and ord(character) != 127)[
-            :255
-        ]
-        or "attachment"
-    )
-    media_type = (content_type or "application/octet-stream").split(";", 1)[0].strip()
-    if len(media_type) > 150 or not re.fullmatch(
-        r"[\w!#$&^.+-]+/[\w!#$&^.+-]+", media_type, re.ASCII
-    ):
-        media_type = "application/octet-stream"
+    name = clean_file_name(filename)
+    media_type = clean_media_type(content_type)
     relative = Path(str(task.company_id)) / str(task.id) / uuid4().hex
     root = (settings.screenshot_storage_path.parent / "task-attachments").resolve()
     target = (root / relative).resolve()

@@ -1,0 +1,255 @@
+/* A capped column's button, and one column on a page of its own. */
+.ah .see-more {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  border-color: color-mix(in srgb, var(--m) 45%, var(--ah-line));
+  background: var(--ah-surface);
+  font-weight: 600;
+}
+.ah .see-more .num {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ah-muted);
+}
+.ah .page-column {
+  grid-template-columns:
+    [full-start] 24px [main-start] minmax(0, 1fr)
+    [main-end] 24px [full-end];
+  gap: 16px 0;
+  align-content: start;
+}
+.ah .column-tools {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding: 14px 16px 10px;
+  border-radius: var(--r-panel);
+  background: var(--card);
+  box-shadow: var(--edge), var(--lift-1);
+}
+.ah .column-tools-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.ah .column-tools-top .search {
+  flex: 1 1 300px;
+  margin: 0;
+}
+.ah .column-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.ah .column-pick {
+  flex: 1 1 104px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ah-ink-2);
+}
+.ah .column-pick .input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 10px;
+  text-overflow: ellipsis;
+}
+/* A filter in use says so without being read. */
+.ah .column-pick[data-on] .input {
+  border-color: var(--ah-accent);
+  box-shadow: inset 0 0 0 1px var(--ah-accent);
+  font-weight: 600;
+}
+.ah .column-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ah .column-check svg {
+  flex: none;
+}
+.ah .column-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ah-solid);
+}
+.ah .column-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 10px;
+  min-height: 32px;
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ah .column-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  min-height: 50vh;
+  align-content: start;
+}
+.ah .column-body.is-waiting {
+  opacity: 0.6;
+  transition: opacity 160ms 120ms;
+}
+.ah .column-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  justify-content: center;
+  gap: 14px;
+}
+.ah .column-card {
+  display: grid;
+  min-width: 0;
+}
+/* A few cards stand in the middle instead of stretching or keeping to one side. */
+.ah .column-cards:not(:has(> :nth-child(5))) {
+  grid-template-columns: repeat(auto-fit, minmax(236px, 300px));
+}
+.ah .column-rows {
+  width: 100%;
+  max-width: 1500px;
+  margin-inline: auto;
+  border-radius: var(--r-panel);
+  background: var(--ah-surface);
+  box-shadow: var(--lift-1);
+}
+.ah .column-rows .ah-table :is(th, td) {
+  padding: 9px 11px;
+  font-size: 14px;
+}
+.ah .column-rows thead th {
+  padding-block: 4px;
+  background: color-mix(in srgb, var(--ah-solid) 7%, var(--ah-surface));
+}
+.ah .column-rows thead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  color: var(--ah-ink-2);
+  font-weight: 600;
+}
+.ah .column-rows [aria-sort]:not([aria-sort="none"]) button {
+  color: var(--ah-accent);
+}
+/* The arrow's place is kept, so choosing an order never moves the headings. */
+.ah .column-rows .sort-mark {
+  display: inline-grid;
+  width: 13px;
+}
+/* Before the word where numbers end the column, so that the word stays above them. */
+.ah .column-rows .n .sort-mark {
+  order: -1;
+}
+.ah .column-rows tbody tr {
+  cursor: pointer;
+}
+.ah .column-rows tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.ah .column-rows .row-title {
+  display: block;
+  width: 100%;
+  min-width: 150px;
+  max-width: 320px;
+  min-height: 40px;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 15px;
+}
+.ah .column-rows .row-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 160px;
+}
+.ah .column-rows .row-who bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ah .column-rows .row-date small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.ah .column-rows .row-date.is-late small {
+  color: var(--ah-bad);
+  font-weight: 600;
+}
+.ah .column-rows .row-date.is-soon small {
+  color: var(--ah-warn);
+  font-weight: 600;
+}
+.ah .column-rows .row-priority:is(.is-urgent, .is-high) {
+  color: var(--ah-bad);
+  font-weight: 600;
+}
+.ah .column-rows .row-labels {
+  display: inline-flex;
+  gap: 5px;
+  max-width: 150px;
+}
+.ah .column-rows .row-labels bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ah .column-rows .no-value {
+  color: var(--ah-muted);
+}
+.ah .column-next {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 0 20px;
+}
+.ah .column-next p {
+  margin: 0;
+}
+@media (max-width: 1100px) {
+  .ah .column-rows .ah-table :is(th, td) {
+    padding-inline: 7px;
+  }
+  .ah .column-rows .row-title {
+    max-width: 210px;
+  }
+  .ah .column-rows .row-who {
+    max-width: 124px;
+  }
+  .ah .column-rows .row-labels {
+    max-width: 100px;
+  }
+}
+@media (max-width: 560px) {
+  .ah .page-column {
+    grid-template-columns: [full-start] 12px [main-start] minmax(0, 1fr) [main-end] 12px [full-end];
+  }
+  .ah .column-pick {
+    flex-basis: 40%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ah .column-body.is-waiting {
+    transition: none;
+  }
+}

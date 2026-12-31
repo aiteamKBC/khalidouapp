@@ -8,9 +8,14 @@ export type Seed = {
   seededAt: string;
   adminPassword: string;
   employeePassword: string;
-  admins: Record<"super" | "hr" | "lead" | "custom", SeedPerson>;
+  /** mona and omar (and the second line of employees) exist only after seed_houses.py (spec 023). */
+  admins: Record<"super" | "hr" | "lead" | "custom" | "mona" | "omar", SeedPerson>;
   teams: Record<"a" | "b", { id: string; name: string }>;
-  employees: Record<"day" | "late" | "other" | "archive", SeedPerson>;
+  employees: Record<
+    "day" | "late" | "other" | "archive" | "nour" | "yara" | "karim" | "salma" | "tarek" | "huda" | "laila" | "omar",
+    SeedPerson
+  >;
+  houses?: Record<"design" | "ai", { id: string; name: string; tasks: Record<string, any> }>;
 };
 export type AdminKey = keyof Seed["admins"];
 export type EmployeeKey = keyof Seed["employees"];

@@ -116,6 +116,28 @@ async def job_description_reminder_worker() -> None:
         await asyncio.sleep(JOB_DESCRIPTION_REMINDER_SECONDS)
 
 
+AUCTION_ROUNDS_SECONDS = 60
+
+
+def _run_auction_rounds() -> None:
+    from app.services.auction_round_clock import run_due
+
+    with get_sessionmaker()() as db:
+        run_due(db)
+
+
+async def auction_rounds_worker() -> None:
+    """Spec 023: close auctions whose time has passed and remind before closing. Every API
+    process runs it; ``run_due`` locks each auction, so only one of them handles it."""
+    while True:
+        await asyncio.sleep(AUCTION_ROUNDS_SECONDS)
+        try:
+            await asyncio.to_thread(_run_auction_rounds)
+        except Exception as error:
+            # SQL errors carry their parameters, so only the kind of error is logged.
+            logger.error("Auction rounds were not checked (%s), will retry", type(error).__name__)
+
+
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
@@ -184,6 +206,8 @@ async def lifespan(_: FastAPI):
     ]
     if settings.app_env.lower() == "production":
         tasks.append(asyncio.create_task(attendance_refresh_worker()))
+    if settings.auction_houses_enabled:
+        tasks.append(asyncio.create_task(auction_rounds_worker()))
     try:
         yield
     finally:

@@ -7,7 +7,8 @@ export const E2E_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 export const REPO_DIR = path.resolve(E2E_DIR, "..");
 export const BACKEND_DIR = path.join(REPO_DIR, "backend");
 export const DASHBOARD_DIR = path.join(REPO_DIR, "frontend", "admin-dashboard");
-export const DESKTOP_DIR = path.join(REPO_DIR, "frontend", "desktop-agent");
+// Another folder only to run a tracker of an earlier version, see e2e/old-tracker.
+export const DESKTOP_DIR = process.env.KHALIDUO_E2E_DESKTOP_DIR || path.join(REPO_DIR, "frontend", "desktop-agent");
 export const RUNTIME_DIR = path.join(E2E_DIR, ".runtime");
 export const PYTHON = process.env.KHALIDUO_TEST_PYTHON || path.join(BACKEND_DIR, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 
@@ -78,7 +79,7 @@ export function backendEnv(secrets: Secrets): NodeJS.ProcessEnv {
     APP_ENV: "development",
     // Preview only: production defaults this new personal view to disabled.
     EMPLOYEE_DAY_RIBBON_ENABLED: "true",
-    TASK_POINTS_ENABLED: process.env.KHALIDUO_E2E_TASK_POINTS === "true" ? "true" : "false",
+    AUCTION_HOUSES_ENABLED: process.env.KHALIDUO_E2E_AUCTION_HOUSES === "true" ? "true" : "false",
     DATABASE_URL,
     JWT_SECRET_KEY: secrets.jwt,
     DEVICE_TOKEN_SECRET: secrets.device,

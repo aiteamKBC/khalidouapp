@@ -334,9 +334,13 @@ test("09 · manual pause stops the clock and resumes cleanly", async () => {
   await nav(window, "Tracker");
   await window.getByRole("button", { name: "Pause", exact: true }).click();
   await poll("paused", () => desktop.status(), (s) => s.trackingPaused === true);
+  // The answer to the pause carries the server's exact figure for the time before it. On a busy computer the
+  // tracker had shown less, so the clock may still be corrected once. From then on it must stand still.
+  await poll("the pause on the server", () => sessionEvents(session.id), (e) => e.includes("manual_pause_started"));
+  await window.waitForTimeout(1_500);
   const pausedAt = (await desktop.status()).workedTodaySeconds;
   await window.waitForTimeout(6_000);
-  expect((await desktop.status()).workedTodaySeconds - pausedAt).toBeLessThanOrEqual(1);
+  expect((await desktop.status()).workedTodaySeconds).toBe(pausedAt);
 
   await window.getByRole("button", { name: "Resume", exact: true }).click();
   await poll("resumed", () => desktop.status(), (s) => s.trackingPaused === false && s.trackingStatus === "active");
@@ -532,10 +536,12 @@ test("18 · HR reviews everything Dina sent", async ({ browser }) => {
   await hr.patch(`/time-adjustment-requests/${early.id}`, { status: "rejected", admin_note: "Busy release evening." });
 
   // Annual leave: approved, and the balance drops by one day.
-  const balanceBefore = await hr.get(`/leave-requests/balances/${dina().id}`);
   const leave = listOf(await hr.get(`/leave-requests?employee_id=${dina().id}`)).find((r) => r.status === "pending");
+  // The balance of the year of the leave: in the last week of December that is next year's.
+  const balance = `/leave-requests/balances/${dina().id}?year=${leave.start_date.slice(0, 4)}`;
+  const balanceBefore = await hr.get(balance);
   await hr.patch(`/leave-requests/${leave.id}`, { status: "approved" });
-  const balanceAfter = await hr.get(`/leave-requests/balances/${dina().id}`);
+  const balanceAfter = await hr.get(balance);
   expect(JSON.stringify(balanceAfter)).not.toEqual(JSON.stringify(balanceBefore));
 
   // Shift reschedule and meeting: approved.

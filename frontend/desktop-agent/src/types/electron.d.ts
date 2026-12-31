@@ -1,5 +1,8 @@
 import type { TrackingHealth } from "../../electron/services/trackingHealth";
-import type { EmployeePortalSection, TaskBoardPage, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
+import type { EmployeePortalSection, TaskNoticeFeed } from "../../electron/services/taskDeliveryTypes";
+import type { LastTask } from "../../electron/services/taskMemory";
+import type { OpenWork } from "../../electron/services/houseNotices";
+import type { AuctionHost } from "../ui/auctions/auctionClient";
 import type { AssessmentsSummary, Catalogue, IpcResult, JobDescriptionView, Profile } from "./spec022";
 
 export type AgentStatus = {
@@ -8,6 +11,10 @@ export type AgentStatus = {
   /** Spec 022: idle prompts wait while an exam is in progress. */
   examHoldActive?: boolean;
   serverTime?: string;
+  /** Spec 023: show Work and offer "No task". */
+  auctionHouses?: boolean;
+  /** Spec 023: offered as one button while nothing is selected. */
+  continueTask?: LastTask | null;
   enrolled: boolean;
   employeeName: string;
   employeeEmail: string | null;
@@ -43,7 +50,6 @@ export type AgentStatus = {
   agentVersion: string;
   privacyNotice: string;
   tasks: AgentTask[];
-  projects: AgentProject[];
   selectedTask: AgentTask | null;
   timeAdjustmentRequests: TimeAdjustmentRequest[];
   leaveRequests: LeaveRequestsPayload | null;
@@ -258,7 +264,6 @@ export type IdleRequestPeriod = {
 export type AgentTask = {
   id: string;
   name: string;
-  description: string | null;
   stage:
     | "new_requests"
     | "backlog"
@@ -269,25 +274,11 @@ export type AgentTask = {
     | "blocked"
     | "rejected"
     | "cancelled";
-  canUpdateStage: boolean;
-  projectId: string;
+  /** The house the task belongs to. */
   projectName: string;
-  teamId: string;
-  teamName: string;
-  reviewNote: string | null;
-  completionNote: string | null;
-  checklist: Array<{
-    id: string;
-    title: string;
-    completed: boolean;
-    position: number;
-    assigneeEmployeeId: string | null;
-  }>;
   activeSeconds: number;
   idleSeconds: number;
   trackedSeconds: number;
-  priority?: "low" | "medium" | "high" | "urgent" | null;
-  deadline?: string | null;
 };
 
 export type RequestPolicy = {
@@ -314,13 +305,6 @@ export type RequestPolicy = {
   weekly_early_leave_minutes: number;
   weekly_early_leave_used_minutes: number;
   weekly_early_leave_remaining_minutes: number;
-};
-
-export type AgentProject = {
-  id: string;
-  name: string;
-  team_id: string;
-  team_name: string;
 };
 
 export type TimeAdjustmentRequest = {
@@ -489,9 +473,8 @@ declare global {
       }>;
       logout: () => Promise<{ success: boolean; message?: string }>;
       getTaskNotifications: () => Promise<TaskNoticeFeed>;
-      getTaskBoard: (view: "tasks" | "auctions", page: number) => Promise<TaskBoardPage>;
       onTaskNotifications: (callback: (feed: TaskNoticeFeed) => void) => () => void;
-      openEmployeeDashboard: (section?: EmployeePortalSection, taskId?: string) => Promise<{
+      openEmployeeDashboard: (section?: EmployeePortalSection) => Promise<{
         success: boolean;
         message?: string;
       }>;
@@ -500,54 +483,22 @@ declare global {
         message?: string;
         screenshots: RecentScreenshot[];
       }>;
+      auctionCall: AuctionHost["auctionCall"];
+      auctionUpload: AuctionHost["auctionUpload"];
+      auctionSendBid: AuctionHost["auctionSendBid"];
+      auctionSaveFile: AuctionHost["auctionSaveFile"];
+      auctionAsk: AuctionHost["auctionAsk"];
+      auctionHandIn: AuctionHost["auctionHandIn"];
+      auctionScreenshot: AuctionHost["auctionScreenshot"];
+      /** Signs the open managers' view in and loads it. */
+      auctionManage: (asked: { language: "en" | "ar"; look: "cards" | "list" }) => Promise<{ success: boolean }>;
+      /** The managers' view asked for a file or a new window and did not get it. */
+      onAuctionManageRefused: (callback: () => void) => () => void;
+      /** Something asked to open Work; `takeOpenWork` says what, once. */
+      onOpenWork: (callback: () => void) => () => void;
+      takeOpenWork: () => Promise<OpenWork | null>;
+      setNoticeLanguage: (language: "en" | "ar") => void;
       setCurrentTask: (taskId: string | null) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      createTask: (options: {
-        name: string;
-        projectId?: string;
-        description?: string;
-        stage?: "assigned";
-        startDate?: string;
-        deadline?: string;
-        estimatedMinutes?: number;
-      }) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      updateTaskStage: (
-        taskId: string,
-        stage: "assigned" | "in_progress" | "ready_for_review" | "blocked",
-        note?: string,
-      ) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      createTaskChecklistItem: (
-        taskId: string,
-        title: string,
-      ) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      updateTaskChecklistItem: (
-        taskId: string,
-        itemId: string,
-        completed: boolean,
-      ) => Promise<{
-        success: boolean;
-        message?: string;
-        status?: AgentStatus;
-      }>;
-      deleteTaskChecklistItems: (
-        taskId: string,
-        itemIds: string[],
-      ) => Promise<{
         success: boolean;
         message?: string;
         status?: AgentStatus;

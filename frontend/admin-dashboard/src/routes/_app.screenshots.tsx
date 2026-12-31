@@ -44,9 +44,10 @@ import {
   listScreenshotPage,
 } from "@/api/screenshots";
 import { listEmployees } from "@/api/employees";
-import { listTasks } from "@/api/projects";
 import { listTeams } from "@/api/teams";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
 import { useAuth } from "@/lib/auth";
+import { screenshotLabel } from "@/lib/task-label";
 import { permissions } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "sonner";
@@ -98,6 +99,7 @@ function dayIsoDate(offset: number): string {
 function ScreenshotsPage() {
   const search = Route.useSearch();
   const { scopedTeamIds, can } = useAuth();
+  const { language } = useAdminLanguage();
   const canManageScreenshots = can(permissions.screenshotsManage);
   const scope = scopedTeamIds();
   const queryClient = useQueryClient();
@@ -114,13 +116,6 @@ function ScreenshotsPage() {
     gcTime: 30 * 60_000,
     retry: retryTransientRequest,
   });
-  const tasks = useQuery({
-    queryKey: ["tasks", scope],
-    queryFn: ({ signal }) => listTasks({ scopedTeamIds: scope }, signal),
-    staleTime: 5 * 60_000,
-    retry: retryTransientRequest,
-  });
-
   const initialRangeMode = Boolean(search.startDate && search.endDate);
   const [empId, setEmpId] = useState(search.employeeId ?? "all");
   const [teamId, setTeamId] = useState("all");
@@ -272,8 +267,7 @@ function ScreenshotsPage() {
   const empOf = (id: string) =>
     (emps.data ?? []).find((employee) => employee.id === id)?.name ?? "-";
   const teamOf = (id: string) => (teams.data ?? []).find((team) => team.id === id)?.name ?? "-";
-  const taskOf = (screenshot: Screenshot) =>
-    (tasks.data ?? []).find((task) => task.id === screenshot.taskId);
+  const workOf = (screenshot: Screenshot) => screenshotLabel(screenshot, language);
   const selectedFolder = selectedFolderId
     ? folders.data?.items.find((folder) => folder.employeeId === selectedFolderId)
     : null;
@@ -782,10 +776,7 @@ function ScreenshotsPage() {
                   <div className="font-medium">
                     {empOf(current.employeeId)} - {teamOf(current.teamId)}
                   </div>
-                  <div className="text-muted-foreground text-xs">
-                    {taskOf(current)?.projectName ?? "No project"} -{" "}
-                    {taskOf(current)?.name ?? "No task"}
-                  </div>
+                  <div className="text-muted-foreground text-xs">{workOf(current)}</div>
                   <div className="text-muted-foreground text-xs">
                     {formatDateTime(current.capturedAt)} -{" "}
                     {current.sessionId ? `Session ${current.sessionId}` : "Independent capture"}

@@ -12,7 +12,7 @@ from app.api.v1.team_auth import apply_employee_scope, ensure_employee_access
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
 from app.database.session import get_db
-from app.models import AdminUser, Employee, MeetingRecord, Screenshot, TeamOwner
+from app.models import AdminUser, Employee, MeetingRecord, Screenshot, Task, TeamOwner
 from app.services.attendance import refresh_daily_attendance_range
 from app.services.employee_archive import current_employee_clause
 from app.services.audit import record_audit_log
@@ -67,8 +67,7 @@ def list_meetings(
         .options(
             selectinload(MeetingRecord.employee),
             selectinload(MeetingRecord.device),
-            selectinload(MeetingRecord.project),
-            selectinload(MeetingRecord.task),
+            selectinload(MeetingRecord.task).selectinload(Task.house),
             selectinload(MeetingRecord.reviewed_by),
         )
         .join(Employee, Employee.id == MeetingRecord.employee_id)

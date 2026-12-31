@@ -5,6 +5,7 @@ import { retryTransientRequest } from "@/api/client";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import { reportingPeriod } from "@/lib/reporting-period";
 import { WorkdayTimeline } from "@/components/workday-timeline";
+import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
 import AttendancePanel from "./AttendancePanel";
 import { mapAttendance } from "./adapters";
 import { fmtSeconds } from "./format";
@@ -24,6 +25,7 @@ export default function DayDetails({
   showFilter?: boolean;
   expanded?: boolean;
 }) {
+  const { language } = useProfileLanguage();
   const today = summary.todayTimeline.date;
   const [selectedDay, setSelectedDay] = useState("");
   const day = controlledDay || selectedDay || today;
@@ -153,7 +155,7 @@ export default function DayDetails({
                   title={day === today ? "Today's attendance" : `Attendance · ${day}`}
                 />
               )}
-              <WorkdayTimeline timeline={current.timeline} />
+              <WorkdayTimeline timeline={current.timeline} language={language} />
             </div>
           </details>
         </>

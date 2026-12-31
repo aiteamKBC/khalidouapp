@@ -192,7 +192,7 @@ try {
     c.refreshTasks = async () => {
       if (c.isRefreshingTasks) return;
       c.isRefreshingTasks = true;
-      try { await Promise.all([read('tasks'), read('projects')]); } catch { /* Preserve last success. */ }
+      try { await read('tasks'); } catch { /* Preserve last success. */ }
       finally { c.isRefreshingTasks = false; }
     };
     contexts.push(c);
@@ -289,7 +289,7 @@ try {
   assert.equal(report.database_oracle.counter_shortfall, 0);
   if (seconds >= 120) {
     for (let index = 0; index < users; index++) {
-      for (const operation of ['summary', 'config', 'tasks', 'projects']) {
+      for (const operation of ['summary', 'config', 'tasks']) {
         assert.ok(report.client_read_successes[index]?.[operation] >= 1, `Client ${index} requires a successful ${operation} refresh`);
       }
     }

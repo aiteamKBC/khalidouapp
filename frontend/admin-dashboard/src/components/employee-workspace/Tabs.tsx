@@ -8,11 +8,13 @@ type Props = {
   counts: Partial<Record<TabKey, number>>;
   /** A dot that needs no number (spec 022: the job description waits); the text is for screen readers. */
   alerts?: Partial<Record<TabKey, string>>;
+  /** Auction-house work (spec 023): the tab exists only while the feature is on. */
+  houseWork?: boolean;
 };
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "overview", label: "Overview", icon: "ri-layout-grid-line" },
-  { key: "tasks", label: "My tasks", icon: "ri-task-line" },
+  { key: "house-work", label: "My work", icon: "ri-award-line" },
   { key: "attendance", label: "Attendance", icon: "ri-time-line" },
   { key: "fingerprints", label: "Fingerprints", icon: "ri-fingerprint-line" },
   { key: "deductions", label: "Deductions", icon: "ri-file-list-3-line" },
@@ -22,14 +24,14 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "profile", label: "Profile", icon: "ri-user-3-line" },
 ];
 
-export default function Tabs({ value, onChange, counts, alerts = {} }: Props) {
+export default function Tabs({ value, onChange, counts, alerts = {}, houseWork = false }: Props) {
   return (
     <div
       role="tablist"
       aria-label="Dashboard sections"
       className="sticky top-[70px] z-30 -mx-4 flex flex-wrap items-center gap-1 border-b border-ew-line bg-ew-bg px-4 py-2 md:static md:mx-0 md:rounded-md md:border md:border-ew-line md:bg-ew-card md:px-1.5 md:py-1.5"
     >
-      {TABS.map((tab) => {
+      {TABS.filter((tab) => houseWork || tab.key !== "house-work").map((tab) => {
         const active = tab.key === value;
         return (
           <button

@@ -52,7 +52,7 @@ from app.models import (
 from app.services.audit import record_audit_log
 from app.services.employee_archive import staff_clause
 from app.services.permissions import HR_AUTHORITY_ROLES, has_hr_authority
-from app.services.task_workflow import create_notification
+from app.services.task_records import create_notification
 
 logger = logging.getLogger(__name__)
 
@@ -905,7 +905,8 @@ def _status_rows(db: Session, company_id: UUID) -> list[dict]:
         sent = next((version for version in reversed(own) if version.state == states.SENT), None)
         draft = next((version for version in reversed(own) if version.state == states.DRAFT), None)
         responded = max((version.responded_at for version in own if version.responded_at), default=None, key=aware)
-        sent_on = aware(sent.sent_at).date().toordinal() if sent and sent.sent_at else None
+        # In the same time zone as today, or a new one waits "1 day" just after midnight.
+        sent_on = aware(sent.sent_at).astimezone().date().toordinal() if sent and sent.sent_at else None
         kinds = open_requests.get(jd.id, [])
         rows.append(
             {

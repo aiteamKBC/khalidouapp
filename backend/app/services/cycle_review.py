@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -376,7 +377,7 @@ def cycle_page(
     if selected is not None:
         query = query.where(Employee.id.in_(selected))
     people = db.scalars(query.order_by(Employee.id).limit(PAGE + 1)).all()
-    result = {"rows": [], "next": str(people[PAGE - 1].id) if len(people) > PAGE else None}
+    result: dict[str, Any] = {"rows": [], "next": str(people[PAGE - 1].id) if len(people) > PAGE else None}
     if not people:
         return result
     result["rows"] = _review_people(db, company, people[:PAGE], dates, now, admin)
@@ -388,7 +389,7 @@ def _review_people(db, company, people, dates, now, admin: AdminUser | None):
     first, last = dates[0], dates[-1]
     rows = []
     ids = [p.id for p in people]
-    teams = defaultdict(dict)
+    teams: defaultdict[UUID, dict[UUID, str]] = defaultdict(dict)
     for pid, tid, name in db.execute(
         select(TeamMember.employee_id, Team.id, Team.name)
         .join(Team, Team.id == TeamMember.team_id)

@@ -57,6 +57,9 @@ test("Devices: counts add up, the exam device filter, search and the row menu", 
     await page.goto("/devices");
     await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
     const table = page.getByRole("table");
+    // By its own name cell: an offline computer of the same person also names the one that is online.
+    const rowOf = (name: string) =>
+      table.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
     await expect(table.getByRole("cell", { name: office, exact: true })).toBeVisible();
 
     // The headline numbers add up: online + offline + revoked = registered.
@@ -76,7 +79,7 @@ test("Devices: counts add up, the exam device filter, search and the row menu", 
     await expect(page).toHaveURL(/exam=unchosen/);
     await expect(page.getByText("Until you mark one they can open exams only with an HR code.")).toBeVisible();
     for (const name of [office, home]) {
-      const row = table.getByRole("row").filter({ hasText: name });
+      const row = rowOf(name);
       await expect(row).toContainText(lamia);
       await expect(row).toContainText("Several devices, none chosen");
       await expect(row.getByRole("button", { name: "Mark as exam device" })).toBeVisible();
@@ -86,8 +89,8 @@ test("Devices: counts add up, the exam device filter, search and the row menu", 
     // Search narrows to one computer; the URL keeps it.
     await page.getByLabel("Search").fill(home.toLowerCase());
     await expect(page).toHaveURL(/q=/);
-    await expect(table.getByRole("row").filter({ hasText: home })).toHaveCount(1);
-    await expect(table.getByRole("row").filter({ hasText: office })).toHaveCount(0);
+    await expect(rowOf(home)).toHaveCount(1);
+    await expect(rowOf(office)).toHaveCount(0);
 
     // The rarer actions are in the ⋯ menu.
     await table.getByRole("button", { name: `More actions for ${home}` }).click();
@@ -101,17 +104,17 @@ test("Devices: counts add up, the exam device filter, search and the row menu", 
     await page.getByRole("button", { name: "Mark as exam device" }).last().click();
     await expect(page.getByText(`${home} is now ${lamia}'s exam device.`)).toBeVisible();
     await page.getByLabel("Search").fill("");
-    await expect(table.getByRole("row").filter({ hasText: office })).toHaveCount(0);
+    await expect(rowOf(office)).toHaveCount(0);
 
     // Show: All devices. Her office PC now offers the move only in the menu.
     await page.getByLabel("Show").click();
     await page.getByRole("option", { name: "All devices" }).click();
-    const officeRow = table.getByRole("row").filter({ hasText: office });
+    const officeRow = rowOf(office);
     await expect(officeRow.getByRole("button", { name: "Mark as exam device" })).toHaveCount(0);
     await officeRow.getByRole("button", { name: `More actions for ${office}` }).click();
     await expect(page.getByRole("menuitem", { name: "Mark as exam device" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(table.getByRole("row").filter({ hasText: home })).toContainText("Exam device");
+    await expect(rowOf(home)).toContainText("Exam device");
 
     await watch.assertClean();
   } finally {

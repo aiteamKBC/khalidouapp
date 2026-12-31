@@ -23,7 +23,9 @@ calling ``assessment_survey.submit`` itself:
 """
 
 import os
+import sys
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -38,6 +40,9 @@ from app.models import Company, Employee
 from app.models.assessments import AssessmentSurveyResponse, AssessmentSurveyWindow
 from app.schemas.assessments import SurveySubmit
 from app.services import assessment_survey, hci_configuration
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from e2e_port_config import port_layout  # noqa: E402
 
 RESPONDENTS = 6
 FORBIDDEN_RESPONSE_COLUMNS = {
@@ -89,7 +94,7 @@ def test_flag_and_response_use_separate_transactions_and_columns_stay_unlinkable
     scoring, monkeypatch
 ):
     url = make_url(os.environ["KHALIDUO_TIME_TEST_DATABASE_URL"])
-    assert url.host == "127.0.0.1" and url.port == 55432
+    assert url.host == "127.0.0.1" and url.port == port_layout()["db"]
     assert url.database.startswith("khaliduo_time_test_")
     engine = create_engine(url)
     company_id, window_id = uuid4(), uuid4()

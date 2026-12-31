@@ -41,9 +41,6 @@ class MeetingRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     work_session_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("work_sessions.id"), nullable=True, index=True
     )
-    project_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("projects.id"), nullable=True, index=True
-    )
     task_id: Mapped[UUID | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
     idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
     # Employee-local calendar day the meeting belongs to (for attendance keying).
@@ -69,6 +66,5 @@ class MeetingRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     employee = relationship("Employee")
     device = relationship("Device")
     work_session = relationship("WorkSession")
-    project = relationship("Project")
     task = relationship("Task")
     reviewed_by = relationship("AdminUser")

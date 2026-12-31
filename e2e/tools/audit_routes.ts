@@ -14,7 +14,7 @@ const employeeToken = await employeeLogin("late");
 const routes = [
   "/employee?view=screenshots", "/employee", "/dashboard", "/people", "/teams",
   `/employees/${seed().employees.late.id}`, `/teams/${seed().teams.a.id}`,
-  "/projects", "/attendance", "/monitoring", "/screenshots", "/timesheets",
+  "/attendance", "/monitoring", "/screenshots", "/timesheets",
   "/time-adjustments", "/holiday-requests", "/shift-reschedules", "/meetings",
   "/devices", "/breaks", "/reports", "/notifications", "/audit-log", "/profile", "/settings/tracking",
 ].filter(route => process.argv[3] !== "employee" || route.startsWith("/employee?" ) || route === "/employee");

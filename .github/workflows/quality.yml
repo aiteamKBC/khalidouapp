@@ -55,6 +55,9 @@ jobs:
       E2E_FOREGROUND: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The old-tasks check compares with the code that was live before.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

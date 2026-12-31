@@ -5,6 +5,7 @@ worked out by hand from spec.md / contracts.md, not from the implementation.
 """
 
 import json
+import re
 from uuid import UUID, uuid4
 
 import pytest
@@ -312,11 +313,22 @@ def walk_keys(value):
             yield from walk_keys(inner)
 
 
+# An exam may start at 02:25:00.755381, which is not the answer 0.75.
+MOMENT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+")
+
+
 def assert_no_keys(payload):
     text = json.dumps(payload)
-    assert NUMERIC_KEY not in text
+    assert NUMERIC_KEY not in MOMENT.sub("", text)
     assert METHODOLOGY not in text
     assert not FORBIDDEN_FIELDS & set(walk_keys(payload))
+
+
+def test_the_check_for_keys_sees_the_key_and_not_the_time():
+    assert_no_keys({"started_at": "2026-12-31T02:25:00.755381+00:00"})
+    for shown in ("0.75", 0.75, "The answer is 0.75.", "2026-12-31T02:25:00.755381+00:00 0.75"):
+        with pytest.raises(AssertionError):
+            assert_no_keys({"items": [{"text": shown}]})
 
 
 def catalogue(h, who="visible"):

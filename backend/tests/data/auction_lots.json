@@ -1,0 +1,182 @@
+{
+  "worth": [
+    {"units": 300, "price": 0.35, "total": 105},
+    {"units": 100, "price": 0.3, "total": 30},
+    {"units": 3, "price": 0.1, "total": 0.3},
+    {"units": 7, "price": 1.15, "total": 8.05},
+    {"units": 3, "price": 33.33, "total": 99.99},
+    {"units": 1, "price": 0.01, "total": 0.01},
+    {"units": 100000, "price": 9.99, "total": 999000}
+  ],
+  "measure": [
+    {
+      "name": "the example of the spec: 100, 300 and 200 of 1,000",
+      "units": 1000, "rule": "asked", "order": ["a", "b", "c"],
+      "offers": {
+        "a": {"units": 100, "price": 0.3, "take_fewer": false},
+        "b": {"units": 300, "price": 0.35, "take_fewer": false},
+        "c": {"units": 200, "price": 0.4, "take_fewer": false}
+      },
+      "given": {"a": 100, "b": 300, "c": 200}
+    },
+    {
+      "name": "asked: the last agreed to fewer and gets the rest",
+      "units": 500, "rule": "asked", "order": ["a", "b", "c"],
+      "offers": {
+        "a": {"units": 200, "price": 0.3, "take_fewer": false},
+        "b": {"units": 200, "price": 0.35, "take_fewer": false},
+        "c": {"units": 200, "price": 0.4, "take_fewer": true}
+      },
+      "given": {"a": 200, "b": 200, "c": 100}
+    },
+    {
+      "name": "asked: in another order the last did not agree",
+      "units": 500, "rule": "asked", "order": ["c", "a", "b"],
+      "offers": {
+        "a": {"units": 200, "price": 0.3, "take_fewer": false},
+        "b": {"units": 200, "price": 0.35, "take_fewer": false},
+        "c": {"units": 200, "price": 0.4, "take_fewer": true}
+      },
+      "given": {"c": 200, "a": 200, "b": 0}
+    },
+    {
+      "name": "always: the rest is given to someone who did not agree",
+      "units": 500, "rule": "always", "order": ["c", "a", "b"],
+      "offers": {
+        "a": {"units": 200, "price": 0.3, "take_fewer": false},
+        "b": {"units": 200, "price": 0.35, "take_fewer": false},
+        "c": {"units": 200, "price": 0.4, "take_fewer": true}
+      },
+      "given": {"c": 200, "a": 200, "b": 100}
+    },
+    {
+      "name": "never: not even to someone who agreed",
+      "units": 500, "rule": "never", "order": ["a", "b", "c"],
+      "offers": {
+        "a": {"units": 200, "price": 0.3, "take_fewer": false},
+        "b": {"units": 200, "price": 0.35, "take_fewer": false},
+        "c": {"units": 200, "price": 0.4, "take_fewer": true}
+      },
+      "given": {"a": 200, "b": 200, "c": 0}
+    },
+    {
+      "name": "a bid that does not fit uses nothing up, so a smaller one after it fits",
+      "units": 100, "rule": "asked", "order": ["a", "b", "c"],
+      "offers": {
+        "a": {"units": 80, "price": 0.3, "take_fewer": false},
+        "b": {"units": 50, "price": 0.35, "take_fewer": false},
+        "c": {"units": 20, "price": 0.4, "take_fewer": false}
+      },
+      "given": {"a": 80, "b": 0, "c": 20}
+    },
+    {
+      "name": "nothing is left for the last, whatever they agreed to",
+      "units": 100, "rule": "always", "order": ["a", "b"],
+      "offers": {
+        "a": {"units": 100, "price": 0.3, "take_fewer": false},
+        "b": {"units": 10, "price": 0.35, "take_fewer": true}
+      },
+      "given": {"a": 100, "b": 0}
+    },
+    {
+      "name": "the first can also be the one who gets fewer",
+      "units": 40, "rule": "asked", "order": ["a"],
+      "offers": {
+        "a": {"units": 60, "price": 0.3, "take_fewer": true},
+        "b": {"units": 10, "price": 0.35, "take_fewer": true}
+      },
+      "given": {"a": 40}
+    },
+    {
+      "name": "nobody accepted",
+      "units": 40, "rule": "asked", "order": [],
+      "offers": {"a": {"units": 60, "price": 0.3, "take_fewer": true}},
+      "given": {}
+    }
+  ],
+  "passed_over": [
+    {"prices": {"a": 0.3, "b": 0.35, "c": 0.4, "d": 0.45}, "chosen": ["a"], "over": []},
+    {"prices": {"a": 0.3, "b": 0.35, "c": 0.4, "d": 0.45}, "chosen": ["c"], "over": ["a", "b"]},
+    {"prices": {"a": 0.3, "b": 0.35, "c": 0.4, "d": 0.45}, "chosen": ["a", "c"], "over": ["b"]},
+    {"prices": {"a": 0.3, "b": 0.35, "c": 0.4, "d": 0.45}, "chosen": ["d", "c", "b", "a"], "over": []},
+    {"prices": {"a": 0.3, "b": 0.3}, "chosen": ["b"], "over": []},
+    {"prices": {"a": 0.3, "b": 0.31}, "chosen": ["b"], "over": ["a"]},
+    {"prices": {"a": 0.3, "b": 0.35}, "chosen": [], "over": []}
+  ],
+  "parts": [
+    {
+      "name": "each part has bids",
+      "parts": ["header", "footer", "pages"],
+      "lines": [
+        {"part_id": "header", "points": 40}, {"part_id": "footer", "points": 20},
+        {"part_id": "header", "points": 35}, {"part_id": "pages", "points": 90.5},
+        {"part_id": "pages", "points": 100}
+      ],
+      "lowest": {"header": 35, "footer": 20, "pages": 90.5},
+      "cheapest": 145.5
+    },
+    {
+      "name": "a part without a bid means there is no full price",
+      "parts": ["header", "footer", "pages"],
+      "lines": [{"part_id": "header", "points": 40}, {"part_id": "footer", "points": 20}],
+      "lowest": {"header": 40, "footer": 20},
+      "cheapest": null
+    },
+    {"name": "no bids at all", "parts": ["header", "footer"], "lines": [], "lowest": {}, "cheapest": null},
+    {
+      "name": "cents add up exactly",
+      "parts": ["header", "footer"],
+      "lines": [{"part_id": "header", "points": 0.1}, {"part_id": "footer", "points": 0.2}],
+      "lowest": {"header": 0.1, "footer": 0.2},
+      "cheapest": 0.3
+    }
+  ],
+  "whole_needs_reason": [
+    {"points": 150, "wholes": [150, 160], "cheapest": null, "needs": false},
+    {"points": 160, "wholes": [150, 160], "cheapest": null, "needs": true},
+    {"points": 150, "wholes": [150, 150], "cheapest": 150, "needs": false},
+    {"points": 150, "wholes": [150], "cheapest": 145.5, "needs": true},
+    {"points": 150, "wholes": [150], "cheapest": 155, "needs": false},
+    {"points": 160, "wholes": [150, 160], "cheapest": 170, "needs": true}
+  ],
+  "parts_need_reason": [
+    {
+      "name": "the lowest on each part, and nobody bid on the whole",
+      "chosen": {"header": 35, "footer": 20}, "parts": ["header", "footer"],
+      "lowest": {"header": 35, "footer": 20}, "wholes": [], "needs": false
+    },
+    {
+      "name": "one part goes to a dearer bid",
+      "chosen": {"header": 40, "footer": 20}, "parts": ["header", "footer"],
+      "lowest": {"header": 35, "footer": 20}, "wholes": [], "needs": true
+    },
+    {
+      "name": "every part together costs more than a bid on the whole",
+      "chosen": {"header": 35, "footer": 20}, "parts": ["header", "footer"],
+      "lowest": {"header": 35, "footer": 20}, "wholes": [54, 90], "needs": true
+    },
+    {
+      "name": "every part together costs the same as the whole",
+      "chosen": {"header": 35, "footer": 20}, "parts": ["header", "footer"],
+      "lowest": {"header": 35, "footer": 20}, "wholes": [55], "needs": false
+    },
+    {
+      "name": "only some parts are given, so the whole is no comparison",
+      "chosen": {"header": 35}, "parts": ["header", "footer"],
+      "lowest": {"header": 35, "footer": 20}, "wholes": [30], "needs": false
+    },
+    {
+      "name": "a dearer bid on one part, with others left",
+      "chosen": {"footer": 25}, "parts": ["header", "footer"],
+      "lowest": {"header": 35, "footer": 20}, "wholes": [], "needs": true
+    }
+  ],
+  "cut": [
+    {"units": 400, "size": 400, "lots": [400]},
+    {"units": 400, "size": 200, "lots": [200, 200]},
+    {"units": 400, "size": 150, "lots": [150, 150, 100]},
+    {"units": 5, "size": 2, "lots": [2, 2, 1]},
+    {"units": 3, "size": 1, "lots": [1, 1, 1]},
+    {"units": 1, "size": 1, "lots": [1]}
+  ]
+}

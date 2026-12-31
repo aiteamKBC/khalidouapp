@@ -36,6 +36,8 @@ import {
 } from "@/api/meetings";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDurationSeconds } from "@/lib/format";
+import { meetingLabel } from "@/lib/task-label";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/meetings")({
@@ -94,6 +96,7 @@ function currentDurationSeconds(meeting: MeetingRecord, nowMs: number): number {
 
 function MeetingsPage() {
   const { user } = useAuth();
+  const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<MeetingStatus | "all">("pending");
   const [reviewing, setReviewing] = useState<Record<string, "approved" | "rejected">>({});
@@ -223,11 +226,9 @@ function MeetingsPage() {
                     <TableCell className="max-w-[280px]">
                       <div className="font-medium">{meeting.title}</div>
                       <div className="text-xs text-muted-foreground">{meeting.reason}</div>
-                      {(meeting.projectName || meeting.taskName) && (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {[meeting.projectName, meeting.taskName].filter(Boolean).join(" · ")}
-                        </div>
-                      )}
+                      <div className="mt-1 text-xs text-muted-foreground" dir="auto">
+                        {meetingLabel(meeting, language)}
+                      </div>
                       <div className="mt-1 text-[11px] font-semibold text-muted-foreground">
                         Evidence:{" "}
                         {meeting.workSessionId ? "linked tracking session" : "desktop record"}

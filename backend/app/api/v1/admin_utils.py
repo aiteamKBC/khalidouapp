@@ -117,7 +117,7 @@ def serialize_work_session(session: WorkSession) -> dict[str, Any]:
         "employee_id": str(session.employee_id),
         "device_id": str(session.device_id),
         "team_id": str(session.team_id) if session.team_id else None,
-        "project_id": str(session.project_id) if session.project_id else None,
+        "project_id": None,
         "task_id": str(session.task_id) if session.task_id else None,
         "timezone": session.timezone,
         "started_at": session.started_at.isoformat(),

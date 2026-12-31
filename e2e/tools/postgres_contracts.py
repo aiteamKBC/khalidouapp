@@ -115,8 +115,11 @@ try:
                 [str(root / "backend/tests/test_admin_refresh_retry.py"),
                  str(root / "e2e/tools/test_admin_refresh_postgres.py"), "-q"]
                 if "--auth-refresh-only" in sys.argv
-                else [str(root / "e2e/tools/test_task_delivery_postgres.py"), "-q"]
-                if "--task-delivery-only" in sys.argv
+                else [str(root / "e2e/tools/test_auction_houses_postgres.py"),
+                      str(root / "e2e/tools/test_auction_houses_migrations.py"),
+                      str(root / "e2e/tools/test_old_task_removal.py"),
+                      str(root / "e2e/tools/test_code_change_figures.py"), "-q"]
+                if "--auction-houses-only" in sys.argv
                 else [
                     str(root / "backend/tests/test_time_http_flow.py"),
                     str(root / "backend/tests/test_heartbeat_evidence.py"),
@@ -140,9 +143,13 @@ try:
                     str(root / "e2e/tools/test_hci_postgres_concurrency.py"),
                     str(root / "e2e/tools/test_screenshot_retention_postgres.py"),
                     str(root / "e2e/tools/test_survey_storage_postgres.py"),
-                    str(root / "e2e/tools/test_task_delivery_postgres.py"),
+                    str(root / "backend/tests/test_old_tracker_addresses.py"),
                     str(root / "backend/tests/test_admin_refresh_retry.py"),
                     str(root / "e2e/tools/test_admin_refresh_postgres.py"),
+                    str(root / "e2e/tools/test_auction_houses_postgres.py"),
+                    str(root / "e2e/tools/test_auction_houses_migrations.py"),
+                    str(root / "e2e/tools/test_old_task_removal.py"),
+                    str(root / "e2e/tools/test_code_change_figures.py"),
                 ]
             ),
             "--tb=short",

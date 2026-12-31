@@ -36,7 +36,7 @@ from app.services.assigned_device import assigned_device
 from app.services.audit import record_audit_log
 from app.services.leave_management import approved_days, entitled_credit_days
 from app.services.permissions import HR_AUTHORITY_ROLES, has_hr_authority
-from app.services.task_workflow import create_notification
+from app.services.task_records import create_notification
 from app.services.team_scope import ensure_employee_access
 from app.services.work_profiles import DEFAULT_WORKING_DAYS
 

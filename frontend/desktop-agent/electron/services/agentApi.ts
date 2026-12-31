@@ -18,7 +18,12 @@ import { createTransportLookup } from "./transportLookup.js";
 import { busyReadRetryDelayMs } from "./busyReadRetryPolicy.js";
 import type { IdleObservationSnapshot } from "./observedIdle.js";
 import type { InputIntegrityObservation } from "./inputIntegrity.js";
-import type { TaskBoardPage, TaskNoticeFeed } from "./taskDeliveryTypes.js";
+import type { TaskNoticeFeed } from "./taskDeliveryTypes.js";
+import type { LastTask } from "./taskMemory.js";
+import {
+  MAX_SHOT_BYTES, auctionFilePath, auctionShotPath, pictureType,
+  type AuctionAsk, type AuctionBid, type AuctionCall, type AuctionFile, type AuctionHandIn, type AuctionShot, type AuctionUpload,
+} from "./auctionBridge.js";
 import type { SyncStorageEvidence } from "./syncStorageEvidence.js";
 import { activeSyncOwner, syncContextIsCurrent, syncOwnerKey, type SyncContext, type SyncOwner } from "./syncIdentity.js";
 
@@ -236,7 +241,6 @@ export type SessionPayload = {
 export type AgentTask = {
   id: string;
   name: string;
-  description?: string | null;
   stage:
     | "new_requests"
     | "backlog"
@@ -247,25 +251,11 @@ export type AgentTask = {
     | "blocked"
     | "rejected"
     | "cancelled";
-  can_update_stage: boolean;
-  project_id: string;
+  /** The house the task belongs to. */
   project_name: string;
-  team_id: string;
-  team_name: string;
-  review_note?: string | null;
-  completion_note?: string | null;
-  checklist: Array<{
-    id: string;
-    title: string;
-    completed: boolean;
-    position: number;
-    assignee_employee_id: string | null;
-  }>;
   active_seconds: number;
   idle_seconds: number;
   tracked_seconds: number;
-  priority?: "low" | "medium" | "high" | "urgent" | null;
-  deadline?: string | null;
 };
 
 export type AgentRecentScreenshot = {
@@ -538,12 +528,6 @@ export async function getTaskNoticeFeed(context: SyncContext): Promise<TaskNotic
   return response.data.data;
 }
 
-export async function getTaskBoard(context: SyncContext, view: "tasks" | "auctions", page: number): Promise<TaskBoardPage> {
-  const response = await axios.get<ApiSuccess<TaskBoardPage>>(`${getApiBaseUrl()}/agent/task-board`, { headers: getAuthHeaders(context), params: { view, page, page_size: 25 } });
-  if (!syncContextIsCurrent(context)) throw new Error("Task board identity changed.");
-  return response.data.data;
-}
-
 /**
  * Records that the on-device diagnostics panel was opened, so the action lands
  * in the company audit log against this device. Transparent by design: this is
@@ -716,97 +700,6 @@ export async function downloadAgentScreenshot(screenshotId: string) {
     content: Buffer.from(response.data),
     mimeType: response.headers["content-type"] ?? "image/jpeg",
   };
-}
-
-export type AgentProject = {
-  id: string;
-  name: string;
-  team_id: string;
-  team_name: string;
-};
-
-export async function listAgentProjects() {
-  const response = await axios.get<ApiSuccess<AgentProject[]>>(
-    `${getApiBaseUrl()}/agent/projects`,
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function createAgentTask(options: {
-  name: string;
-  projectId?: string;
-  description?: string;
-  stage?: "assigned";
-  startDate?: string;
-  deadline?: string;
-  estimatedMinutes?: number;
-  priority?: "low" | "medium" | "high" | "urgent";
-}) {
-  const response = await axios.post<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks`,
-    {
-      name: options.name,
-      project_id: options.projectId ?? null,
-      description: options.description ?? null,
-      stage: "assigned",
-      start_date: options.startDate || null,
-      deadline: options.deadline || null,
-      estimated_minutes: options.estimatedMinutes ?? null,
-      priority: options.priority ?? "medium",
-    },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function updateAgentTaskStage(
-  taskId: string,
-  stage: string,
-  note?: string,
-) {
-  const response = await axios.patch<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}`,
-    { stage, note: note ?? null },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function createAgentTaskChecklistItem(
-  taskId: string,
-  title: string,
-) {
-  const response = await axios.post<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}/checklist`,
-    { title },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function updateAgentTaskChecklistItem(
-  taskId: string,
-  itemId: string,
-  completed: boolean,
-) {
-  const response = await axios.patch<ApiSuccess<AgentTask>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}/checklist/${itemId}`,
-    { completed },
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
-}
-
-export async function deleteAgentTaskChecklistItem(
-  taskId: string,
-  itemId: string,
-) {
-  const response = await axios.delete<ApiSuccess<{ deleted: boolean }>>(
-    `${getApiBaseUrl()}/agent/tasks/${taskId}/checklist/${itemId}`,
-    { headers: getAuthHeaders() },
-  );
-  return response.data.data;
 }
 
 export async function recoverClosedSession(options: {
@@ -1592,4 +1485,145 @@ export async function downloadMyJobDescriptionPdf(versionId: string): Promise<Bu
     { headers: getAuthHeaders(), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
   );
   return Buffer.from(response.data);
+}
+
+// ---- Spec 023: auction houses. `path` and ids come from auctionBridge's allow-list. ----
+const AUCTIONS_PATH = "/agent/auction-houses";
+
+export async function callAuctions(context: SyncContext, call: AuctionCall): Promise<unknown> {
+  const response = await axios.request<ApiSuccess<unknown>>({
+    method: call.method,
+    url: `${getApiBaseUrl()}${AUCTIONS_PATH}${call.path}`,
+    data: call.body,
+    headers: getAuthHeaders(context),
+    timeout: SPEC022_TIMEOUT_MS,
+  });
+  return response.data.data;
+}
+
+export async function uploadAuctionFile(context: SyncContext, file: AuctionUpload): Promise<unknown> {
+  const form = new FormData();
+  form.append("file", Buffer.from(file.bytes), {
+    filename: file.name,
+    contentType: file.type,
+    knownLength: file.bytes.byteLength,
+  });
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/tasks/${file.taskId}/attachments`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 60_000 },
+  );
+  return response.data.data;
+}
+
+/** The bid and its files in one request, so a bid is never half sent. */
+export async function sendAuctionBid(context: SyncContext, { taskId, bid, files }: AuctionBid): Promise<unknown> {
+  const form = new FormData();
+  form.append("bid", JSON.stringify(bid));
+  for (const file of files) {
+    form.append("files", Buffer.from(file.bytes), {
+      filename: file.name,
+      contentType: file.type,
+      knownLength: file.bytes.byteLength,
+    });
+  }
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/auctions/${taskId}/bid`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
+  );
+  return response.data.data;
+}
+
+/** Work the person asks for, with its files, so a request is never half sent. */
+export async function askForAuctionTask(context: SyncContext, { request, files }: AuctionAsk): Promise<unknown> {
+  const form = new FormData();
+  form.append("request", JSON.stringify(request));
+  for (const file of files) {
+    form.append("files", Buffer.from(file.bytes), {
+      filename: file.name,
+      contentType: file.type,
+      knownLength: file.bytes.byteLength,
+    });
+  }
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/requests`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
+  );
+  return response.data.data;
+}
+
+/** Finished work and its files in one request, so nothing is half handed in. */
+export async function handInAuctionWork(context: SyncContext, { taskId, delivery, files }: AuctionHandIn): Promise<unknown> {
+  const form = new FormData();
+  form.append("delivery", JSON.stringify(delivery));
+  for (const file of files) {
+    form.append("files", Buffer.from(file.bytes), {
+      filename: file.name,
+      contentType: file.type,
+      knownLength: file.bytes.byteLength,
+    });
+  }
+  const response = await axios.post<ApiSuccess<unknown>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/tasks/${taskId}/hand-in`,
+    form,
+    { headers: { ...getAuthHeaders(context), ...form.getHeaders() }, maxBodyLength: Infinity, timeout: 600_000 },
+  );
+  return response.data.data;
+}
+
+/** A picture of work the person checks. Anything that is not a picture is refused. */
+export async function downloadAuctionShot(context: SyncContext, shot: AuctionShot): Promise<Uint8Array> {
+  const response = await axios.get<ArrayBuffer>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}${auctionShotPath(shot)}`,
+    { headers: getAuthHeaders(context), responseType: "arraybuffer", timeout: 60_000, maxContentLength: MAX_SHOT_BYTES },
+  );
+  const bytes = new Uint8Array(response.data);
+  if (!pictureType(bytes)) throw new Error("The server did not send a picture.");
+  return bytes;
+}
+
+export async function downloadAuctionFile(context: SyncContext, file: AuctionFile): Promise<Buffer> {
+  const response = await axios.get<ArrayBuffer>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}${auctionFilePath(file)}`,
+    { headers: getAuthHeaders(context), responseType: "arraybuffer", timeout: 60_000, maxContentLength: 25 * 1024 * 1024 },
+  );
+  return Buffer.from(response.data);
+}
+
+/** False when the server says so in any way; null when it could not be asked. */
+export async function getAuctionsEnabled(): Promise<boolean | null> {
+  try {
+    const response = await axios.get<ApiSuccess<{ enabled?: boolean }>>(
+      `${getApiBaseUrl()}${AUCTIONS_PATH}/status`,
+      { headers: getAuthHeaders() },
+    );
+    return response.data.data?.enabled === true;
+  } catch (error) {
+    return axiosLibrary.isAxiosError(error) && error.response ? false : null;
+  }
+}
+
+export type TrackerFocus = {
+  /** The portal's "working on this now" choice still waiting for the tracker. */
+  pending: { task_id: string | null } | null;
+  /** Offered with one click while nothing is selected. Older servers leave it out. */
+  last_task?: LastTask | null;
+};
+
+export async function getTrackerFocus(context: SyncContext): Promise<TrackerFocus> {
+  const response = await axios.get<ApiSuccess<TrackerFocus>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/focus`,
+    { headers: getAuthHeaders(context) },
+  );
+  return response.data.data;
+}
+
+export async function getHouseNotices(context: SyncContext): Promise<TaskNoticeFeed> {
+  const response = await axios.get<ApiSuccess<TaskNoticeFeed>>(
+    `${getApiBaseUrl()}${AUCTIONS_PATH}/notices`,
+    { headers: getAuthHeaders(context) },
+  );
+  return response.data.data;
 }

@@ -14,6 +14,7 @@ from app.core.security import hash_password
 from app.database.session import get_db
 from app.models import AdminUser, Employee, Team, TeamOwner
 from app.schemas.admin import AdminAccessUpdate, AdminUserCreate, AdminUserUpdate
+from app.services.auction_manager_accounts import new_account, only_for_houses
 from app.services.audit import record_audit_log
 from app.services.email import enqueue_admin_credentials_email, ensure_email_allowed
 from app.services.permissions import (
@@ -265,6 +266,8 @@ def get_general_admin_or_404(
         select(AdminUser).where(
             AdminUser.id == admin_user_id,
             AdminUser.company_id == current_admin.company_id,
+            # Spec 023: not a user. Saving one here would replace the employee's own sign-in.
+            ~only_for_houses(),
         )
     )
     if admin is None:
@@ -283,6 +286,7 @@ def list_users(
         .where(
             AdminUser.company_id == current_admin.company_id,
             AdminUser.status != "deleted",
+            ~only_for_houses(),
         )
         .order_by(AdminUser.name)
     ).all()
@@ -311,7 +315,7 @@ def create_user(
     ):
         raise ApiError("ADMIN_EMAIL_EXISTS", "An admin user with this email already exists.", 409)
 
-    admin = AdminUser(
+    fields = dict(
         company_id=current_admin.company_id,
         name=payload.name,
         email=email,
@@ -326,9 +330,9 @@ def create_user(
         company_id=current_admin.company_id,
         name=payload.name,
         email=email,
-        job_title=payload.job_title or default_admin_job_title(admin),
+        job_title=payload.job_title or default_admin_job_title(AdminUser(**fields)),
     )
-    admin.employee_id = employee.id
+    admin = new_account(db, employee, {**fields, "employee_id": employee.id})
     employee.portal_password_hash = admin.password_hash
     db.add(admin)
     db.flush()
