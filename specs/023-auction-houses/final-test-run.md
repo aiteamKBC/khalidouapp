@@ -215,6 +215,8 @@ The end-to-end specs were written with the milestones and run on 29 Dec 2026, on
 | `e2e/desktop/edge-cases.spec.ts` | Opens every screen of the tracker, without the old Tasks screen, which is gone |
 | `e2e/load`, `e2e/seed/seed_load.py` | The load test reads house tasks, with houses on |
 
+Do not start the full run between 00:00 and 02:00 UTC. `test_daily_attendance_stops_stale_materialized_session_at_last_heartbeat` puts work of one and two hours ago into today's attendance, so in those hours it fails, on `main` too. The product is right; the test is unchanged.
+
 ## Commands
 
 From the repository root. Every suite runs in full, because shared task,
