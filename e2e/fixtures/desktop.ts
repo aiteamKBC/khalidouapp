@@ -143,6 +143,15 @@ export async function launchDesktop(profile: DesktopProfile, extraEnv: Record<st
     openedUrls: () => app.evaluate(() => [...(globalThis as any).__e2eOpenedUrls] as string[]),
     dialogLog: () => app.evaluate(() => [...(globalThis as any).__e2eDialogLog] as any[]),
     saveTrace: (tracePath: string) => app.context().tracing.stop({ path: tracePath }),
+    /**
+     * Call before crashing a window on purpose. Playwright films every window, and when one dies while a
+     * frame is being confirmed, Playwright itself throws "Assertion error" and takes the test with it.
+     */
+    stopFilming: async () => {
+      await app.context().tracing.stop();
+      // It does not wait for the windows. Each answers in order: first with its last frame, then to the confirmation.
+      for (let turn = 0; turn < 2; turn++) await Promise.all(app.windows().map((one) => one.evaluate(() => 1)));
+    },
     isWindowVisible: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w: { isVisible(): boolean }) => w.isVisible())),
     showWindow: () =>
       app.evaluate(({ BrowserWindow }) => {
