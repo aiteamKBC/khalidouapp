@@ -212,6 +212,7 @@ The end-to-end specs were written with the milestones and run on 29 Dec 2026, on
 | `e2e/web/auction-houses-off.spec.ts`, `e2e/desktop/auction-houses-off.spec.ts` | No tasks anywhere while houses are off; links of installed trackers still open |
 | Dashboard: `notices.test.ts`, `employee-query-policy.test.ts`, `task-label.test.ts`, `admin-navigation.test.ts` | Names of old and deleted tasks, old links, no menu entry |
 | Tracker: `houseTasksOnly.test.ts` | House tasks or "No task", nothing else |
+| `e2e/desktop/edge-cases.spec.ts` | Opens every screen of the tracker, without the old Tasks screen, which is gone |
 | `e2e/load`, `e2e/seed/seed_load.py` | The load test reads house tasks, with houses on |
 
 ## Commands
