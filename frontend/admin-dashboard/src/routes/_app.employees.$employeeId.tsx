@@ -79,7 +79,8 @@ import { useAuth } from "@/lib/auth";
 import { archivePerson, restorePerson, type PersonArchiveInput } from "@/api/people";
 import { ArchiveEmployeeDialog } from "@/components/people/archive-employee-dialog";
 import { ARCHIVE_REASON_LABELS, canArchiveEmployees } from "@/lib/employee-archive";
-import { permissions } from "@/lib/permissions";
+import { permissions, hasHrAuthority } from "@/lib/permissions";
+import { PunchLedger } from "@/features/terminal-roster/components/punch-ledger";
 import { retryTransientRequest } from "@/api/client";
 import { employeePeriodTotals } from "@/lib/employee-period-summary";
 import { EmployeeMetricCard } from "@/features/employee-detail/components/EmployeeMetricCard";
@@ -101,6 +102,7 @@ const PROFILE_TABS = [
   "workday",
   "schedule",
   "attendance",
+  "fingerprints",
   "requests",
   "payroll",
   "sessions",
@@ -115,7 +117,6 @@ export const Route = createFileRoute("/_app/employees/$employeeId")({
       : {},
   component: EmployeeDetailPage,
 });
-const TaskPointHistory = lazy(() => import("@/features/task-delivery/components/TaskHistory"));
 
 function EmployeeDetailPage() {
   const { employeeId } = Route.useParams();
@@ -137,6 +138,7 @@ function EmployeeDetailPage() {
   const [applicationHistoryDay, setApplicationHistoryDay] = useState(() => toDateKey(new Date()));
   const [showAmounts, setShowAmounts] = useState(false);
   const canManageSchedule = can(permissions.breaksManage);
+  const canSeeTerminal = currentUser && hasHrAuthority(currentUser) && currentUser.dataScope === "company" && can(permissions.devicesManage) && can(permissions.peopleView);
   const canViewPayroll = can(permissions.payrollView);
   const canManagePayroll = can(permissions.payrollManage);
   const scope = scopedTeamIds();
@@ -336,6 +338,7 @@ function EmployeeDetailPage() {
           <TabsTrigger value="workday">Workday</TabsTrigger>
           <TabsTrigger value="schedule">Schedule & breaks</TabsTrigger>
           <TabsTrigger value="attendance">Attendance ledger</TabsTrigger>
+          {canSeeTerminal && <TabsTrigger value="fingerprints">Fingerprints</TabsTrigger>}
           <TabsTrigger value="requests">Requests & leave</TabsTrigger>
           {canViewPayroll && <TabsTrigger value="payroll">Monthly payroll</TabsTrigger>}
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
@@ -400,15 +403,6 @@ function EmployeeDetailPage() {
               </CardContent>
             </Card>
 
-            {can("projects.view") && (
-              <Suspense fallback={<p role="status">Loading task history…</p>}>
-                <TaskPointHistory
-                  key={employeeId}
-                  employeeId={employeeId}
-                  identity={`${currentUser?.id}:${scope?.join(",") ?? "company"}`}
-                />
-              </Suspense>
-            )}
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
               <Card>
                 <CardHeader>
@@ -417,7 +411,7 @@ function EmployeeDetailPage() {
                     Assigned tasks
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    Tasks currently assigned to this employee or owned through checklist items.
+                    House tasks currently assigned to this employee.
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -429,16 +423,18 @@ function EmployeeDetailPage() {
                       <div className="min-w-0">
                         <div className="truncate font-semibold">{task.name}</div>
                         <div className="text-sm text-muted-foreground">
-                          {task.projectName || "No project"} · {task.teamName || "No team"}
+                          {task.houseName || "No house"} · {task.teamName || "No team"}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold capitalize text-primary">
                           {task.stage.replace(/_/g, " ")}
                         </span>
-                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold capitalize text-muted-foreground">
-                          {task.priority}
-                        </span>
+                        {task.priority && (
+                          <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold capitalize text-muted-foreground">
+                            {task.priority}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -481,6 +477,7 @@ function EmployeeDetailPage() {
                     <div className="space-y-2">
                       <Row k="Email" v={e.email} />
                       <Row k="Employee code" v={e.code} />
+                      {e.terminalNumber && <Row k="MB20 terminal ID" v={e.terminalNumber} />}
                       <Row k="Job title" v={e.jobTitle || "-"} />
                       <Row k="Teams" v={empTeams.map((team) => team.name).join(", ") || "-"} />
                     </div>
@@ -556,6 +553,18 @@ function EmployeeDetailPage() {
           />
         </TabsContent>
 
+        {canSeeTerminal && activeTab === "fingerprints" && (
+          <TabsContent value="fingerprints">
+            <PunchLedger
+              key={currentUser.id + employeeId}
+              employeeId={employeeId}
+              onWorkday={(day) => {
+                setTimelineDay(day);
+                setActiveTab("workday");
+              }}
+            />
+          </TabsContent>
+        )}
         <TabsContent value="attendance">
           <div className="space-y-4">
             <Card>

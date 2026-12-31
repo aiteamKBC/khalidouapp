@@ -8,7 +8,6 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import create_engine, delete, event, select, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -31,6 +30,7 @@ from scripts.audit_production_state import (
 from app.models import (
     AdminUser,
     ActivityEvent,
+    AuctionHouse,
     Company,
     Device,
     DeviceToken,
@@ -38,13 +38,8 @@ from app.models import (
     Employee,
     LeaveRequest,
     OvertimeRecord,
-    Project,
     Screenshot,
     Task,
-    TaskCollaborator,
-    TaskComment,
-    TaskNotification,
-    TaskWorkflowRequest,
     Team,
     TeamMember,
     TeamOwner,
@@ -194,33 +189,31 @@ def team_client():
     )
     db.flush()
 
-    project_a = Project(
+    house_a = AuctionHouse(
         company_id=company.id,
-        team_id=team_a.id,
-        name="Project A",
-        description=None,
+        name_en="House A",
         status="active",
+        created_by_admin_id=general_admin.id,
     )
-    project_b = Project(
+    house_b = AuctionHouse(
         company_id=company.id,
-        team_id=team_b.id,
-        name="Project B",
-        description=None,
+        name_en="House B",
         status="active",
+        created_by_admin_id=general_admin.id,
     )
-    db.add_all([project_a, project_b])
+    db.add_all([house_a, house_b])
     db.flush()
 
     task_a = Task(
         company_id=company.id,
-        project_id=project_a.id,
+        house_id=house_a.id,
         name="Task A",
         description=None,
         status="active",
     )
     task_b = Task(
         company_id=company.id,
-        project_id=project_b.id,
+        house_id=house_b.id,
         name="Task B",
         description=None,
         status="active",
@@ -271,7 +264,6 @@ def team_client():
         active_seconds=120,
         idle_seconds=10,
         team_id=team_a.id,
-        project_id=project_a.id,
         task_id=task_a.id,
     )
     session_b = WorkSession(
@@ -283,7 +275,6 @@ def team_client():
         active_seconds=240,
         idle_seconds=20,
         team_id=team_b.id,
-        project_id=project_b.id,
         task_id=task_b.id,
     )
     db.add_all([session_a, session_b])
@@ -304,7 +295,6 @@ def team_client():
         checksum="a" * 64,
         status="completed",
         team_id=team_a.id,
-        project_id=project_a.id,
         task_id=task_a.id,
     )
     screenshot_b = Screenshot(
@@ -322,7 +312,6 @@ def team_client():
         checksum="b" * 64,
         status="completed",
         team_id=team_b.id,
-        project_id=project_b.id,
         task_id=task_b.id,
     )
     db.add_all(
@@ -365,8 +354,8 @@ def team_client():
         "screenshot_a": screenshot_a,
         "screenshot_b": screenshot_b,
         "session_a": session_a,
-        "project_a": project_a,
-        "project_b": project_b,
+        "house_a": house_a,
+        "house_b": house_b,
         "task_a": task_a,
         "task_b": task_b,
         "device_headers": {"Authorization": f"Bearer {device_token}"},
@@ -1626,278 +1615,6 @@ def test_payroll_sheet_includes_employees_without_attendance_records(team_client
     }
 
 
-def add_fixture_task(
-    data,
-    *,
-    name: str,
-    stage: str,
-    project_key: str = "project_a",
-    assignee_key: str | None = "employee_a",
-) -> str:
-    """Insert workflow fixtures without coupling picker tests to admin transitions."""
-    db: Session = data["session_factory"]()
-    try:
-        project = data[project_key]
-        assignee = data[assignee_key] if assignee_key else None
-        task = Task(
-            company_id=project.company_id,
-            project_id=project.id,
-            assignee_employee_id=assignee.id if assignee else None,
-            name=name,
-            description=None,
-            status="active",
-            stage=stage,
-        )
-        db.add(task)
-        db.commit()
-        db.refresh(task)
-        return str(task.id)
-    finally:
-        db.close()
-
-
-def admin_task_notifications(
-    client: TestClient, headers: dict[str, str], task_id: str
-) -> list[dict]:
-    response = client.get("/api/v1/notifications", headers=headers)
-    assert response.status_code == 200
-    return [row for row in response.json()["data"] if row["task_id"] == task_id]
-
-
-def task_workflow_requests(data, task_id: str) -> list[dict]:
-    db: Session = data["session_factory"]()
-    try:
-        rows = db.scalars(
-            select(TaskWorkflowRequest)
-            .where(TaskWorkflowRequest.task_id == UUID(task_id))
-            .order_by(TaskWorkflowRequest.created_at)
-        ).all()
-        return [
-            {
-                "id": str(row.id),
-                "requested_by_employee_id": str(row.requested_by_employee_id),
-                "request_type": row.request_type,
-                "from_stage": row.from_stage,
-                "requested_stage": row.requested_stage,
-                "status": row.status,
-                "request_note": row.request_note,
-                "decision_note": row.decision_note,
-                "return_stage": row.return_stage,
-                "reviewed_by_admin_user_id": (
-                    str(row.reviewed_by_admin_user_id) if row.reviewed_by_admin_user_id else None
-                ),
-            }
-            for row in rows
-        ]
-    finally:
-        db.close()
-
-
-def admin_notification_request_ids(data, admin_id, task_id: str) -> set[str | None]:
-    db: Session = data["session_factory"]()
-    try:
-        rows = db.scalars(
-            select(TaskNotification).where(
-                TaskNotification.admin_user_id == admin_id,
-                TaskNotification.task_id == UUID(task_id),
-            )
-        ).all()
-        return {str(row.workflow_request_id) if row.workflow_request_id else None for row in rows}
-    finally:
-        db.close()
-
-
-def create_assigned_employee_task(client: TestClient, data, name: str) -> dict:
-    response = client.post(
-        "/api/v1/tasks",
-        headers=data["general_headers"],
-        json={
-            "project_id": str(data["project_a"].id),
-            "assignee_employee_id": str(data["employee_a"].id),
-            "name": name,
-            "stage": "assigned",
-        },
-    )
-    assert response.status_code == 200
-    return response.json()["data"]
-
-
-def submit_employee_task_for_review(client: TestClient, data, name: str) -> dict:
-    task = create_assigned_employee_task(client, data, name)
-    started = client.patch(
-        f"/api/v1/agent/tasks/{task['id']}",
-        headers=data["device_headers"],
-        json={"stage": "in_progress"},
-    )
-    assert started.status_code == 200
-    submitted = client.patch(
-        f"/api/v1/agent/tasks/{task['id']}",
-        headers=data["device_headers"],
-        json={"stage": "ready_for_review", "note": "Ready for checking"},
-    )
-    assert submitted.status_code == 200
-    assert submitted.json()["data"]["stage"] == "ready_for_review"
-    return submitted.json()["data"]
-
-
-def test_task_workspaces_load_many_comment_authors_with_bounded_queries(team_client):
-    client, data = team_client
-    author_names = {f"Workspace Author {index}" for index in range(25)}
-    with data["session_factory"]() as db:
-        task = db.get(Task, data["task_a"].id)
-        task.assignee_employee_id = data["employee_a"].id
-        session = db.get(WorkSession, data["session_a"].id)
-        session.idle_seconds = 0
-        authors = [
-            Employee(
-                company_id=data["employee_a"].company_id,
-                name=name,
-                email=f"workspace-author-{index}@example.com",
-                employee_code=f"WORKSPACE-{index}",
-                status="active",
-            )
-            for index, name in enumerate(sorted(author_names))
-        ]
-        db.add_all(authors)
-        db.flush()
-        db.add_all(
-            [
-                TaskComment(
-                    task_id=task.id,
-                    employee_id=author.id,
-                    body=f"Comment from {author.name}",
-                )
-                for author in authors
-            ]
-        )
-        db.commit()
-
-    employee_token = create_employee_access_token(
-        employee_id=data["employee_a"].id,
-        company_id=data["employee_a"].company_id,
-    )
-    engine = data["session_factory"].kw["bind"]
-    counts = {"admin": 0, "employee": 0}
-    active_endpoint = {"name": "admin"}
-
-    def count_statement(*_args):
-        counts[active_endpoint["name"]] += 1
-
-    event.listen(engine, "before_cursor_execute", count_statement)
-    try:
-        admin_response = client.get(
-            f"/api/v1/tasks/{data['task_a'].id}/workspace",
-            headers=data["owner_headers"],
-        )
-        active_endpoint["name"] = "employee"
-        employee_response = client.get(
-            f"/api/v1/employee-portal/tasks/{data['task_a'].id}/workspace",
-            headers={"Authorization": f"Bearer {employee_token}"},
-        )
-    finally:
-        event.remove(engine, "before_cursor_execute", count_statement)
-
-    assert admin_response.status_code == 200
-    assert employee_response.status_code == 200
-    assert {
-        comment["author_name"] for comment in admin_response.json()["data"]["comments"]
-    } == author_names
-    assert {
-        comment["author_name"] for comment in employee_response.json()["data"]["comments"]
-    } == author_names
-    assert counts["admin"] <= 15
-    assert counts["employee"] <= 10
-
-
-def test_task_metrics_aggregate_active_only_employees_with_bounded_queries(team_client):
-    client, data = team_client
-    now = datetime.now(UTC)
-    with data["session_factory"]() as db:
-        existing_session = db.get(WorkSession, data["session_a"].id)
-        existing_session.idle_seconds = 0
-        employees = [
-            Employee(
-                company_id=data["employee_a"].company_id,
-                name=f"Metric Employee {index}",
-                email=f"metric-employee-{index}@example.com",
-                employee_code=f"METRIC-{index}",
-                timezone="UTC",
-                status="active",
-            )
-            for index in range(25)
-        ]
-        db.add_all(employees)
-        db.flush()
-        devices = [
-            Device(
-                company_id=data["employee_a"].company_id,
-                employee_id=employee.id,
-                device_name=f"Metric Device {index}",
-                installation_id=f"metric-install-{index}",
-                operating_system="Windows 11",
-                agent_version="1.0.0",
-                status="active",
-                registered_at=now,
-            )
-            for index, employee in enumerate(employees)
-        ]
-        db.add_all(devices)
-        db.flush()
-        db.add_all(
-            [
-                TeamMember(
-                    team_id=data["team_a"].id,
-                    employee_id=employee.id,
-                    status="active",
-                )
-                for employee in employees
-            ]
-        )
-        db.add_all(
-            [
-                WorkSession(
-                    company_id=data["employee_a"].company_id,
-                    employee_id=employee.id,
-                    device_id=device.id,
-                    started_at=now,
-                    ended_at=now + timedelta(minutes=1),
-                    status="ended",
-                    active_seconds=60,
-                    idle_seconds=0,
-                    team_id=data["team_a"].id,
-                    project_id=data["project_a"].id,
-                    task_id=data["task_a"].id,
-                )
-                for employee, device in zip(employees, devices, strict=True)
-            ]
-        )
-        db.commit()
-
-    engine = data["session_factory"].kw["bind"]
-    query_count = 0
-
-    def count_statement(*_args):
-        nonlocal query_count
-        query_count += 1
-
-    event.listen(engine, "before_cursor_execute", count_statement)
-    try:
-        response = client.get(
-            f"/api/v1/task-metrics?team_id={data['team_a'].id}",
-            headers=data["owner_headers"],
-        )
-    finally:
-        event.remove(engine, "before_cursor_execute", count_statement)
-
-    assert response.status_code == 200
-    metric = next(
-        row for row in response.json()["data"] if row["task_id"] == str(data["task_a"].id)
-    )
-    assert metric["active_seconds"] == 120 + 25 * 60
-    assert metric["idle_seconds"] == 0
-    assert query_count <= 6
-
-
 def test_general_admin_can_access_all_company_teams(team_client):
     client, data = team_client
 
@@ -1960,7 +1677,6 @@ def test_screenshot_folders_include_empty_employees_for_selected_day(team_client
                 checksum="c" * 64,
                 status="completed",
                 team_id=latest.team_id,
-                project_id=latest.project_id,
                 task_id=latest.task_id,
             )
         )
@@ -2083,7 +1799,6 @@ def test_dashboard_previews_skip_stale_and_incomplete_files(
             checksum="f" * 64,
             status="completed",
             team_id=original.team_id,
-            project_id=original.project_id,
             task_id=original.task_id,
         )
         stale = Screenshot(
@@ -2100,7 +1815,6 @@ def test_dashboard_previews_skip_stale_and_incomplete_files(
             checksum="e" * 64,
             status="completed",
             team_id=original.team_id,
-            project_id=original.project_id,
             task_id=original.task_id,
         )
         incomplete = Screenshot(
@@ -2117,7 +1831,6 @@ def test_dashboard_previews_skip_stale_and_incomplete_files(
             checksum="d" * 64,
             status="initiated",
             team_id=original.team_id,
-            project_id=original.project_id,
             task_id=original.task_id,
         )
         db.add_all([thumbnail_only, stale, incomplete])
@@ -2193,7 +1906,6 @@ def test_desktop_agent_can_only_load_its_own_recent_screenshots(team_client, tmp
             checksum="e" * 64,
             status="completed",
             team_id=current.team_id,
-            project_id=current.project_id,
             task_id=current.task_id,
         )
         db.add(
@@ -2211,7 +1923,6 @@ def test_desktop_agent_can_only_load_its_own_recent_screenshots(team_client, tmp
                 checksum="d" * 64,
                 status="completed",
                 team_id=current.team_id,
-                project_id=current.project_id,
                 task_id=current.task_id,
             )
         )
@@ -2256,14 +1967,20 @@ def test_desktop_agent_can_only_load_its_own_recent_screenshots(team_client, tmp
     assert other_file.status_code == 404
 
 
-def test_agent_task_list_includes_employee_time_per_task(team_client):
+def test_agent_task_list_includes_employee_time_per_task(team_client, monkeypatch):
+    monkeypatch.setattr(settings, "auction_houses_enabled", True)
     client, data = team_client
-    task_id = add_fixture_task(
-        data,
-        name="Timed desktop task",
-        stage="assigned",
-        assignee_key="employee_a",
-    )
+    with data["session_factory"]() as db:
+        timed = Task(
+            company_id=data["employee_a"].company_id,
+            house_id=data["house_a"].id,
+            name="Timed desktop task",
+            stage="held",
+            assignee_employee_id=data["employee_a"].id,
+        )
+        db.add(timed)
+        db.commit()
+        task_id = str(timed.id)
     work_day = local_today("UTC")
     started_at = datetime.combine(work_day, datetime.min.time(), tzinfo=UTC).replace(hour=10)
     db: Session = data["session_factory"]()
@@ -2279,7 +1996,6 @@ def test_agent_task_list_includes_employee_time_per_task(team_client):
             employee_id=data["employee_a"].id,
             device_id=data["session_a"].device_id,
             team_id=data["team_a"].id,
-            project_id=data["project_a"].id,
             task_id=UUID(task_id),
             started_at=started_at,
             ended_at=started_at + timedelta(minutes=3),
@@ -2436,575 +2152,6 @@ def test_team_owner_cannot_retrieve_reports_from_another_team(team_client):
     )
 
     assert response.status_code == 403
-
-
-def test_team_owner_can_access_assigned_team_projects_and_tasks(team_client):
-    client, data = team_client
-
-    projects_response = client.get("/api/v1/projects", headers=data["owner_headers"])
-    tasks_response = client.get("/api/v1/tasks", headers=data["owner_headers"])
-
-    assert projects_response.status_code == 200
-    assert {project["name"] for project in projects_response.json()["data"]} == {"Project A"}
-    assert tasks_response.status_code == 200
-    assert {task["name"] for task in tasks_response.json()["data"]} == {"Task A"}
-    assert tasks_response.json()["data"][0]["stage"] == "new_requests"
-
-
-def test_general_admin_can_move_task_stage(team_client):
-    client, data = team_client
-    task = create_assigned_employee_task(client, data, "General admin stage update")
-
-    response = client.patch(
-        f"/api/v1/tasks/{task['id']}",
-        headers=data["general_headers"],
-        json={"stage": "in_progress"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["data"]["stage"] == "in_progress"
-
-
-@pytest.mark.parametrize(
-    "stage",
-    ["new_requests", "ready_for_review", "completed", "blocked", "rejected", "cancelled"],
-)
-def test_admin_cannot_create_task_in_a_result_or_pending_stage(team_client, stage):
-    client, data = team_client
-    response = client.post(
-        "/api/v1/tasks",
-        headers=data["general_headers"],
-        json={
-            "project_id": str(data["project_a"].id),
-            "name": f"Invalid initial stage {stage}",
-            "stage": stage,
-        },
-    )
-    assert response.status_code == 422
-
-
-def test_database_allows_only_one_pending_workflow_request_per_task(team_client):
-    _client, data = team_client
-    db: Session = data["session_factory"]()
-    try:
-        first = TaskWorkflowRequest(
-            company_id=data["task_a"].company_id,
-            task_id=data["task_a"].id,
-            requested_by_employee_id=data["employee_a"].id,
-            request_type="completion",
-            from_stage="in_progress",
-            requested_stage="completed",
-            status="pending",
-        )
-        db.add(first)
-        db.commit()
-        db.add(
-            TaskWorkflowRequest(
-                company_id=data["task_a"].company_id,
-                task_id=data["task_a"].id,
-                requested_by_employee_id=data["employee_a"].id,
-                request_type="completion",
-                from_stage="in_progress",
-                requested_stage="completed",
-                status="pending",
-            )
-        )
-        with pytest.raises(IntegrityError):
-            db.commit()
-    finally:
-        db.rollback()
-        db.close()
-
-
-def test_team_owner_cannot_access_unassigned_team_project_tasks(team_client):
-    client, data = team_client
-
-    response = client.get(
-        f"/api/v1/tasks?team_id={data['team_b'].id}",
-        headers=data["owner_headers"],
-    )
-
-    assert response.status_code == 403
-
-
-def test_employee_picker_only_allows_tasks_assigned_to_employee(team_client):
-    client, data = team_client
-
-    own_task_id = add_fixture_task(
-        data,
-        name="Own assigned task",
-        stage="assigned",
-        assignee_key="employee_a",
-    )
-    colleague_task_id = add_fixture_task(
-        data,
-        name="Colleague task",
-        stage="assigned",
-        assignee_key="shared_employee",
-    )
-    excluded_ids = {
-        add_fixture_task(data, name=f"Excluded {stage}", stage=stage)
-        for stage in (
-            "completed",
-            "rejected",
-            "cancelled",
-            "blocked",
-            "ready_for_review",
-            "new_requests",
-        )
-    }
-    other_team_task_id = add_fixture_task(
-        data,
-        name="Other team available task",
-        stage="assigned",
-        project_key="project_b",
-        assignee_key="employee_b",
-    )
-
-    tasks_response = client.get("/api/v1/agent/tasks", headers=data["device_headers"])
-    select_response = client.post(
-        f"/api/v1/agent/sessions/{data['session_a'].id}/task",
-        headers=data["device_headers"],
-        json={"task_id": colleague_task_id},
-    )
-    forbidden_response = client.post(
-        f"/api/v1/agent/sessions/{data['session_a'].id}/task",
-        headers=data["device_headers"],
-        json={"task_id": other_team_task_id},
-    )
-
-    assert tasks_response.status_code == 200
-    visible_tasks = {task["id"]: task for task in tasks_response.json()["data"]}
-    visible_ids = set(visible_tasks)
-    assert own_task_id in visible_ids
-    assert visible_tasks[own_task_id]["can_update_stage"] is True
-    assert colleague_task_id not in visible_ids
-    assert excluded_ids.isdisjoint(visible_ids)
-    assert str(data["task_a"].id) not in visible_ids
-    assert other_team_task_id not in visible_ids
-    assert select_response.status_code == 403
-    assert forbidden_response.status_code == 403
-
-
-def test_employee_can_delete_selected_items_from_own_task_checklist(team_client):
-    client, data = team_client
-    task_id = add_fixture_task(
-        data,
-        name="Checklist deletion task",
-        stage="assigned",
-        assignee_key="employee_a",
-    )
-
-    first_response = client.post(
-        f"/api/v1/agent/tasks/{task_id}/checklist",
-        headers=data["device_headers"],
-        json={"title": "Delete this item"},
-    )
-    second_response = client.post(
-        f"/api/v1/agent/tasks/{task_id}/checklist",
-        headers=data["device_headers"],
-        json={"title": "Keep this item"},
-    )
-
-    assert first_response.status_code == 200
-    assert second_response.status_code == 200
-    first_item = next(
-        item
-        for item in first_response.json()["data"]["checklist"]
-        if item["title"] == "Delete this item"
-    )
-
-    deleted_response = client.delete(
-        f"/api/v1/agent/tasks/{task_id}/checklist/{first_item['id']}",
-        headers=data["device_headers"],
-    )
-    listed_response = client.get(
-        "/api/v1/agent/tasks",
-        headers=data["device_headers"],
-    )
-
-    assert deleted_response.status_code == 200
-    assert deleted_response.json()["data"]["deleted"] is True
-    assert listed_response.status_code == 200
-    task = next(row for row in listed_response.json()["data"] if row["id"] == task_id)
-    titles = {item["title"] for item in task["checklist"]}
-    assert "Delete this item" not in titles
-    assert "Keep this item" in titles
-
-
-def test_employee_portal_lists_json_labeled_collaborator_task(team_client):
-    client, data = team_client
-    with data["session_factory"]() as db:
-        task = db.get(Task, data["task_a"].id)
-        task.labels = ["customer-facing"]
-        db.add(
-            TaskCollaborator(
-                task_id=task.id,
-                employee_id=data["shared_employee"].id,
-            )
-        )
-        db.commit()
-
-    employee_token = create_employee_access_token(
-        employee_id=data["shared_employee"].id,
-        company_id=data["shared_employee"].company_id,
-    )
-    response = client.get(
-        "/api/v1/employee-portal/tasks",
-        headers={"Authorization": f"Bearer {employee_token}"},
-    )
-
-    assert response.status_code == 200
-    assert str(data["task_a"].id) in {row["id"] for row in response.json()["data"]}
-
-
-def test_team_leader_self_created_task_activates_without_creation_approval(team_client):
-    client, data = team_client
-    created = client.post(
-        "/api/v1/agent/tasks",
-        headers=data["device_headers"],
-        json={
-            "project_id": str(data["project_a"].id),
-            "name": "Employee proposed workflow task",
-            "stage": "assigned",
-            "priority": "high",
-        },
-    )
-    assert created.status_code == 200
-    task = created.json()["data"]
-    assert task["stage"] == "assigned"
-    assert task["priority"] == "high"
-    assert task["created_by_employee_id"] == str(data["employee_a"].id)
-    assert task_workflow_requests(data, task["id"]) == []
-
-    listed = client.get("/api/v1/agent/tasks", headers=data["device_headers"])
-    selection = client.post(
-        f"/api/v1/agent/sessions/{data['session_a'].id}/task",
-        headers=data["device_headers"],
-        json={"task_id": task["id"]},
-    )
-    assert task["id"] in {row["id"] for row in listed.json()["data"]}
-    assert selection.status_code == 200
-    assert admin_task_notifications(client, data["general_headers"], task["id"]) == []
-    assert admin_task_notifications(client, data["second_owner_headers"], task["id"]) == []
-    assert admin_task_notifications(client, data["owner_headers"], task["id"]) == []
-
-    employee_token = create_employee_access_token(
-        employee_id=data["employee_a"].id,
-        company_id=data["employee_a"].company_id,
-    )
-    portal_created = client.post(
-        "/api/v1/employee-portal/tasks",
-        headers={"Authorization": f"Bearer {employee_token}"},
-        json={
-            "project_id": str(data["project_a"].id),
-            "name": "Team Leader portal task",
-        },
-    )
-    assert portal_created.status_code == 200
-    assert portal_created.json()["data"]["stage"] == "assigned"
-    assert task_workflow_requests(data, portal_created.json()["data"]["id"]) == []
-
-    started = client.patch(
-        f"/api/v1/agent/tasks/{task['id']}",
-        headers=data["device_headers"],
-        json={"stage": "in_progress"},
-    )
-    submitted = client.patch(
-        f"/api/v1/agent/tasks/{task['id']}",
-        headers=data["device_headers"],
-        json={"stage": "ready_for_review", "note": "Ready for checking"},
-    )
-    assert started.status_code == 200
-    assert submitted.status_code == 200
-    assert submitted.json()["data"]["stage"] == "ready_for_review"
-    workflow_requests = task_workflow_requests(data, task["id"])
-    assert len(workflow_requests) == 1
-    completion_request = workflow_requests[0]
-    assert completion_request["request_type"] == "completion"
-    assert completion_request["from_stage"] == "in_progress"
-    assert completion_request["requested_stage"] == "completed"
-    assert completion_request["status"] == "pending"
-    assert completion_request["request_note"] == "Ready for checking"
-
-    assert {
-        row["type"] for row in admin_task_notifications(client, data["general_headers"], task["id"])
-    } == {"task_review_requested"}
-    assert {
-        row["type"]
-        for row in admin_task_notifications(client, data["second_owner_headers"], task["id"])
-    } == {"task_review_requested"}
-    assert admin_task_notifications(client, data["owner_headers"], task["id"]) == []
-    assert completion_request["id"] in admin_notification_request_ids(
-        data, data["general_admin"].id, task["id"]
-    )
-    assert completion_request["id"] in admin_notification_request_ids(
-        data, data["second_owner"].id, task["id"]
-    )
-
-    self_review = client.post(
-        f"/api/v1/tasks/{task['id']}/approve-review",
-        headers=data["owner_headers"],
-        json={"note": "I cannot approve my own work"},
-    )
-    completed = client.post(
-        f"/api/v1/tasks/{task['id']}/approve-review",
-        headers=data["general_headers"],
-        json={"note": "Reviewed by the company admin"},
-    )
-    assert self_review.status_code == 403
-    assert completed.status_code == 200
-    assert completed.json()["data"]["stage"] == "completed"
-    decided_completion_request = task_workflow_requests(data, task["id"])[0]
-    assert decided_completion_request["status"] == "approved"
-    assert decided_completion_request["decision_note"] == "Reviewed by the company admin"
-    assert decided_completion_request["reviewed_by_admin_user_id"] == str(data["general_admin"].id)
-
-
-def test_team_member_created_task_still_requires_team_leader_approval(team_client):
-    client, data = team_client
-    employee_token = create_employee_access_token(
-        employee_id=data["shared_employee"].id,
-        company_id=data["shared_employee"].company_id,
-    )
-    created = client.post(
-        "/api/v1/employee-portal/tasks",
-        headers={"Authorization": f"Bearer {employee_token}"},
-        json={
-            "project_id": str(data["project_a"].id),
-            "name": "Team member proposed task",
-            "priority": "medium",
-        },
-    )
-
-    assert created.status_code == 200
-    task = created.json()["data"]
-    assert task["stage"] == "new_requests"
-    requests = task_workflow_requests(data, task["id"])
-    assert len(requests) == 1
-    assert requests[0]["request_type"] == "task_creation"
-    assert requests[0]["status"] == "pending"
-
-    owner_notifications = admin_task_notifications(client, data["owner_headers"], task["id"])
-    assert {row["type"] for row in owner_notifications} == {"task_approval_requested"}
-    approved = client.post(
-        f"/api/v1/tasks/{task['id']}/approve-request",
-        headers=data["owner_headers"],
-        json={"target_stage": "assigned"},
-    )
-    assert approved.status_code == 200
-    assert approved.json()["data"]["stage"] == "assigned"
-    assert task_workflow_requests(data, task["id"])[0]["reviewed_by_admin_user_id"] == str(
-        data["owner"].id
-    )
-
-
-def test_legacy_team_leader_self_creation_request_is_activated_without_self_review(team_client):
-    client, data = team_client
-    db: Session = data["session_factory"]()
-    try:
-        task = Task(
-            company_id=data["employee_a"].company_id,
-            project_id=data["project_a"].id,
-            assignee_employee_id=data["employee_a"].id,
-            created_by_employee_id=data["employee_a"].id,
-            name="Legacy Team Leader request",
-            stage="new_requests",
-            status="active",
-        )
-        db.add(task)
-        db.flush()
-        workflow_request = TaskWorkflowRequest(
-            company_id=task.company_id,
-            task_id=task.id,
-            requested_by_employee_id=data["employee_a"].id,
-            request_type="task_creation",
-            from_stage="new_requests",
-            requested_stage="assigned",
-            status="pending",
-        )
-        db.add(workflow_request)
-        db.flush()
-        db.add(
-            TaskNotification(
-                company_id=task.company_id,
-                admin_user_id=data["general_admin"].id,
-                task_id=task.id,
-                workflow_request_id=workflow_request.id,
-                notification_type="task_approval_requested",
-                title="New task needs approval",
-                message="Legacy request",
-                dedupe_key=f"legacy:{workflow_request.id}",
-            )
-        )
-        db.commit()
-        task_id = str(task.id)
-    finally:
-        db.close()
-
-    notifications = admin_task_notifications(client, data["general_headers"], task_id)
-    assert {row["type"] for row in notifications} == {"task_activated"}
-    assert {row["workflow_request"]["status"] for row in notifications} == {"approved"}
-    request = task_workflow_requests(data, task_id)[0]
-    assert request["status"] == "approved"
-    assert request["reviewed_by_admin_user_id"] is None
-    db = data["session_factory"]()
-    try:
-        assert db.get(Task, UUID(task_id)).stage == "assigned"
-    finally:
-        db.close()
-
-
-@pytest.mark.parametrize("target_stage", ["backlog", "assigned", "in_progress"])
-def test_eligible_team_owner_can_return_review_to_an_explicit_active_stage(
-    team_client,
-    target_stage,
-):
-    client, data = team_client
-    task = submit_employee_task_for_review(client, data, f"Return to {target_stage}")
-
-    self_return = client.post(
-        f"/api/v1/tasks/{task['id']}/return-review",
-        headers=data["owner_headers"],
-        json={"note": "Self review is forbidden", "target_stage": target_stage},
-    )
-    missing_note = client.post(
-        f"/api/v1/tasks/{task['id']}/return-review",
-        headers=data["second_owner_headers"],
-        json={"target_stage": target_stage},
-    )
-    invalid_target = client.post(
-        f"/api/v1/tasks/{task['id']}/return-review",
-        headers=data["second_owner_headers"],
-        json={"note": "Invalid terminal target", "target_stage": "completed"},
-    )
-    returned = client.post(
-        f"/api/v1/tasks/{task['id']}/return-review",
-        headers=data["second_owner_headers"],
-        json={"note": "Please address the review notes", "target_stage": target_stage},
-    )
-
-    assert self_return.status_code == 403
-    assert missing_note.status_code == 400
-    assert invalid_target.status_code == 422
-    assert returned.status_code == 200
-    assert returned.json()["data"]["stage"] == target_stage
-    assert returned.json()["data"]["review_note"] == "Please address the review notes"
-    requests = task_workflow_requests(data, task["id"])
-    assert len(requests) == 1
-    assert requests[0]["status"] == "rejected"
-    assert requests[0]["decision_note"] == "Please address the review notes"
-    assert requests[0]["return_stage"] == target_stage
-    assert requests[0]["reviewed_by_admin_user_id"] == str(data["second_owner"].id)
-
-
-def test_general_admin_can_review_a_team_managers_own_task(team_client):
-    client, data = team_client
-    task = submit_employee_task_for_review(client, data, "Manager task for general review")
-
-    self_review = client.post(
-        f"/api/v1/tasks/{task['id']}/approve-review",
-        headers=data["owner_headers"],
-        json={"note": "Self approval should fail"},
-    )
-    general_review = client.post(
-        f"/api/v1/tasks/{task['id']}/approve-review",
-        headers=data["general_headers"],
-        json={"note": "Reviewed by the general admin"},
-    )
-
-    assert self_review.status_code == 403
-    assert general_review.status_code == 200
-    assert general_review.json()["data"]["stage"] == "completed"
-    request = task_workflow_requests(data, task["id"])[0]
-    assert request["status"] == "approved"
-    assert request["reviewed_by_admin_user_id"] == str(data["general_admin"].id)
-
-
-def test_blocked_task_requires_reason_stops_tracking_notifies_reviewers_and_can_resume(team_client):
-    client, data = team_client
-    task = create_assigned_employee_task(client, data, "Task with an external blocker")
-    selected = client.post(
-        f"/api/v1/agent/sessions/{data['session_a'].id}/task",
-        headers=data["device_headers"],
-        json={"task_id": task["id"]},
-    )
-    assert selected.status_code == 200
-
-    missing_reason = client.patch(
-        f"/api/v1/agent/tasks/{task['id']}",
-        headers=data["device_headers"],
-        json={"stage": "blocked"},
-    )
-    blocked = client.patch(
-        f"/api/v1/agent/tasks/{task['id']}",
-        headers=data["device_headers"],
-        json={"stage": "blocked", "note": "Waiting for the customer credentials"},
-    )
-    current_session = client.get("/api/v1/agent/sessions/current", headers=data["device_headers"])
-    picker = client.get("/api/v1/agent/tasks", headers=data["device_headers"])
-
-    assert missing_reason.status_code == 400
-    assert blocked.status_code == 200
-    assert blocked.json()["data"]["stage"] == "blocked"
-    assert blocked.json()["data"]["blocked_reason"] == "Waiting for the customer credentials"
-    assert task_workflow_requests(data, task["id"]) == []
-    assert current_session.status_code == 200
-    assert current_session.json()["data"]["session"] is None
-    assert task["id"] not in {row["id"] for row in picker.json()["data"]}
-    assert {
-        row["type"] for row in admin_task_notifications(client, data["general_headers"], task["id"])
-    } == {"task_blocked"}
-    assert {
-        row["type"]
-        for row in admin_task_notifications(client, data["second_owner_headers"], task["id"])
-    } == {"task_blocked"}
-    assert admin_task_notifications(client, data["owner_headers"], task["id"]) == []
-
-    missing_resolution = client.patch(
-        f"/api/v1/tasks/{task['id']}",
-        headers=data["second_owner_headers"],
-        json={"stage": "in_progress"},
-    )
-    resumed = client.patch(
-        f"/api/v1/tasks/{task['id']}",
-        headers=data["second_owner_headers"],
-        json={"stage": "in_progress", "block_resolution_note": "Credentials received"},
-    )
-    assert missing_resolution.status_code == 400
-    assert resumed.status_code == 200
-    assert resumed.json()["data"]["stage"] == "in_progress"
-    assert resumed.json()["data"]["block_resolution_note"] == "Credentials received"
-    assert resumed.json()["data"]["blocked_reason"] is None
-
-
-def test_generic_admin_patch_cannot_self_close_or_bypass_pending_review(team_client):
-    client, data = team_client
-    active_task = create_assigned_employee_task(client, data, "Manager terminal protection")
-
-    for terminal_stage in ("completed", "rejected", "cancelled"):
-        response = client.patch(
-            f"/api/v1/tasks/{active_task['id']}",
-            headers=data["owner_headers"],
-            json={"stage": terminal_stage},
-        )
-        assert response.status_code == 403
-
-    pending_task = submit_employee_task_for_review(client, data, "Pending review cannot be patched")
-    for headers, stage in (
-        (data["second_owner_headers"], "completed"),
-        (data["second_owner_headers"], "in_progress"),
-        (data["general_headers"], "completed"),
-    ):
-        response = client.patch(
-            f"/api/v1/tasks/{pending_task['id']}",
-            headers=headers,
-            json={"stage": stage},
-        )
-        assert response.status_code == 409
-    request = task_workflow_requests(data, pending_task["id"])[0]
-    assert request["status"] == "pending"
-    assert request["reviewed_by_admin_user_id"] is None
 
 
 def test_desktop_summary_matches_employee_periods_and_profile(team_client):
@@ -4007,7 +3154,6 @@ def test_workday_timeline_shows_the_exact_gap_between_sessions(team_client):
                 active_seconds=29 * 60,
                 idle_seconds=0,
                 team_id=first.team_id,
-                project_id=first.project_id,
                 task_id=first.task_id,
             )
         )

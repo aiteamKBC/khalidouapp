@@ -1,6 +1,8 @@
 import { trackingNowMs, trackingNowDate } from "../electron/services/trackingClock";
 import { observeServerTime } from "../electron/services/trackingClock";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -11,7 +13,6 @@ import {
 } from "react";
 import Swal, { type SweetAlertResult } from "sweetalert2";
 import type {
-  AgentProject,
   AgentStatus,
   AgentTask,
   AttendanceDay,
@@ -72,15 +73,18 @@ import {
 import "sweetalert2/dist/sweetalert2.min.css";
 import "./App.css";
 import { initialThemePreference } from "./themePreference";
-import { TaskInbox } from "./ui/pages/TaskInbox";
+import { continueOffer, workName } from "./continueTask";
 import type { EmployeePortalSection, TaskNoticeFeed } from "../electron/services/taskDeliveryTypes";
-import "./ui/pages/task-inbox.css";
+import { todayPunches, type PunchDay } from "./ui/tracker/punchTime";
 import { AssessmentsPage } from "./ui/pages/AssessmentsPage";
 import { forgetResultsExcept } from "./ownResults";
 import { ProfilePage } from "./ui/pages/ProfilePage";
 import { useSpec022Badges } from "./ui/pages/useSpec022Badges";
 import { useT } from "./i18n";
-import type { ShellView } from "./ui/shell/TopBar";
+import { viewWithoutHouses, type ShellView } from "./ui/shell/shellViews";
+import { ErrorBoundary } from "./ErrorBoundary";
+
+const WorkView = lazy(() => import("./ui/auctions/WorkView"));
 
 const fallbackStatus: AgentStatus = {
   enrolled: false,
@@ -110,7 +114,6 @@ const fallbackStatus: AgentStatus = {
   lastSuccessfulSyncAt: null,
   agentVersion: "1.0.0",
   tasks: [],
-  projects: [],
   selectedTask: null,
   timeAdjustmentRequests: [],
   leaveRequests: null,
@@ -187,7 +190,6 @@ function formatDuration(totalSeconds: number) {
 
 type KIconName =
   | "timer"
-  | "tasks"
   | "more"
   | "dashboard"
   | "calendar"
@@ -218,13 +220,6 @@ function KIcon({
         <path d="M12 7v5l3 2" />
         <path d="M9 2h6" />
         <path d="M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" />
-      </>
-    ),
-    tasks: (
-      <>
-        <path d="m5 12 3 3 5-6" />
-        <path d="M4 5h16" />
-        <path d="M4 19h16" />
       </>
     ),
     more: (
@@ -551,7 +546,7 @@ function App() {
     const unsubscribe = window.khaliduo?.onTaskNotifications?.((feed) => { if (!cancelled) setTaskNoticeFeed(feed); });
     void window.khaliduo?.getTaskNotifications?.().then((feed) => { if (!cancelled) setTaskNoticeFeed(feed); }).catch(() => {});
     return () => { cancelled = true; unsubscribe?.(); };
-  }, [statusSnapshot.enrolled, statusSnapshot.deviceId, statusSnapshot.employeeEmail]);
+  }, [statusSnapshot.enrolled, statusSnapshot.deviceId, statusSnapshot.employeeEmail, statusSnapshot.noticeOwner]);
   const [runtimeUnresponsive, setRuntimeUnresponsive] = useState(false);
   const status = runtimeUnresponsive && statusSnapshot.enrolled && statusSnapshot.trackingHealth
     ? { ...statusSnapshot, trackingHealth: unconfirmedTrackingHealth(statusSnapshot.trackingHealth) }
@@ -572,9 +567,32 @@ function App() {
     if (previousSpec022Identity.current === spec022Identity) return;
     previousSpec022Identity.current = spec022Identity;
     forgetResultsExcept(spec022Identity);
-    setActiveView((view) => (view === "assessments" || view === "profile" ? "home" : view));
+    setActiveView((view) => (view === "assessments" || view === "profile" || view === "work" ? "home" : view));
   }, [spec022Identity]);
-  const [projectFilterId, setProjectFilterId] = useState("");
+  const auctionHouses = Boolean(status.auctionHouses);
+  const [openTask, setOpenTask] = useState<{ taskId: string | null; at: number; type?: string } | null>(null);
+  useEffect(() => {
+    if (!auctionHouses) {
+      setActiveView(viewWithoutHouses);
+      return undefined;
+    }
+    const host = window.khaliduo;
+    // The main process keeps the request, so a click made while this page was loading is not lost.
+    const take = () => void host?.takeOpenWork?.().then((asked) => {
+      if (!asked) return;
+      // News about a strike or a ban may name no task: its kind says what to open.
+      setOpenTask(asked);
+      setActiveView("work");
+    }).catch(() => {});
+    const unsubscribe = host?.onOpenWork?.(take);
+    take();
+    return unsubscribe;
+  }, [auctionHouses]);
+  // Leaving Work forgets it, or coming back would open the same task again.
+  useEffect(() => {
+    if (activeView !== "work") setOpenTask(null);
+  }, [activeView]);
+  useEffect(() => window.khaliduo?.setNoticeLanguage?.(language022), [language022]);
   const [sessionNote, setSessionNote] = useState("");
   const [timeRequestReason, setTimeRequestReason] = useState("");
   const [selectedIdleRequestKey, setSelectedIdleRequestKey] = useState("");
@@ -602,14 +620,6 @@ function App() {
   const [isSubmittingTimeRequest, setIsSubmittingTimeRequest] = useState(false);
   const [taskError, setTaskError] = useState<string | null>(null);
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
-  const [newTaskName, setNewTaskName] = useState("");
-  const [newTaskDescription, setNewTaskDescription] = useState("");
-  const [newTaskTeamId, setNewTaskTeamId] = useState("");
-  const [newTaskProjectId, setNewTaskProjectId] = useState("");
-  const [newTaskStartDate, setNewTaskStartDate] = useState("");
-  const [newTaskDeadline, setNewTaskDeadline] = useState("");
-  const [taskCompletionNote, setTaskCompletionNote] = useState("");
-  const [newChecklistTitle, setNewChecklistTitle] = useState("");
   const [trackingControlMessage, setTrackingControlMessage] = useState<
     string | null
   >(null);
@@ -736,32 +746,6 @@ function App() {
   }, [desktopRuntimeMessage]);
 
   useEffect(() => {
-    if (status.selectedTask?.projectId) {
-      setProjectFilterId(status.selectedTask.projectId);
-    }
-  }, [status.selectedTask?.projectId]);
-
-  useEffect(() => {
-    if (
-      projectFilterId ||
-      status.selectedTask ||
-      status.projects.length === 0
-    ) {
-      return;
-    }
-    const defaultProject =
-      status.projects.find(
-        (project) => project.name.trim().toLowerCase() === "general work",
-      ) ?? status.projects[0];
-    setProjectFilterId(defaultProject.id);
-  }, [projectFilterId, status.projects, status.selectedTask]);
-
-  useEffect(() => {
-    setTaskCompletionNote("");
-    setNewChecklistTitle("");
-  }, [status.selectedTask?.id]);
-
-  useEffect(() => {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
 
@@ -781,40 +765,9 @@ function App() {
     }
   }, [taskError, timeRequestError, leaveRequestError, dashboardError, screenshotError, pushToast]);
 
-  const taskTeams = useMemo(
-    () =>
-      Array.from(
-        new Map(
-          status.projects.map((project) => [
-            project.team_id,
-            project.team_name,
-          ]),
-        ).entries(),
-      ),
-    [status.projects],
-  );
-
   const trackableTasks = useMemo(
     () => status.tasks.filter((task) => TRACKABLE_TASK_STAGES.has(task.stage)),
     [status.tasks],
-  );
-
-  const visibleTasks = useMemo(
-    () =>
-      projectFilterId
-        ? trackableTasks.filter((task) => task.projectId === projectFilterId)
-        : trackableTasks,
-    [projectFilterId, trackableTasks],
-  );
-
-  const selectedProject = useMemo(
-    () =>
-      status.projects.find((project) => project.id === projectFilterId) ??
-      status.projects.find(
-        (project) => project.id === status.selectedTask?.projectId,
-      ) ??
-      null,
-    [projectFilterId, status.projects, status.selectedTask?.projectId],
   );
 
   const manualApprovedTodaySeconds =
@@ -1332,191 +1285,6 @@ function App() {
     }
   }
 
-  async function handleCreateTask() {
-    const name = newTaskName.trim();
-    if (!name || !window.khaliduo) return;
-    setTaskError(null);
-    setIsSubmittingTask(true);
-    try {
-      const result = await window.khaliduo.createTask({
-        name,
-        description: newTaskDescription || undefined,
-        projectId: newTaskProjectId || status.selectedTask?.projectId,
-        stage: "assigned",
-        startDate: newTaskStartDate || undefined,
-        deadline: newTaskDeadline || undefined,
-      });
-      if (!result.success) {
-        setTaskError(result.message ?? "Task creation failed.");
-        return;
-      }
-      setNewTaskName("");
-      setNewTaskDescription("");
-      setNewTaskStartDate("");
-      setNewTaskDeadline("");
-      setTrackingControlMessage(
-        result.message ?? "Task submitted for manager approval.",
-      );
-      if (result.status) setStatus(result.status);
-    } catch (error) {
-      setTaskError(
-        ipcErrorMessage(error, "The action could not be completed. Please try again."),
-      );
-    } finally {
-      setIsSubmittingTask(false);
-    }
-  }
-
-  async function handleTaskStage(
-    stage: "assigned" | "in_progress" | "ready_for_review" | "blocked",
-    noteOverride?: string,
-  ) {
-    if (!window.khaliduo || !status.selectedTask) return;
-    if (!status.selectedTask.canUpdateStage) {
-      setTaskError("Only the primary assignee can change this task's status.");
-      return;
-    }
-    setTaskError(null);
-    setTrackingControlMessage(null);
-    setIsSubmittingTask(true);
-    const note =
-      noteOverride !== undefined
-        ? noteOverride.trim()
-        : stage === "blocked"
-          ? window
-              .prompt(
-                "Describe the obstacle blocking this task. Reporting it will stop tracking this task.",
-              )
-              ?.trim()
-          : stage === "ready_for_review"
-            ? window
-                .prompt(
-                  "Submit as finished. Add an optional note for the reviewer.",
-                )
-                ?.trim()
-            : undefined;
-    if (stage === "blocked" && !note) {
-      setIsSubmittingTask(false);
-      return;
-    }
-    try {
-      const result = await window.khaliduo.updateTaskStage(
-        status.selectedTask.id,
-        stage,
-        note,
-      );
-      if (!result.success) {
-        setTaskError(result.message ?? "Task stage update failed.");
-      } else if (stage === "blocked") {
-        setTrackingControlMessage(
-          "Task reported blocked and removed from tracking. Use the employee dashboard to resume it after the obstacle is cleared.",
-        );
-      } else if (stage === "ready_for_review") {
-        setTrackingControlMessage(
-          "Finished work submitted. Waiting for approval.",
-        );
-        setTaskCompletionNote("");
-      }
-      if (result.status) {
-        setStatus(result.status);
-      }
-    } catch (error) {
-      setTaskError(
-        ipcErrorMessage(error, "The task status could not be updated. Please try again."),
-      );
-    } finally {
-      setIsSubmittingTask(false);
-    }
-  }
-
-  async function handleAddChecklistItem() {
-    const task = status.selectedTask;
-    const title = newChecklistTitle.trim();
-    if (!window.khaliduo || !task || !title) return;
-    setTaskError(null);
-    setIsSubmittingTask(true);
-    try {
-      const result = await window.khaliduo.createTaskChecklistItem(
-        task.id,
-        title,
-      );
-      if (!result.success) {
-        setTaskError(result.message ?? "Checklist update failed.");
-        return;
-      }
-      setNewChecklistTitle("");
-      if (result.status) setStatus(result.status);
-    } catch (error) {
-      setTaskError(
-        ipcErrorMessage(error, "The action could not be completed. Please try again."),
-      );
-    } finally {
-      setIsSubmittingTask(false);
-    }
-  }
-
-  async function handleToggleChecklistItem(itemId: string, completed: boolean) {
-    const task = status.selectedTask;
-    if (!window.khaliduo || !task) return;
-    setTaskError(null);
-    setIsSubmittingTask(true);
-    try {
-      const result = await window.khaliduo.updateTaskChecklistItem(
-        task.id,
-        itemId,
-        completed,
-      );
-      if (!result.success) {
-        setTaskError(result.message ?? "Checklist update failed.");
-        return;
-      }
-      if (result.status) setStatus(result.status);
-    } catch (error) {
-      setTaskError(
-        ipcErrorMessage(error, "The action could not be completed. Please try again."),
-      );
-    } finally {
-      setIsSubmittingTask(false);
-    }
-  }
-
-  async function handleDeleteChecklistItems(itemIds: string[]) {
-    const task = status.selectedTask;
-    if (!window.khaliduo || !task || itemIds.length === 0) return false;
-    const confirmation = await Swal.fire({
-      title: `Delete ${itemIds.length} checklist ${itemIds.length === 1 ? "item" : "items"}?`,
-      text: "This removes the selected checklist items permanently.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Delete selected",
-      cancelButtonText: "Cancel",
-      confirmButtonColor: "#dc2626",
-    });
-    if (!confirmation.isConfirmed) return false;
-
-    setTaskError(null);
-    setIsSubmittingTask(true);
-    try {
-      const result = await window.khaliduo.deleteTaskChecklistItems(
-        task.id,
-        itemIds,
-      );
-      if (!result.success) {
-        setTaskError(result.message ?? "Checklist deletion failed.");
-        return false;
-      }
-      if (result.status) setStatus(result.status);
-      return true;
-    } catch (error) {
-      setTaskError(
-        ipcErrorMessage(error, "The action could not be completed. Please try again."),
-      );
-      return false;
-    } finally {
-      setIsSubmittingTask(false);
-    }
-  }
-
   async function handleTrackingToggle() {
     if (!window.khaliduo || !status.enrolled) return;
     setTrackingControlMessage(null);
@@ -1575,11 +1343,11 @@ function App() {
     }
   }
 
-  async function handleOpenDashboard(section?: EmployeePortalSection, taskId?: string) {
+  async function handleOpenDashboard(section?: EmployeePortalSection) {
     setDashboardError(null);
     setIsOpeningDashboard(true);
     try {
-      const result = await window.khaliduo?.openEmployeeDashboard(section, taskId);
+      const result = await window.khaliduo?.openEmployeeDashboard(section);
       if (!result?.success) {
         setDashboardError(
           result?.message ?? "The employee dashboard could not be opened.",
@@ -1950,14 +1718,13 @@ function App() {
             : "Offline"
         }
         presenceOk={status.connectionStatus === "online" || isTracking}
-        unreadTaskCount={taskNoticeFeed.unread_count}
         assessmentsBadge={spec022Badges.assessments}
         assessmentsBadgeLabel={t022("badge.assessments", { count: spec022Badges.assessments })}
         profileBadge={spec022Badges.jobDescriptionWaiting}
         profileBadgeLabel={t022("badge.profile")}
         assessmentsLabel={t022("nav.assessments")}
         profileLabel={t022("nav.profile")}
-        onOpenHistory={() => void handleOpenDashboard("task-history")}
+        workLabel={auctionHouses ? t022("nav.work") : undefined}
       />
 
       <div className="app-notices">
@@ -2045,9 +1812,7 @@ function App() {
               onBreak={onScheduledBreak || onSavedBreak}
               timerStyle={timerStyle}
               onTimerStyleChange={changeTimerStyle}
-              selectedProject={selectedProject}
-              projectFilterId={projectFilterId}
-              visibleTasks={visibleTasks}
+              trackableTasks={trackableTasks}
               recentScreenshots={recentScreenshots}
               isLoadingScreenshots={isLoadingScreenshots}
               screenshotError={screenshotError}
@@ -2064,12 +1829,14 @@ function App() {
               isSubmittingTask={isSubmittingTask}
               isOpeningDashboard={isOpeningDashboard}
               dashboardError={dashboardError}
-              onProjectChange={setProjectFilterId}
               onTaskChange={(taskId) => void handleTaskChange(taskId)}
               onSessionNoteChange={setSessionNote}
               onTrackingToggle={() => void handleTrackingToggle()}
               onLoadScreenshots={() => void handleLoadRecentScreenshots()}
               onOpenScreenshots={() => void handleOpenDashboard("screenshots")}
+              punches={todayPunches(taskNoticeFeed, status.enrolled ? status.noticeOwner : null, displayNowMs)}
+              onOpenPunches={() => void handleOpenDashboard("fingerprints")}
+              openingPortal={isOpeningDashboard}
               idleRequestOptions={idleRequestOptions}
               onRequestManualTime={(option) => {
                 if (option) {
@@ -2078,48 +1845,6 @@ function App() {
                 setExpandedRequest("idle");
                 setActiveView("requests");
               }}
-            />
-          )}
-          {activeView === "tasks" && (
-            taskNoticeFeed.enabled ? <TaskInbox key={taskNoticeFeed.ownerKey ?? status.deviceId ?? "tasks"}
-              identity={taskNoticeFeed.ownerKey ?? `${status.deviceId}:${status.employeeEmail}`}
-              onOpen={(section, id) => void handleOpenDashboard(section, id)}
-              onTrack={(id) => { void handleTaskChange(id); setActiveView("home"); }}
-            /> : <TasksView
-              status={status}
-              taskTeams={taskTeams}
-              trackableTasks={trackableTasks}
-              taskError={taskError}
-              trackingControlMessage={trackingControlMessage}
-              isSubmittingTask={isSubmittingTask}
-              newTaskName={newTaskName}
-              newTaskDescription={newTaskDescription}
-              newTaskTeamId={newTaskTeamId}
-              newTaskProjectId={newTaskProjectId}
-              newTaskStartDate={newTaskStartDate}
-              newTaskDeadline={newTaskDeadline}
-              taskCompletionNote={taskCompletionNote}
-              newChecklistTitle={newChecklistTitle}
-              onTaskChange={(taskId) => void handleTaskChange(taskId)}
-              onTaskStage={(stage, note) => void handleTaskStage(stage, note)}
-              onChecklistToggle={(itemId, completed) =>
-                void handleToggleChecklistItem(itemId, completed)
-              }
-              onDeleteChecklistItems={handleDeleteChecklistItems}
-              onChecklistTitleChange={setNewChecklistTitle}
-              onAddChecklistItem={() => void handleAddChecklistItem()}
-              onTaskCompletionNoteChange={setTaskCompletionNote}
-              onTrackingToggle={() => void handleTrackingToggle()}
-              onNewTaskNameChange={setNewTaskName}
-              onNewTaskDescriptionChange={setNewTaskDescription}
-              onNewTaskTeamChange={(teamId) => {
-                setNewTaskTeamId(teamId);
-                setNewTaskProjectId("");
-              }}
-              onNewTaskProjectChange={setNewTaskProjectId}
-              onNewTaskStartDateChange={setNewTaskStartDate}
-              onNewTaskDeadlineChange={setNewTaskDeadline}
-              onCreateTask={() => void handleCreateTask()}
             />
           )}
           {activeView === "requests" && (
@@ -2187,6 +1912,13 @@ function App() {
               jobDescriptionWaiting={spec022Badges.jobDescriptionWaiting}
               onChanged={refreshSpec022Badges}
             />
+          )}
+          {activeView === "work" && auctionHouses && spec022Identity && (
+            <ErrorBoundary key={spec022Identity}>
+              <Suspense fallback={null}>
+                <WorkView dark={theme === "dark"} open={openTask} />
+              </Suspense>
+            </ErrorBoundary>
           )}
           {activeView === "insights" && (
             <InsightsView
@@ -2398,14 +2130,6 @@ function Sidebar({
           <span>Timer</span>
         </button>
         <button
-          className={activeView === "tasks" ? "active" : ""}
-          onClick={() => onViewChange("tasks")}
-        >
-          <KIcon name="tasks" />
-          <span>Tasks</span>
-          <b>{status.tasks.length}</b>
-        </button>
-        <button
           className={activeView === "requests" ? "active" : ""}
           onClick={() => onViewChange("requests")}
         >
@@ -2469,9 +2193,7 @@ function HomeView({
   onBreak,
   timerStyle,
   onTimerStyleChange,
-  selectedProject,
-  projectFilterId,
-  visibleTasks,
+  trackableTasks,
   recentScreenshots,
   isLoadingScreenshots,
   screenshotError,
@@ -2488,12 +2210,14 @@ function HomeView({
   isSubmittingTask,
   isOpeningDashboard,
   dashboardError,
-  onProjectChange,
   onTaskChange,
   onSessionNoteChange,
   onTrackingToggle,
   onLoadScreenshots,
   onOpenScreenshots,
+  punches,
+  onOpenPunches,
+  openingPortal,
   idleRequestOptions,
   onRequestManualTime,
 }: {
@@ -2504,9 +2228,7 @@ function HomeView({
   onBreak: boolean;
   timerStyle: TimerStyle;
   onTimerStyleChange: (style: TimerStyle) => void;
-  selectedProject: AgentProject | null;
-  projectFilterId: string;
-  visibleTasks: AgentTask[];
+  trackableTasks: AgentTask[];
   recentScreenshots: RecentScreenshot[] | null;
   isLoadingScreenshots: boolean;
   screenshotError: string | null;
@@ -2531,12 +2253,14 @@ function HomeView({
   isSubmittingTask: boolean;
   isOpeningDashboard: boolean;
   dashboardError: string | null;
-  onProjectChange: (projectId: string) => void;
   onTaskChange: (taskId: string) => void;
   onSessionNoteChange: (note: string) => void;
   onTrackingToggle: () => void;
   onLoadScreenshots: () => void;
   onOpenScreenshots: () => void;
+  punches: PunchDay;
+  onOpenPunches: () => void;
+  openingPortal: boolean;
   idleRequestOptions: IdleRequestOption[];
   onRequestManualTime: (option?: IdleRequestOption) => void;
 }) {
@@ -2618,12 +2342,10 @@ function HomeView({
             tiles and breakdown sit below the fold, as in his tracker */}
         <div className="tp-fold">
         <QuickBar
-          projects={status.projects}
-          projectId={projectFilterId}
-          onProjectChange={onProjectChange}
-          tasks={visibleTasks}
+          tasks={trackableTasks}
           taskId={status.selectedTask?.id ?? "none"}
           taskDisabled={isSubmittingTask}
+          continueTask={continueOffer(status)}
           onTaskChange={onTaskChange}
           note={sessionNote}
           onNoteChange={onSessionNoteChange}
@@ -2632,6 +2354,9 @@ function HomeView({
           <div className="flex min-w-0 flex-col gap-3.5">
             <HeroCard
               mode={heroMode}
+              punches={punches}
+              onOpenPunches={onOpenPunches}
+              openingPortal={openingPortal}
               statusText={status.trackingHealth?.tracking.state === "interrupted" ? status.trackingHealth.tracking.label : statusText}
               shiftLabel={paidShiftLabel}
               breaks={breaksToday.map((item) => ({
@@ -2686,11 +2411,11 @@ function HomeView({
                     ? `Recorded overtime ${formatDuration(displayedTimerSeconds)}`
                     : `Paid today ${formatDuration(displayedTimerSeconds)}; ${formatDuration(countedTodaySeconds)} counts toward the ${formatDuration(status.dailyTargetSeconds)} target`
               }
-              projectTaskLabel={`${
-                selectedProject?.name ??
-                status.selectedTask?.projectName ??
-                "No project"
-              } - ${status.selectedTask?.name ?? "No task selected"}`}
+              workLabel={
+                status.selectedTask
+                  ? `${status.selectedTask.projectName} - ${status.selectedTask.name}`
+                  : "No task selected"
+              }
               toggleLabel={
                 isChangingTracking
                   ? "Please wait..."
@@ -2881,7 +2606,7 @@ function HomeView({
               tasks={status.recentTasks.map((task) => ({
                 id: task.id,
                 name: task.name,
-                project: task.projectName,
+                house: task.projectName,
                 tracked: formatDuration(task.trackedSeconds),
               }))}
               onPick={onTaskChange}
@@ -2908,6 +2633,7 @@ function Timeline({
   loggedLabel: string;
   syncFooter: { label: string; ok: boolean };
 }) {
+  const { t } = useT();
   const requestableMinutes = totalRequestableIdleMinutes(idleRequestOptions);
   const rows: TimelineRow[] =
     timeline.intervals.length === 0 && timeline.approved_leave
@@ -2944,7 +2670,7 @@ function Timeline({
       label: timelineLabel(displayType, interval.source),
       detail:
         displaysWork && (interval.task_name || interval.project_name)
-          ? (interval.task_name ?? interval.project_name)
+          ? workName(interval, t("task.none"), t("list.comma"))
           : null,
       range: `${formatClock(interval.started_at, timeline.timezone)} - ${
         presentation.isCurrent
@@ -2979,509 +2705,6 @@ function Timeline({
       }))}
     />
   );
-}
-
-function TasksView({
-  status,
-  taskTeams,
-  trackableTasks,
-  taskError,
-  trackingControlMessage,
-  isSubmittingTask,
-  newTaskName,
-  newTaskDescription,
-  newTaskTeamId,
-  newTaskProjectId,
-  newTaskStartDate,
-  newTaskDeadline,
-  taskCompletionNote,
-  newChecklistTitle,
-  onTaskChange,
-  onTaskStage,
-  onChecklistToggle,
-  onDeleteChecklistItems,
-  onChecklistTitleChange,
-  onAddChecklistItem,
-  onTaskCompletionNoteChange,
-  onTrackingToggle,
-  onNewTaskNameChange,
-  onNewTaskDescriptionChange,
-  onNewTaskTeamChange,
-  onNewTaskProjectChange,
-  onNewTaskStartDateChange,
-  onNewTaskDeadlineChange,
-  onCreateTask,
-}: {
-  status: AgentStatus;
-  taskTeams: Array<[string, string]>;
-  trackableTasks: AgentTask[];
-  taskError: string | null;
-  trackingControlMessage: string | null;
-  isSubmittingTask: boolean;
-  newTaskName: string;
-  newTaskDescription: string;
-  newTaskTeamId: string;
-  newTaskProjectId: string;
-  newTaskStartDate: string;
-  newTaskDeadline: string;
-  taskCompletionNote: string;
-  newChecklistTitle: string;
-  onTaskChange: (taskId: string) => void;
-  onTaskStage: (
-    stage: "assigned" | "in_progress" | "ready_for_review" | "blocked",
-    note?: string,
-  ) => void;
-  onChecklistToggle: (itemId: string, completed: boolean) => void;
-  onDeleteChecklistItems: (itemIds: string[]) => Promise<boolean>;
-  onChecklistTitleChange: (value: string) => void;
-  onAddChecklistItem: () => void;
-  onTaskCompletionNoteChange: (value: string) => void;
-  onTrackingToggle: () => void;
-  onNewTaskNameChange: (value: string) => void;
-  onNewTaskDescriptionChange: (value: string) => void;
-  onNewTaskTeamChange: (value: string) => void;
-  onNewTaskProjectChange: (value: string) => void;
-  onNewTaskStartDateChange: (value: string) => void;
-  onNewTaskDeadlineChange: (value: string) => void;
-  onCreateTask: () => void;
-}) {
-  const selectedTask = status.selectedTask;
-  const checklist = useMemo(
-    () => selectedTask?.checklist ?? [],
-    [selectedTask?.checklist],
-  );
-  const [selectedChecklistItemIds, setSelectedChecklistItemIds] = useState<
-    string[]
-  >([]);
-  const completedChecklistCount = checklist.filter(
-    (item) => item.completed,
-  ).length;
-  const canEditSelectedTask =
-    Boolean(selectedTask?.canUpdateStage) &&
-    !["ready_for_review", "completed", "rejected", "cancelled"].includes(
-      selectedTask?.stage ?? "",
-    );
-
-  useEffect(() => {
-    setSelectedChecklistItemIds([]);
-  }, [selectedTask?.id]);
-
-  useEffect(() => {
-    const availableIds = new Set(checklist.map((item) => item.id));
-    setSelectedChecklistItemIds((current) =>
-      current.filter((itemId) => availableIds.has(itemId)),
-    );
-  }, [checklist]);
-
-  function toggleChecklistSelection(itemId: string) {
-    setSelectedChecklistItemIds((current) =>
-      current.includes(itemId)
-        ? current.filter((selectedId) => selectedId !== itemId)
-        : [...current, itemId],
-    );
-  }
-
-  async function deleteSelectedChecklistItems() {
-    const deleted = await onDeleteChecklistItems(selectedChecklistItemIds);
-    if (deleted) setSelectedChecklistItemIds([]);
-  }
-
-  // View-only filtering of the same trackable task list; picking a row calls
-  // the existing onTaskChange.
-  const [taskQuery, setTaskQuery] = useState("");
-  const [taskStageFilter, setTaskStageFilter] = useState<string>("all");
-  const stageFilters = [
-    "all",
-    ...["backlog", "assigned", "in_progress"].filter((stage) =>
-      trackableTasks.some((task) => task.stage === stage),
-    ),
-  ];
-  const query = taskQuery.trim().toLowerCase();
-  const visibleTaskRows = trackableTasks.filter(
-    (task) =>
-      (taskStageFilter === "all" || task.stage === taskStageFilter) &&
-      (!query ||
-        [task.name, task.projectName, task.teamName]
-          .join(" ")
-          .toLowerCase()
-          .includes(query)),
-  );
-
-  return (
-    <section className="app-page pg-page">
-      <header className="pg-head pg-head-row">
-        <div>
-          <h1>My tasks</h1>
-          <p>Choose what the tracker files your time under.</p>
-        </div>
-        <button
-          type="button"
-          className={`pg-btn${status.trackingPaused ? " pg-btn-primary" : ""}`}
-          onClick={onTrackingToggle}
-        >
-          {status.trackingPaused ? "Resume" : "Pause"}
-        </button>
-      </header>
-      {trackingControlMessage && (
-        <p className="k-success">{trackingControlMessage}</p>
-      )}
-      {taskError && <p className="k-error">{taskError}</p>}
-
-      <section className="tp-card pg-card" aria-label="Your tasks">
-        <div className="pg-toolbar">
-          <label className="pg-search">
-            <i className="ri-search-line" aria-hidden="true" />
-            <input
-              value={taskQuery}
-              onChange={(event) => setTaskQuery(event.target.value)}
-              placeholder="Search tasks, projects or teams"
-              aria-label="Search tasks"
-            />
-          </label>
-          <div className="pg-chips" aria-label="Filter tasks">
-            {stageFilters.map((stage) => (
-              <button
-                key={stage}
-                type="button"
-                className={taskStageFilter === stage ? "active" : ""}
-                onClick={() => setTaskStageFilter(stage)}
-              >
-                {stage === "all" ? "All" : taskStageLabel(stage)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="pg-task-table">
-          <div className="pg-task-row pg-task-row-head" aria-hidden="true">
-            <span>Task</span>
-            <span>Project</span>
-            <span>Stage</span>
-            <span>Tracked</span>
-          </div>
-          {visibleTaskRows.map((task) => {
-            const selected = status.selectedTask?.id === task.id;
-            return (
-              <button
-                key={task.id}
-                type="button"
-                className={`pg-task-row${selected ? " is-selected" : ""}`}
-                aria-pressed={selected}
-                disabled={isSubmittingTask}
-                onClick={() => onTaskChange(task.id)}
-              >
-                <span className="pg-task-name">
-                  <i
-                    className={selected ? "ri-checkbox-circle-fill" : "ri-checkbox-blank-circle-line"}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <span className="pg-task-title">
-                      <strong dir="auto">{task.name}</strong>
-                      {selected ? <em className="pg-tracking">Tracking</em> : null}
-                    </span>
-                    <small className="pg-task-meta">
-                      {task.priority && (
-                        <b className={`pg-priority ${task.priority}`}>
-                          {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
-                        </b>
-                      )}
-                      {task.deadline && <span className="pg-due">Due {task.deadline}</span>}
-                      <span>{task.teamName}</span>
-                    </small>
-                  </span>
-                </span>
-                <span className="pg-task-cell">{task.projectName}</span>
-                <span>
-                  <em className={`pg-status is-soft ${task.stage}`}>
-                    {taskStageLabel(task.stage)}
-                  </em>
-                </span>
-                <span className="pg-task-cell app-num" title={formatDuration(task.activeSeconds)}>
-                  {formatHoursMinutes(task.activeSeconds)}
-                </span>
-              </button>
-            );
-          })}
-          {visibleTaskRows.length === 0 && (
-            <p className="pg-empty">
-              {trackableTasks.length
-                ? "No tasks match this filter."
-                : "No tasks are assigned to you yet."}
-            </p>
-          )}
-        </div>
-        <p className="pg-hint">Pick a task above to file the running timer under it</p>
-      </section>
-
-      {selectedTask && (
-        <section className="tp-card pg-card pg-task-panel">
-          <div className="pg-card-head">
-            <div>
-              <h2 dir="auto">{selectedTask.name}</h2>
-              <p className="pg-muted">
-                {selectedTask.teamName} / {selectedTask.projectName}
-                {selectedTask.description
-                  ? ` · ${selectedTask.description}`
-                  : ""}
-              </p>
-            </div>
-            <span className={`pg-status ${selectedTask.stage}`}>
-              {selectedTask.stage.replaceAll("_", " ")}
-            </span>
-          </div>
-
-          <div className="pg-grid">
-            <label>
-              Stage
-              <select
-                value={status.selectedTask?.stage ?? "assigned"}
-                disabled={
-                  !status.selectedTask ||
-                  isSubmittingTask ||
-                  !status.selectedTask.canUpdateStage
-                }
-                onChange={(event) =>
-                  onTaskStage(
-                    event.target.value as
-                      "assigned" | "in_progress" | "ready_for_review" | "blocked",
-                  )
-                }
-              >
-                {status.selectedTask?.stage === "backlog" && (
-                  <option value="backlog">Backlog</option>
-                )}
-                <option value="assigned">Assigned</option>
-                <option value="in_progress">In progress</option>
-                <option value="ready_for_review">Submit as finished</option>
-                <option value="blocked">Report blocked</option>
-              </select>
-            </label>
-            <div className="pg-field-action">
-              <button
-                type="button"
-                className="pg-link"
-                disabled={isSubmittingTask}
-                onClick={() => onTaskChange("none")}
-              >
-                Stop filing time under this task
-              </button>
-            </div>
-          </div>
-
-          <div className="pg-checklist">
-            <div className="pg-row-between">
-              <strong>Checklist</strong>
-              <small>
-                {completedChecklistCount}/{checklist.length || 0} complete
-              </small>
-            </div>
-            {checklist.length > 0 ? (
-              <div className="pg-checklist-items">
-                {checklist.map((item) => {
-                  const selected = selectedChecklistItemIds.includes(item.id);
-                  return (
-                    <div
-                      key={item.id}
-                      className={`pg-check-item${item.completed ? " done" : ""}${selected ? " selected" : ""}`}
-                    >
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={item.completed}
-                          disabled={!canEditSelectedTask || isSubmittingTask}
-                          onChange={(event) =>
-                            onChecklistToggle(item.id, event.target.checked)
-                          }
-                        />
-                        <span dir="auto">{item.title}</span>
-                      </label>
-                      {canEditSelectedTask && (
-                        <button
-                          type="button"
-                          className="pg-btn pg-btn-xs"
-                          aria-pressed={selected}
-                          disabled={isSubmittingTask}
-                          onClick={() => toggleChecklistSelection(item.id)}
-                        >
-                          {selected ? "Selected" : "Select"}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                {canEditSelectedTask && selectedChecklistItemIds.length > 0 && (
-                  <div className="pg-row-between pg-danger-row">
-                    <span>{selectedChecklistItemIds.length} selected</span>
-                    <button
-                      type="button"
-                      className="pg-btn pg-btn-sm pg-btn-danger"
-                      disabled={isSubmittingTask}
-                      onClick={() => void deleteSelectedChecklistItems()}
-                    >
-                      {isSubmittingTask
-                        ? "Deleting..."
-                        : `Delete selected (${selectedChecklistItemIds.length})`}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="pg-muted">
-                No checklist yet. Add the steps you need to finish.
-              </p>
-            )}
-            {canEditSelectedTask && (
-              <div className="pg-inline-add">
-                <input
-                  value={newChecklistTitle}
-                  maxLength={500}
-                  placeholder="Add a checklist step..."
-                  disabled={isSubmittingTask}
-                  onChange={(event) => onChecklistTitleChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      onAddChecklistItem();
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="pg-btn"
-                  disabled={!newChecklistTitle.trim() || isSubmittingTask}
-                  onClick={onAddChecklistItem}
-                >
-                  Add
-                </button>
-              </div>
-            )}
-          </div>
-
-          <label className="pg-field-block">
-            What did you do?
-            <textarea
-              value={taskCompletionNote}
-              maxLength={1000}
-              rows={3}
-              placeholder="Write what you completed, links, blockers, or delivery notes..."
-              disabled={!canEditSelectedTask || isSubmittingTask}
-              onChange={(event) => onTaskCompletionNoteChange(event.target.value)}
-            />
-          </label>
-          <div className="pg-form-foot">
-            <span>Submitting moves the task to review.</span>
-            <button
-              type="button"
-              className="pg-btn pg-btn-primary"
-              disabled={!canEditSelectedTask || isSubmittingTask}
-              onClick={() => onTaskStage("ready_for_review", taskCompletionNote)}
-            >
-              {isSubmittingTask ? "Submitting..." : "Complete / submit work"}
-            </button>
-          </div>
-        </section>
-      )}
-
-      <section className="tp-card pg-card" aria-label="Create task request">
-        <div className="pg-card-head">
-          <div>
-            <h2>Create task request</h2>
-            <p className="pg-muted">Ask for a new task to be added to your list.</p>
-          </div>
-        </div>
-        <div className="pg-grid">
-          <label className="pg-wide">
-            Task name
-            <input
-              value={newTaskName}
-              maxLength={255}
-              placeholder="What are you working on?"
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskNameChange(event.target.value)}
-            />
-          </label>
-          <label className="pg-wide">
-            Description
-            <input
-              value={newTaskDescription}
-              maxLength={1000}
-              placeholder="Expected outcome or useful context"
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskDescriptionChange(event.target.value)}
-            />
-          </label>
-          <label>
-            Team
-            <select
-              value={newTaskTeamId}
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskTeamChange(event.target.value)}
-            >
-              <option value="">Select team</option>
-              {taskTeams.map(([teamId, teamName]) => (
-                <option key={teamId} value={teamId}>
-                  {teamName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Project
-            <select
-              value={newTaskProjectId}
-              disabled={isSubmittingTask || !newTaskTeamId}
-              onChange={(event) => onNewTaskProjectChange(event.target.value)}
-            >
-              <option value="">Select project</option>
-              {status.projects
-                .filter((project) => project.team_id === newTaskTeamId)
-                .map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Start date
-            <input
-              type="date"
-              value={newTaskStartDate}
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskStartDateChange(event.target.value)}
-            />
-          </label>
-          <label>
-            Deadline
-            <input
-              type="date"
-              min={newTaskStartDate || undefined}
-              value={newTaskDeadline}
-              disabled={isSubmittingTask}
-              onChange={(event) => onNewTaskDeadlineChange(event.target.value)}
-            />
-          </label>
-        </div>
-        <div className="pg-form-foot">
-          <span />
-          <button
-            type="button"
-            className="pg-btn pg-btn-primary"
-            disabled={!newTaskName.trim() || isSubmittingTask}
-            onClick={onCreateTask}
-          >
-            {isSubmittingTask ? "Submitting..." : "Submit request"}
-          </button>
-        </div>
-      </section>
-    </section>
-  );
-}
-
-function taskStageLabel(stage: string) {
-  if (stage === "in_progress") return "In progress";
-  if (stage === "ready_for_review") return "In review";
-  return stage.charAt(0).toUpperCase() + stage.slice(1).replaceAll("_", " ");
 }
 
 type RequestCentreProps = {
@@ -4569,6 +3792,7 @@ function InsightsView({
   countedTodaySeconds: number;
   extraSeconds: number;
 }) {
+  const { t } = useT();
   const timezone =
     status.todayTimeline?.timezone ??
     status.requestPolicy?.timezone ??
@@ -4923,7 +4147,7 @@ function InsightsView({
                     </em>
                   </div>
                   <strong dir="auto">
-                    {interval.task_name ?? interval.project_name ?? "No task selected"}
+                    {workName(interval, t("task.none"), t("list.comma")) ?? "No task selected"}
                   </strong>
                   <small className="app-num">{formatDuration(interval.duration_seconds)}</small>
                 </div>

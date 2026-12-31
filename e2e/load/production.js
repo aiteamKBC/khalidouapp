@@ -175,10 +175,10 @@ export function metadata() {
   const user = userForArrival();
   // The same periodic metadata bundle as the agent. These reads overlap live
   // observations because they run on their own arrival schedule. Summary is
-  // followed by simultaneous config/tasks/projects, including their original
+  // followed by simultaneous config/tasks, including their original
   // responses in the per-call retry/deadline/completion accounting exactly once.
   const summary = request('GET', '/summary', null, user, 'summary');
-  const endpoints = ['/config', '/tasks', '/projects'];
+  const endpoints = ['/config', '/tasks'];
   const startedAt = Date.now();
   const first = http.batch(endpoints.map(endpoint => ({
     method: 'GET', url: `${fixture.api}/agent${endpoint}`, params: params(user, endpoint.slice(1)),

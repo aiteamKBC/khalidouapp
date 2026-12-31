@@ -19,3 +19,7 @@ class TaskChecklistItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     assignee_employee_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("employees.id"), nullable=True, index=True
     )
+    # House work: the holder who added this step. Empty means a manager did.
+    created_by_employee_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"), nullable=True
+    )

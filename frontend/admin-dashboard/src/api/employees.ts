@@ -4,6 +4,7 @@ import { normalizeAiAcronym } from "@/lib/text";
 import type { Employee, EmployeeAccountStatus, EmployeeStatus, TeamMemberRole } from "@/types";
 
 type BackendEmployee = {
+  terminal_number?: string;
   id: string;
   name: string;
   email: string;
@@ -40,8 +41,9 @@ type BackendEmployeeStatus = {
   current_session?: {
     id: string;
     team_id?: string | null;
-    project_id?: string | null;
     task_id?: string | null;
+    task_name?: string | null;
+    house_name?: string | null;
   } | null;
   session_start_time?: string | null;
   worked_today_seconds?: number;
@@ -223,6 +225,7 @@ function mapEmployee(status: BackendEmployeeStatus, teamIds: string[]): Employee
     id: employee.id,
     name: employee.name,
     code: employee.employee_code,
+    terminalNumber: employee.terminal_number,
     email: employee.email,
     jobTitle: normalizeAiAcronym(employee.job_title ?? ""),
     timezone: employee.timezone || "Africa/Cairo",
@@ -240,8 +243,9 @@ function mapEmployee(status: BackendEmployeeStatus, teamIds: string[]): Employee
     currentDeviceId: status.device?.id,
     currentDeviceName: status.device?.device_name,
     currentTeamId: status.current_session?.team_id ?? undefined,
-    currentProjectId: status.current_session?.project_id ?? undefined,
     currentTaskId: status.current_session?.task_id ?? undefined,
+    currentTaskName: status.current_session?.task_name ?? undefined,
+    currentHouseName: status.current_session?.house_name ?? undefined,
     inputIntegrity: status.input_integrity
       ? {
           state: status.input_integrity.state,
@@ -334,7 +338,7 @@ export async function listMonitoringEmployees(
 
 export async function getEmployee(id: string, signal?: AbortSignal): Promise<Employee | undefined> {
   const statuses = await apiFetch<BackendEmployeeStatus[]>(
-    withQuery("/employees-overview", { employee_id: id }),
+    withQuery("/employees-overview", { employee_id: id, include_terminal: "true" }),
     { signal },
   );
   const status = statuses[0];

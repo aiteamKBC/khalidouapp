@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getCaptures, loadRows, workbook } from "../api/ledger";
+import { getCaptures, loadPage, workbook } from "../api/ledger";
 import type { Range } from "../model/ledger";
 
 const policy = {
@@ -12,11 +12,19 @@ const policy = {
   gcTime: 120000,
 };
 export function useCycle(scope: string, range: Range) {
-  return useQuery({
+  const result = useInfiniteQuery({
     ...policy,
-    queryKey: ["cycle-review", scope, range],
-    queryFn: ({ signal }) => loadRows(range, signal),
+    queryKey: ["cycle-review", scope, range, "pages"],
+    initialPageParam: null as string | null,
+    queryFn: ({ signal, pageParam }) => loadPage(range, pageParam, signal),
+    getNextPageParam: (page) => page.next ?? undefined,
   });
+  const { isFetching, isError, hasNextPage, fetchNextPage } = result;
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError) void fetchNextPage({ cancelRefetch: false });
+  }, [hasNextPage, isFetching, isError, fetchNextPage, result.data?.pages.length]);
+  const data = useMemo(() => result.data?.pages.flatMap((page) => page.rows) ?? [], [result.data]);
+  return { ...result, data };
 }
 export function useCaptures(scope: string, id: string, from: string, until: string, page: number) {
   return useQuery({

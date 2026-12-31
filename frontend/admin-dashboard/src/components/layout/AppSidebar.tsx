@@ -3,12 +3,12 @@ import {
   LayoutDashboard,
   Users,
   UsersRound,
-  BriefcaseBusiness,
   Camera,
   Clock,
   ClockPlus,
   Banknote,
   MonitorSmartphone,
+  Fingerprint,
   BarChart3,
   Settings,
   ScrollText,
@@ -25,6 +25,10 @@ import {
   GraduationCap,
   Inbox,
   FileText,
+  Gavel,
+  ShieldAlert,
+  ChartNoAxesColumn,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -35,6 +39,12 @@ import type { Role } from "@/types";
 import type { LucideIcon } from "lucide-react";
 import { hasHrAuthority, permissions, type PermissionKey } from "@/lib/permissions";
 import { showsAssessments, useAssessmentAccess } from "@/features/assessments/queries/access";
+import {
+  reviewsOnly,
+  showsAuctionHouses,
+  showsStrikes,
+} from "@/features/auction-houses/model/access";
+import { useAuctionStatus } from "@/features/auction-houses/queries/houses";
 
 interface NavItem {
   to: string;
@@ -46,6 +56,12 @@ interface NavItem {
   superAdminOrHr?: boolean;
   /** Spec 013: visible when the feature is enabled and the admin is HR or a team leader. */
   assessments?: boolean;
+  /** Spec 023: visible when the feature is on and this account is an admin or manages a house. */
+  auctionHouses?: boolean;
+  /** Spec 023: for an account that only accepts work. A manager reaches the same page from the houses. */
+  auctionReviews?: boolean;
+  /** Spec 023: strikes and bans, for whoever runs a house while the company uses them. */
+  auctionStrikes?: boolean;
 }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -101,12 +117,21 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.peopleView,
         superAdminOrHr: true,
       },
+      { to: "/auction-houses", label: "Auction houses", icon: Gavel, auctionHouses: true },
       {
-        to: "/projects",
-        label: "Projects & Tasks",
-        icon: BriefcaseBusiness,
-        permission: permissions.projectsView,
+        to: "/auction-houses/leaderboard",
+        label: "Leaderboard",
+        icon: Trophy,
+        auctionHouses: true,
       },
+      {
+        to: "/auction-houses/statistics",
+        label: "Statistics",
+        icon: ChartNoAxesColumn,
+        auctionHouses: true,
+      },
+      { to: "/auction-houses/strikes", label: "Strikes", icon: ShieldAlert, auctionStrikes: true },
+      { to: "/auction-houses/reviews", label: "Work to review", icon: Gavel, auctionReviews: true },
     ],
   },
   {
@@ -178,6 +203,13 @@ const navGroups: { label: string; items: NavItem[] }[] = [
         permission: permissions.devicesView,
       },
       {
+        to: "/fingerprints",
+        label: "Fingerprints",
+        icon: Fingerprint,
+        permission: permissions.devicesManage,
+        superAdminOrHr: true,
+      },
+      {
         to: "/notifications",
         label: "Notifications",
         icon: Bell,
@@ -205,6 +237,10 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const assessmentAccess = useAssessmentAccess(Boolean(user));
   const assessmentsVisible = showsAssessments(assessmentAccess.data);
+  const auctionStatus = useAuctionStatus(Boolean(user)).data;
+  const auctionHousesVisible = showsAuctionHouses(auctionStatus);
+  const auctionStrikesVisible = showsStrikes(auctionStatus);
+  const auctionReviewsVisible = reviewsOnly(auctionStatus);
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
@@ -212,7 +248,12 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         (item) =>
           (!item.roles || (user && item.roles.includes(user.role))) &&
           (!item.superAdminOrHr || hasHrAuthority(user)) &&
+          (item.to !== "/fingerprints" ||
+            (user?.dataScope === "company" && can(permissions.peopleView))) &&
           (!item.assessments || assessmentsVisible) &&
+          (!item.auctionHouses || auctionHousesVisible) &&
+          (!item.auctionStrikes || auctionStrikesVisible) &&
+          (!item.auctionReviews || auctionReviewsVisible) &&
           (!item.permission || can(item.permission)),
       ),
     }))
@@ -258,6 +299,11 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                       item.to === "/people" &&
                       (pathname.startsWith("/people/job-descriptions") ||
                         pathname.startsWith("/people/queue"))
+                    ) &&
+                    // So does Auction houses on its own three.
+                    !(
+                      item.to === "/auction-houses" &&
+                      /^\/auction-houses\/(leaderboard|statistics|strikes)/.test(pathname)
                     )) ||
                   (item.to === "/people" &&
                     (pathname.startsWith("/employees") || pathname.startsWith("/live-activity")));
@@ -275,6 +321,12 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
+                      {item.auctionReviews && Boolean(auctionStatus?.review_count) && (
+                        <span className="ml-auto rounded-md bg-[#c21c5f] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                          {auctionStatus?.review_count}
+                          <span className="sr-only"> waiting</span>
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );

@@ -84,7 +84,9 @@ export function startDatabase() {
     const data = path.join(RUNTIME_DIR, "postgres");
     run("initdb", ["-D", data, "-U", "khaliduo_e2e", "-A", "trust", "-E", "UTF8", "--no-locale"]);
     fs.writeFileSync(path.join(RUNTIME_DIR, "database-provider.json"), JSON.stringify({ provider: "native" }));
-    run("pg_ctl", ["-D", data, "-l", path.join(LOG_DIR, "postgres.log"), "-o", `-h 127.0.0.1 -p ${DB_PORT} -c shared_buffers=16MB -c max_connections=30`, "-w", "start"]);
+    // Thrown away after the run, so it need not survive a power cut. With fsync on, every DROP DATABASE first waits
+    // until all files made since the last checkpoint are on the disk: minutes, on a spinning one.
+    run("pg_ctl", ["-D", data, "-l", path.join(LOG_DIR, "postgres.log"), "-o", `-h 127.0.0.1 -p ${DB_PORT} -c shared_buffers=16MB -c max_connections=30 -c fsync=off -c log_lock_waits=on -c log_min_duration_statement=5000`, "-w", "start"]);
     // The reduced portable distribution has no createdb/psql client tools.
     execFileSync(PYTHON, ["-c", `import psycopg\nwith psycopg.connect(host='127.0.0.1', port=${DB_PORT}, user='khaliduo_e2e', dbname='postgres', autocommit=True) as conn:\n    conn.execute('CREATE DATABASE khaliduo_e2e')`], { cwd: RUNTIME_DIR, windowsHide: true, stdio: "inherit" });
     log("isolated portable PostgreSQL started on loopback only");
@@ -151,6 +153,15 @@ export function seed(secrets: Secrets) {
   // Spec 024: two months of questionnaire answers by extra, invented people.
   if (process.env.E2E_QUESTIONNAIRES !== "0")
     runPython([path.join(E2E_DIR, "seed", "seed_questionnaires.py")], secrets, { E2E_SEED_OUT: SEED_FILE });
+}
+
+/** Spec 023: two houses and their work, added to the seed above. Uses the steps of the backend tests. */
+export function seedHouses(secrets: Secrets) {
+  log("adding auction houses");
+  runPython([path.join(E2E_DIR, "seed", "seed_houses.py")], secrets, {
+    E2E_SEED_OUT: SEED_FILE,
+    PYTHONPATH: [BACKEND_DIR, path.join(BACKEND_DIR, "tests")].join(path.delimiter),
+  });
 }
 
 function spawnLogged(name: string, command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcess {

@@ -80,14 +80,6 @@
 }
 .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar {
   gap: 10px;
-  grid-template-columns:
-    minmax(160px, 240px) minmax(160px, 206px) minmax(140px, 1fr)
-    auto auto;
-}
-.readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar:not(:has(.v216-shift-action)) {
-  grid-template-columns:
-    minmax(160px, 240px) minmax(160px, 206px) minmax(140px, 1fr)
-    auto;
 }
 .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar > button {
   height: 42px;
@@ -441,11 +433,6 @@
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-account > span + span {
     display: none;
   }
-  .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar {
-    grid-template-columns:
-      minmax(140px, 200px) minmax(140px, 180px) minmax(130px, 1fr)
-      auto auto;
-  }
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-stats .tp-stat-value {
     font-size: 18px;
   }
@@ -468,15 +455,11 @@
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar,
-  .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar:not(:has(.v216-shift-action)) {
-    grid-template-columns: 1fr 1fr;
-  }
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-note {
-    grid-column: 1/-1;
+    flex-basis: 100%;
   }
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar > button {
-    grid-column: auto;
+    flex: 1 1 0;
   }
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-dock .app-dock-bar {
     max-width: calc(100% - 24px);

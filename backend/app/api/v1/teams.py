@@ -49,7 +49,6 @@ from app.schemas.admin import (
 from app.services.audit import record_audit_log
 from app.services.employee_archive import current_employee_clause
 from app.services.attendance import accountable_idle_totals, current_idle_contexts
-from app.services.projects import ensure_general_work_project
 from app.services.screenshots import serialize_screenshot
 
 router = APIRouter(prefix="/teams", tags=["teams"])
@@ -139,7 +138,6 @@ def create_team(
     )
     db.add(team)
     db.flush()
-    ensure_general_work_project(db, company_id=current_admin.company_id, team_id=team.id)
     db.commit()
     db.refresh(team)
     record_audit_log(

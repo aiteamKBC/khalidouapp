@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import EmployeeWorkspace from "@/components/employee-workspace/EmployeeWorkspace";
+import { managePortalHouses } from "@/features/auction-houses/api/portal-manager";
+import { managerEntry } from "@/features/auction-houses/model/access";
+import { BROUGHT, rememberLook } from "@/features/auction-houses/kit/column-look";
+import { useProfileLanguage } from "@/features/profile/components/ProfileLanguage";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { Card } from "@/components/ui/card";
 import WorkspaceLogin, { type LoginRole } from "@/components/auth/WorkspaceLogin";
@@ -31,7 +35,10 @@ export default function EmployeePortalPage({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handoffToken = new URLSearchParams(window.location.search).get("handoff");
+    // The tracker's own window sends it after the `#`, which no server sees (spec 023).
+    const handoffToken =
+      new URLSearchParams(window.location.search).get("handoff") ??
+      new URLSearchParams(window.location.hash.slice(1)).get("handoff");
     if (!handoffToken) return;
 
     let active = true;
@@ -69,7 +76,24 @@ export default function EmployeePortalPage({
     };
   }, [queryClient]);
 
-  if (restoringSession) {
+  // The tracker shows a house manager's screens in its own window (spec 023): signed in, it goes straight there.
+  const [entry] = useState(() =>
+    typeof window === "undefined"
+      ? null
+      : managerEntry(new URLSearchParams(window.location.search)),
+  );
+  const goManage = Boolean(entry && token && !handoffLoading && !handoffError);
+  const navigate = useNavigate();
+  const { setLanguage } = useProfileLanguage();
+  useEffect(() => {
+    if (!goManage || !entry) return;
+    setLanguage(entry.language);
+    rememberLook(BROUGHT, entry.look);
+    managePortalHouses(true);
+    void navigate({ to: "/auction-houses", replace: true });
+  }, [goManage, entry, navigate, setLanguage]);
+
+  if (restoringSession || goManage) {
     return (
       <main className="grid min-h-screen place-items-center bg-background">
         <span

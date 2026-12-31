@@ -16,6 +16,7 @@ from app.models import (
     OvertimeRecord,
     PauseBalance,
     PauseSession,
+    Task,
     TrackingSettings,
     WorkScheduleOverride,
     WorkSession,
@@ -32,9 +33,7 @@ from app.services.activity_timeline import (
     build_workday_timeline,
 )
 from app.services.agent_versions import is_agent_version_supported, update_required_minimum
-from app.services.projects import get_employee_task_context, list_employee_tasks
 from app.services.schedules import apply_flexible_cutoff, effective_schedule, overlap_seconds
-from app.services.task_workflow import TRACKABLE_STAGES
 from app.services.work_profiles import get_or_create_work_profile
 
 ACTIVE_SESSION_STATUSES = {"active", "idle", "locked", "sleeping"}
@@ -253,7 +252,7 @@ def serialize_session(session: WorkSession) -> dict[str, Any]:
         "employee_id": str(session.employee_id),
         "device_id": str(session.device_id),
         "team_id": str(session.team_id) if session.team_id else None,
-        "project_id": str(session.project_id) if session.project_id else None,
+        "project_id": None,
         "task_id": str(session.task_id) if session.task_id else None,
         "timezone": session.timezone,
         "started_at": utc(session.started_at).isoformat(),
@@ -719,24 +718,46 @@ def create_activity_event(
 def apply_session_task(
     db: Session, device: Device, session: WorkSession, task_id: UUID | None
 ) -> dict[str, Any] | None:
+    """Name the task of a session that is about to be saved. Nothing here reads or changes time."""
+    session.team_id = None
+    session.task_id = None
     if task_id is None:
-        session.team_id = None
-        session.project_id = None
-        session.task_id = None
         return None
+    from app.services import auction_tracking
 
-    task, project, team = get_employee_task_context(db, device, task_id)
-    session.team_id = project.team_id
-    session.project_id = project.id
-    session.task_id = task.id
-    return {
-        "task_id": str(task.id),
-        "task_name": task.name,
-        "project_id": str(project.id),
-        "project_name": project.name,
-        "team_id": str(team.id),
-        "team_name": team.name,
-    }
+    context = auction_tracking.session_context(db, device, task_id)
+    if context is None:
+        raise ApiError("TASK_NOT_FOUND", "Task was not found or is inactive.", 404)
+    session.task_id = task_id
+    return context
+
+
+def known_task(db: Session, device: Device, task_id: UUID | None) -> UUID | None:
+    """The task a tracker names, or None for one of the old projects or one that was deleted.
+
+    A tracker that has not updated may go on naming such a task on every reconnect. It is ignored
+    before anything is compared, so it neither refuses the start nor splits the running session.
+    """
+    if task_id is None or not settings.auction_houses_enabled:
+        return None
+    return db.scalar(
+        select(Task.id).where(
+            Task.id == task_id, Task.company_id == device.company_id, Task.house_id.is_not(None)
+        )
+    )
+
+
+def restart_task_id(
+    db: Session, device: Device, session: WorkSession, at: datetime
+) -> UUID | None:
+    """The task an automatic restart names. An employee's own choice stays strict."""
+    if session.task_id is None or not settings.auction_houses_enabled:
+        return None
+    if not same_local_day(session.started_at, at, session_zone(db, session)):
+        return None  # A new day starts with no task; the screens offer the last one.
+    from app.services import auction_tracking
+
+    return auction_tracking.carried_task(db, device, session.task_id)
 
 
 def start_or_get_session(
@@ -747,6 +768,7 @@ def start_or_get_session(
     start_source: str = "automatic_start",
 ) -> dict[str, Any]:
     now = bounded_client_timestamp(payload.started_at)
+    wanted_task_id = known_task(db, device, payload.task_id)
     # Serialize starts for the same installation. Together with the partial
     # unique index this prevents two concurrent requests from creating two
     # open sessions for one device.
@@ -894,9 +916,9 @@ def start_or_get_session(
                 ),
                 payload={"source": "offline_recovery"},
             )
-        if payload.task_id is not None and current.task_id != payload.task_id:
+        if wanted_task_id is not None and current.task_id != wanted_task_id:
             result = switch_session_task(
-                db, device=device, session=current, task_id=payload.task_id
+                db, device=device, session=current, task_id=wanted_task_id
             )
             current = get_owned_session(db, device, UUID(result["session"]["id"]))
             response = session_response(db, current, created=False)
@@ -943,15 +965,7 @@ def start_or_get_session(
         active_seconds=0,
         idle_seconds=0,
     )
-    initial_task_id = payload.task_id
-    if initial_task_id is None:
-        available_tasks = list_employee_tasks(db, device)
-        trackable_tasks = [
-            task for task in available_tasks if task.get("stage") in TRACKABLE_STAGES
-        ]
-        if trackable_tasks:
-            initial_task_id = UUID(trackable_tasks[0]["id"])
-    task_context = apply_session_task(db, device, session, initial_task_id)
+    task_context = apply_session_task(db, device, session, wanted_task_id)
     db.add(session)
     db.flush()
     create_activity_event(
@@ -1221,7 +1235,9 @@ def record_heartbeat(
         restarted = start_or_get_session(
             db,
             device,
-            SessionStartRequest(started_at=heartbeat_at, task_id=session.task_id),
+            SessionStartRequest(
+                started_at=heartbeat_at, task_id=restart_task_id(db, device, session, heartbeat_at)
+            ),
         )
         db.commit()
         return {
@@ -1285,7 +1301,9 @@ def record_heartbeat(
         restarted = start_or_get_session(
             db,
             device,
-            SessionStartRequest(started_at=heartbeat_at, task_id=session.task_id),
+            SessionStartRequest(
+                started_at=heartbeat_at, task_id=restart_task_id(db, device, session, heartbeat_at)
+            ),
         )
         db.commit()
         return {
@@ -1361,9 +1379,10 @@ def update_session_task(
         if current is None:
             raise ApiError("SESSION_ENDED", "This work session has already ended.", 409)
         session = current
-    if session.task_id == payload.task_id:
+    task_id = known_task(db, device, payload.task_id)
+    if session.task_id in (payload.task_id, task_id):
         return {"event_id": None, "duplicate": False, **session_response(db, session)}
-    return switch_session_task(db, device=device, session=session, task_id=payload.task_id)
+    return switch_session_task(db, device=device, session=session, task_id=task_id)
 
 
 def switch_session_task(
@@ -1452,7 +1471,6 @@ def restart_session_after_long_idle(
     idle_started_at = utc(idle_started_at)
     returned_at = bounded_client_timestamp(payload.event_timestamp)
     gap_seconds = max(0, int((returned_at - idle_started_at).total_seconds()))
-    previous_task_id = session.task_id
     previous_session_ended_at = max(utc(session.started_at), returned_at)
     previous_idle_seconds = (
         idle_baseline if isinstance(idle_baseline, int) and idle_baseline >= 0 else 0
@@ -1480,7 +1498,9 @@ def restart_session_after_long_idle(
     restarted = start_or_get_session(
         db,
         device,
-        SessionStartRequest(started_at=returned_at, task_id=previous_task_id),
+        SessionStartRequest(
+            started_at=returned_at, task_id=restart_task_id(db, device, session, returned_at)
+        ),
         start_source="long_idle_return",
     )
     next_session = get_owned_session(db, device, UUID(restarted["session"]["id"]))

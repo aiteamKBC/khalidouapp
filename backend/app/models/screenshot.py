@@ -34,9 +34,6 @@ class Screenshot(UUIDPrimaryKeyMixin, Base):
         ForeignKey("work_sessions.id"), nullable=True, index=True
     )
     team_id: Mapped[UUID | None] = mapped_column(ForeignKey("teams.id"), nullable=True, index=True)
-    project_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("projects.id"), nullable=True, index=True
-    )
     task_id: Mapped[UUID | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
     captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True

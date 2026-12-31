@@ -1,0 +1,14 @@
+#!/bin/bash
+# Stand-in for systemd in the rehearsal container: starts and stops the same programs as the server's units.
+R=/var/www/khalidouapp; S=/run/fake; mkdir -p $S; echo "$(date +%T) $*" >> $S/calls
+pat() { case $1 in khaliduo-api) echo 'uvicorn app.main:app --host 127.0.0.1 --port 8100';; khaliduo-dashboard) echo '^node .output/server/index.mjs';; *) echo 'no-such-program-x';; esac; }
+running() { pgrep -f -- "$(pat $1)" >/dev/null; }
+start() { case $1 in
+ khaliduo-api) running $1 && return 0; cd $R/backend; setsid runuser -u www-data -- $R/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8100 --workers 1 >>$S/api.log 2>&1 </dev/null &;;
+ khaliduo-dashboard) running $1 && return 0; cd $R/frontend/admin-dashboard; PORT=3100 HOST=127.0.0.1 setsid node .output/server/index.mjs >>$S/web.log 2>&1 </dev/null &;;
+ *) touch $S/$1.on;; esac; sleep .3; }
+stop() { pkill -f -- "$(pat $1)"; for i in $(seq 60); do running $1 || break; sleep .25; done; running $1 && { echo "COULD NOT STOP $1" >&2; exit 9; }; rm -f $S/$1.on; echo "$(date +%T)   stopped $1" >> $S/calls; }
+c=$1; shift; q=0; u=(); for a in "$@"; do [ "${a#--}" = "$a" ] && u+=("$a") || { [ "$a" = --quiet ] && q=1; }; done
+case $c in start) for x in "${u[@]}"; do start $x; done;; stop) for x in "${u[@]}"; do stop $x; done;; restart) for x in "${u[@]}"; do stop $x; start $x; done;;
+ is-active) x=${u[0]}; if running $x || [ -f $S/$x.on ]; then [ $q = 1 ] || echo active; else [ $q = 1 ] || echo inactive; exit 3; fi;; *) :;; esac
+exit 0

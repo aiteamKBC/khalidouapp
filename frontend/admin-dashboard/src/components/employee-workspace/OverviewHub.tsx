@@ -5,14 +5,13 @@ import { ProtectedImage } from "@/components/ProtectedImage";
 import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import { WorkspaceIcon } from "./WorkspaceIcon";
 import { RequestStatusTag } from "./badges";
-import type { Attendance, RequestItem, Task } from "./model";
+import type { Attendance, RequestItem } from "./model";
 import type { TabKey } from "./Tabs";
 import "./overview.css";
 
 export default function OverviewHub({
   token,
   day,
-  tasks,
   requests,
   attendance,
   onOpenTab,
@@ -20,7 +19,6 @@ export default function OverviewHub({
 }: {
   token: string;
   day: string;
-  tasks: Task[];
   requests: RequestItem[];
   attendance: Attendance;
   onOpenTab: (tab: TabKey) => void;
@@ -36,11 +34,6 @@ export default function OverviewHub({
   });
   const pending = requests.filter((item) => item.status === "Pending").length;
   const attention: { label: string; count: number; tab: TabKey }[] = [
-    {
-      label: "tasks waiting for sign-off",
-      count: tasks.filter((task) => task.approval === "Pending").length,
-      tab: "tasks",
-    },
     { label: "requests still pending", count: pending, tab: "requests" },
     { label: "minutes late after grace", count: attendance.lateMinutes, tab: "attendance" },
   ].filter((item) => item.count > 0) as { label: string; count: number; tab: TabKey }[];

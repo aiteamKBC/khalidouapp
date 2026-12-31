@@ -1,10 +1,10 @@
 import { reportingPeriod } from "../../lib/reporting-period.ts";
+import { rowLabel } from "../../lib/task-label.ts";
 import type {
   PortalEmployee,
+  PortalNotification,
   PortalPeriod,
   PortalSummary,
-  PortalTask,
-  PortalTaskWorkspace,
   PortalWorkProfile,
   PortalTimeRequest,
   PortalLeaveData,
@@ -14,72 +14,9 @@ import type {
   Attendance,
   Employee,
   RequestItem,
-  Task,
   TimeSummary,
   SummaryKey,
 } from "./model";
-
-const statusByStage: Record<string, Task["status"]> = {
-  new_requests: "Not started",
-  assigned: "Not started",
-  in_progress: "In progress",
-  testing: "In review",
-  ready_for_review: "In review",
-  blocked: "Blocked",
-  completed: "Completed",
-  rejected: "Blocked",
-  cancelled: "Blocked",
-};
-
-export function mapTask(task: PortalTask, workspace?: PortalTaskWorkspace): Task {
-  return {
-    rewardPoints: task.reward_points,
-    id: task.id,
-    name: task.name,
-    project: task.project_name,
-    team: task.team_name,
-    priority: ({ low: "Low", medium: "Medium", high: "High", urgent: "Urgent" } as const)[
-      task.priority
-    ],
-    status: statusByStage[task.stage] ?? "Not started",
-    approval:
-      task.stage === "new_requests" || task.stage === "ready_for_review"
-        ? "Pending"
-        : task.stage === "rejected" || task.stage === "cancelled"
-          ? "Rejected"
-          : "Approved",
-    workedSeconds: task.active_seconds,
-    startDate: task.start_date ?? "",
-    deadline: task.deadline ?? "",
-    description: task.description ?? "",
-    outcome: "",
-    checklist: (task.checklist ?? []).map((item) => ({
-      id: item.id,
-      text: item.title,
-      done: item.completed,
-    })),
-    comments: (workspace?.comments ?? []).map((item) => ({
-      id: item.id,
-      body: item.body,
-      author: item.author_name,
-      initials: item.author_name
-        .split(" ")
-        .map((part) => part[0])
-        .join("")
-        .slice(0, 2),
-      at: new Date(item.created_at).toLocaleString(),
-    })),
-    attachments: (workspace?.attachments ?? []).map((item) => ({
-      id: item.id,
-      name: item.file_name,
-      size: `${Math.max(1, Math.round(item.size_bytes / 1024))} KB`,
-      kind: "file",
-    })),
-    approvalNote: task.review_note ?? task.blocked_reason ?? undefined,
-    canUpdateStatus: task.can_update_stage,
-    stage: task.stage,
-  };
-}
 
 export function mapEmployee(employee: PortalEmployee): Employee {
   return {
@@ -193,7 +130,17 @@ export function mapAttendance(summary: PortalSummary, profile?: PortalWorkProfil
   };
 }
 
-export function mapActivity(summary: PortalSummary): ActivityEntry[] {
+/** The words in the portal's language. English when the server sent no Arabic. */
+export function notificationText(
+  item: Pick<PortalNotification, "title" | "message" | "title_ar" | "message_ar">,
+  language: "en" | "ar",
+) {
+  return language === "ar" && item.title_ar && item.message_ar
+    ? { title: item.title_ar, body: item.message_ar, arabic: true }
+    : { title: item.title, body: item.message, arabic: false };
+}
+
+export function mapActivity(summary: PortalSummary, language: "en" | "ar" = "en"): ActivityEntry[] {
   const clock = (value: string) =>
     new Date(value).toLocaleTimeString("en-GB", {
       hour: "2-digit",
@@ -204,7 +151,7 @@ export function mapActivity(summary: PortalSummary): ActivityEntry[] {
     id: `${item.startedAt}-${index}`,
     from: clock(item.startedAt),
     to: item.endedAt ? clock(item.endedAt) : "Now",
-    task: item.taskName ?? item.projectName ?? item.type,
+    task: rowLabel(item, language) ?? item.type,
     seconds: item.durationSeconds,
     kind:
       item.paidRest || item.savedBreakCover

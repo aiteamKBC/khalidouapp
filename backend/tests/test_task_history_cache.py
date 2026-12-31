@@ -317,7 +317,7 @@ def test_history_hit_refreshes_stale_live_policy_correction_and_other_task_insta
         db.add(correction)
     elif change == "other_session":
         other = WorkSession(company_id=employee.company_id, employee_id=employee.id, device_id=current.device_id,
-            task_id=data["task_b"].id, project_id=data["project_b"].id, timezone="UTC",
+            task_id=data["task_b"].id, timezone="UTC",
             started_at=today_start + timedelta(minutes=10), ended_at=today_start + timedelta(minutes=20),
             status="ended", active_seconds=600, idle_seconds=0)
         db.add(other)

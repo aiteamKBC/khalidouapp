@@ -207,6 +207,78 @@
   animation: appLiveHalo 2.8s ease-out infinite;
 }
 
+.tp-punch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  color: var(--k-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.tp-punch i { font-size: 25px; line-height: 1; }
+.tp-punch[data-confirmed="true"] {
+  color: #047047;
+  background: color-mix(in srgb, #10b981 10%, var(--k-card));
+}
+.app-dark .tp-punch[data-confirmed="true"] { color: #6ee7b7; }
+.tp-punch:is(:hover, :focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.tp-punch-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 75;
+  width: 222px;
+  color: var(--k-ink);
+  background: var(--k-card);
+  border: 1px solid var(--k-line);
+  border-radius: 13px;
+  box-shadow: 0 12px 32px rgb(27 18 64 / 16%);
+  font-size: 13px;
+  text-align: left;
+}
+.tp-punch-panel :is(header, li, button) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 8px;
+}
+.tp-punch-panel header {
+  border-bottom: 1px solid var(--k-line);
+  padding-block: 11px;
+}
+.tp-punch-panel header span { color: var(--k-muted); font-size: 11px; }
+.tp-punch-panel ol {
+  max-height: min(35vh, 190px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 4px;
+}
+.tp-punch-panel li { padding-inline: 8px; border-radius: 7px; }
+.tp-punch-panel li:first-child { background: var(--k-teal-2); font-weight: 650; }
+.tp-punch-panel time { font-weight: 650; }
+.tp-punch-panel p { margin: 0; padding: 14px 12px; color: var(--k-muted); }
+.tp-punch-panel button {
+  width: 100%;
+  color: var(--k-plum-2);
+  background: var(--k-card);
+  font-weight: 650;
+  border: 0;
+  border-top: 1px solid var(--k-line);
+  border-radius: 0 0 12px 12px;
+}
+.tp-punch-panel button i { font-size: 18px; }
+.tp-punch-panel button:is(:hover, :focus-visible) { background: var(--k-pink-2); }
+
 .tp-shift {
   display: inline-flex;
   align-items: center;
@@ -429,6 +501,49 @@
 .tp-pill:has(:focus-visible) {
   border-color: color-mix(in srgb, var(--k-pink) 55%, var(--k-line));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-pink) 14%, transparent);
+}
+
+/* "Continue on <task>": as high as the pills beside it, the house on a second line */
+.tp-action.tp-continue {
+  flex: 0 1 280px;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 14px;
+  border-color: color-mix(in srgb, var(--k-plum-2) 45%, var(--k-line));
+  border-radius: 13px;
+  color: var(--k-ink);
+  text-align: start;
+}
+
+.tp-continue > i {
+  flex: none;
+  font-size: 15px;
+  color: var(--k-plum-2);
+}
+
+.tp-continue:dir(rtl) > i {
+  transform: scaleX(-1);
+}
+
+.tp-continue > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.tp-continue b,
+.tp-continue small {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-continue small {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--k-muted);
 }
 
 /* previous / next face buttons beside the carousel dots */

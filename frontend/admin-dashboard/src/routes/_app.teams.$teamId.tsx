@@ -1,4 +1,3 @@
-import { sumTaskTime, type TaskTimeMetric } from "@/lib/task-time-metrics";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
@@ -6,9 +5,6 @@ import {
   Activity,
   ArrowLeft,
   CalendarDays,
-  BriefcaseBusiness,
-  AlertTriangle,
-  CheckSquare,
   Camera,
   ChevronRight,
   Clock,
@@ -58,12 +54,11 @@ import {
 } from "@/api/teams";
 import { updatePersonRole } from "@/api/people";
 import { useTeamDetailData } from "@/features/team-detail/queries/useTeamDetailData";
-import { formatDurationSeconds } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { permissions } from "@/lib/permissions";
 import { formatDate, formatDateTime, formatMinutes, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Employee, Project, Screenshot, Task, TeamMemberRole, Timesheet, User } from "@/types";
+import type { Employee, Screenshot, TeamMemberRole, Timesheet, User } from "@/types";
 import { StatCard } from "@/components/ui/stat-card";
 import { toast } from "sonner";
 import { useAssessmentAccess } from "@/features/assessments/queries/access";
@@ -128,20 +123,11 @@ function TeamDetailPage() {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [editingTeamRole, setEditingTeamRole] = useState<TeamMemberRole>("member");
   const [ownerId, setOwnerId] = useState("");
-  const {
-    team,
-    stats,
-    emps,
-    allEmps,
-    ownerUsers,
-    adminUsers,
-    shots,
-    ts,
-    devs,
-    workTasks,
-    workProjects,
-    workMetrics,
-  } = useTeamDetailData(teamId, activeTab, canManage);
+  const { team, stats, emps, allEmps, ownerUsers, adminUsers, shots, ts, devs } = useTeamDetailData(
+    teamId,
+    activeTab,
+    canManage,
+  );
   const [memberId, setMemberId] = useState("");
   const [memberRole, setMemberRole] = useState<TeamMemberRole>("member");
 
@@ -329,12 +315,6 @@ function TeamDetailPage() {
               <Users className="h-4 w-4" /> Members
             </TabsTrigger>
             <TabsTrigger
-              value="work"
-              className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-            >
-              <BriefcaseBusiness className="h-4 w-4" /> Work
-            </TabsTrigger>
-            <TabsTrigger
               value="live"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
@@ -464,28 +444,6 @@ function TeamDetailPage() {
               onRemove={undefined}
             />
           </div>
-        </TabsContent>
-
-        <TabsContent value="work">
-          <SectionIntro
-            title="Team work"
-            description="What each member owns, completed, and is working on now."
-          />
-          {workTasks.isLoading || emps.isLoading ? (
-            <MetricSkeleton />
-          ) : workTasks.isError ? (
-            <LoadError
-              message="Team work couldn't be loaded."
-              onRetry={() => workTasks.refetch()}
-            />
-          ) : (
-            <TeamWorkDashboard
-              tasks={workTasks.data ?? []}
-              employees={emps.data ?? []}
-              projects={workProjects.data ?? []}
-              metrics={workMetrics.data ?? []}
-            />
-          )}
         </TabsContent>
 
         <TabsContent value="members">
@@ -1366,18 +1324,6 @@ function EmptyRole({ text }: { text: string }) {
   );
 }
 
-function progressBarTone(percent: number): string {
-  if (percent >= 75) return "bg-success";
-  if (percent >= 40) return "bg-warning";
-  return "bg-destructive";
-}
-
-function progressTextTone(percent: number): string {
-  if (percent >= 75) return "text-success";
-  if (percent >= 40) return "text-warning-foreground";
-  return "text-destructive";
-}
-
 function TeamTimesheetsPanel({
   timesheets,
   employees,
@@ -1611,288 +1557,4 @@ function groupTimesheets(
     groups.set(getKey(row), [...(groups.get(getKey(row)) ?? []), row]);
   }
   return [...groups.entries()];
-}
-
-function TeamWorkDashboard({
-  tasks,
-  employees,
-  projects,
-  metrics,
-}: {
-  tasks: Task[];
-  employees: Employee[];
-  projects: Project[];
-  metrics: TaskTimeMetric[];
-}) {
-  const now = new Date();
-  const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  weekStart.setHours(0, 0, 0, 0);
-  const overdue = tasks.filter(
-    (task) =>
-      task.stage !== "completed" && task.deadline && new Date(`${task.deadline}T23:59:59`) < now,
-  );
-  const completedWeek = tasks.filter(
-    (task) => task.completedAt && new Date(task.completedAt) >= weekStart,
-  );
-  const upcoming = tasks
-    .filter((task) => {
-      if (task.stage === "completed" || !task.deadline) return false;
-      const remaining = new Date(`${task.deadline}T23:59:59`).getTime() - now.getTime();
-      return remaining >= 0 && remaining <= 7 * 86400000;
-    })
-    .sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""));
-  const workingNow = employees.filter((employee) => employee.currentTaskId).length;
-  const checklist = tasks.flatMap((task) => task.checklist);
-  const progress = checklist.length
-    ? Math.round((checklist.filter((item) => item.completed).length / checklist.length) * 100)
-    : 0;
-  return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <Link to="/projects">
-          <StatCard label="Working now" value={workingNow} icon={Activity} tone="info" />
-        </Link>
-        <Link to="/projects">
-          <StatCard
-            label="In progress"
-            value={tasks.filter((task) => task.stage === "in_progress").length}
-            icon={Clock}
-            tone="warning"
-          />
-        </Link>
-        <Link to="/projects">
-          <StatCard
-            label="Completed this week"
-            value={completedWeek.length}
-            icon={CheckSquare}
-            tone="success"
-          />
-        </Link>
-        <Link to="/projects">
-          <StatCard
-            label="Overdue"
-            value={overdue.length}
-            icon={AlertTriangle}
-            tone="destructive"
-          />
-        </Link>
-        <Link to="/projects">
-          <StatCard
-            label="Due next 7 days"
-            value={upcoming.length}
-            icon={CalendarDays}
-            tone="default"
-          />
-        </Link>
-        <Link to="/projects">
-          <StatCard
-            label="Checklist progress"
-            value={`${progress}%`}
-            icon={ListChecks}
-            tone="info"
-          />
-        </Link>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Tasks by stage</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {[
-              "new_requests",
-              "backlog",
-              "assigned",
-              "in_progress",
-              "ready_for_review",
-              "completed",
-              "blocked",
-              "rejected",
-              "cancelled",
-            ].map((stage) => (
-              <Link
-                key={stage}
-                to="/projects"
-                className="rounded-lg border p-3 text-center transition hover:border-primary/40 hover:bg-muted/40"
-              >
-                <p className="text-xl font-semibold">
-                  {tasks.filter((task) => task.stage === stage).length}
-                </p>
-                <p className="text-[11px] text-muted-foreground">{stage.replaceAll("_", " ")}</p>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Upcoming deadlines</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {upcoming.slice(0, 5).map((task) => (
-              <Link
-                key={task.id}
-                to="/projects"
-                className="flex items-center justify-between rounded-md border px-3 py-2 text-sm hover:bg-muted/40"
-              >
-                <span className="truncate">{task.name}</span>
-                <span className="text-xs text-muted-foreground">{task.deadline}</span>
-              </Link>
-            ))}
-            {upcoming.length === 0 && (
-              <p className="text-sm text-muted-foreground">No deadlines in the next seven days.</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Members and current work</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
-          {employees.length === 0 ? (
-            <EmptyRole text="No members in this team yet." />
-          ) : (
-            employees.map((employee) => {
-              const own = tasks.filter(
-                (task) =>
-                  task.assigneeEmployeeId === employee.id ||
-                  task.collaboratorEmployeeIds.includes(employee.id),
-              );
-              const current = tasks.find((task) => task.id === employee.currentTaskId);
-              const currentChecklist = current?.checklist ?? [];
-              const currentProgress = currentChecklist.length
-                ? Math.round(
-                    (currentChecklist.filter((item) => item.completed).length /
-                      currentChecklist.length) *
-                      100,
-                  )
-                : null;
-              const active = sumTaskTime(metrics, own.map(task => task.id)).activeSeconds;
-              const completed = own.filter((task) => task.stage === "completed").length;
-              const progress = own.length ? Math.round((completed / own.length) * 100) : 0;
-              return (
-                <Link
-                  key={employee.id}
-                  to="/employees/$employeeId"
-                  params={{ employeeId: employee.id }}
-                  className="rounded-2xl border bg-card p-4 transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <AvatarName name={employee.name} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-extrabold">{employee.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {employee.jobTitle || "Member"}
-                        </p>
-                      </div>
-                    </div>
-                    <StatusBadge status={employee.status} />
-                  </div>
-                  <div className="mt-4 rounded-xl bg-muted/40 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                        Current work
-                      </p>
-                      {currentProgress !== null && (
-                        <span
-                          className={`text-[11px] font-extrabold ${progressTextTone(currentProgress)}`}
-                        >
-                          {currentProgress}%
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 truncate text-sm font-semibold">
-                      {current?.name ?? "No current task"}
-                    </p>
-                    {currentProgress !== null && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-background">
-                        <div
-                          className={`h-full rounded-full transition-all ${progressBarTone(currentProgress)}`}
-                          style={{ width: `${Math.max(currentProgress, 6)}%` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                    <div className="rounded-xl border p-2">
-                      <p className="text-base font-extrabold">{own.length}</p>
-                      <p className="text-muted-foreground">Tasks</p>
-                    </div>
-                    <div className="rounded-xl border p-2">
-                      <p className="text-base font-extrabold">{progress}%</p>
-                      <p className="text-muted-foreground">Done</p>
-                    </div>
-                    <div className="rounded-xl border p-2">
-                      <p className="text-base font-extrabold">{formatDurationSeconds(active)}</p>
-                      <p className="text-muted-foreground">Active task time</p>
-                    </div>
-                  </div>
-                  {own.length > 0 && (
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={`h-full rounded-full transition-all ${progressBarTone(progress)}`}
-                        style={{ width: `${Math.max(progress, 4)}%` }}
-                      />
-                    </div>
-                  )}
-                </Link>
-              );
-            })
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Projects</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => {
-            const projectTasks = tasks.filter((task) => task.projectId === project.id);
-            const tracked = sumTaskTime(metrics, projectTasks.map(task => task.id)).totalSeconds;
-            return (
-              <Link
-                key={project.id}
-                to="/projects"
-                className="rounded-lg border p-3 transition hover:border-primary/40 hover:bg-muted/40"
-              >
-                <p className="font-medium">{project.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {projectTasks.filter((task) => task.stage === "completed").length}/
-                  {projectTasks.length} completed
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatDurationSeconds(tracked)} tracked
-                </p>
-              </Link>
-            );
-          })}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent task activity</CardTitle>
-        </CardHeader>
-        <CardContent className="divide-y p-0">
-          {[...tasks]
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .slice(0, 8)
-            .map((task) => (
-              <Link
-                key={task.id}
-                to="/projects"
-                className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40"
-              >
-                <span className="truncate">{task.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {task.stage.replaceAll("_", " ")} ·{" "}
-                  {new Date(task.updatedAt).toLocaleDateString()}
-                </span>
-              </Link>
-            ))}
-        </CardContent>
-      </Card>
-    </div>
-  );
 }

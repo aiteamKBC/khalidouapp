@@ -96,6 +96,8 @@ def login(payload: EmployeePortalLogin, request: Request, db: Annotated[Session,
             select(AdminUser).where(
                 func.lower(AdminUser.email) == normalized_email,
                 AdminUser.status == "active",
+                # Spec 023: such an account never opens the portal in place of its employee.
+                AdminUser.keeps_own_sign_in.is_(False),
             )
         ).all()
         matching_admins = [

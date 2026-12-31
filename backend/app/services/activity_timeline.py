@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import (
-    ActivityEvent, AttendanceCorrection, LeaveRequest, Project, Task, TrackingSettings, WorkSession,
+    ActivityEvent, AttendanceCorrection, AuctionHouse, LeaveRequest, Task, TrackingSettings, WorkSession,
 )
 from app.services.agent_versions import (
     DEFAULT_REQUIRED_AGENT_VERSION,
     agent_version_counters_trusted,
 )
+from app.services.auction_labels import NO_TASK, house_name
 from app.services.heartbeat_evidence import heartbeat_evidence_payload
 
 
@@ -964,9 +965,9 @@ def build_workday_timeline(
     )
 
     session_statement = (
-        select(WorkSession, Project.name, Task.name)
-        .outerjoin(Project, Project.id == WorkSession.project_id)
+        select(WorkSession, AuctionHouse, Task.name)
         .outerjoin(Task, Task.id == WorkSession.task_id)
+        .outerjoin(AuctionHouse, AuctionHouse.id == Task.house_id)
         .where(
             WorkSession.company_id == company_id,
             WorkSession.employee_id == employee_id,
@@ -981,12 +982,12 @@ def build_workday_timeline(
     sessions = [row[0] for row in rows]
     session_context = {
         session.id: {
-            "project_id": session.project_id,
+            "project_id": None,
             "task_id": session.task_id,
-            "project_name": project_name,
-            "task_name": task_name,
+            "project_name": house_name(house) if house else None,
+            "task_name": task_name or NO_TASK,
         }
-        for session, project_name, task_name in rows
+        for session, house, task_name in rows
     }
 
     events_by_session: dict[UUID, list[ActivityEvent]] = defaultdict(list)
@@ -1526,9 +1527,9 @@ def build_workday_timelines(
 
     # Sessions overlapping the window for every requested employee (one query).
     session_statement = (
-        select(WorkSession, Project.name, Task.name)
-        .outerjoin(Project, Project.id == WorkSession.project_id)
+        select(WorkSession, AuctionHouse, Task.name)
         .outerjoin(Task, Task.id == WorkSession.task_id)
+        .outerjoin(AuctionHouse, AuctionHouse.id == Task.house_id)
         .where(
             WorkSession.company_id == company_id,
             WorkSession.employee_id.in_(employee_ids),
@@ -1549,7 +1550,7 @@ def build_workday_timelines(
     requested_windows: dict[UUID, list[tuple[datetime, datetime]]] = defaultdict(list)
     for (owner, _), (start, end, _) in bounds.items():
         requested_windows[owner].append((start, end))
-    for session, project_name, task_name in session_rows:
+    for session, house, task_name in session_rows:
         if not any(
             _utc(session.started_at) < end
             and (session.ended_at is None or _utc(session.ended_at) > start)
@@ -1559,10 +1560,10 @@ def build_workday_timelines(
         sessions_by_employee[session.employee_id].append(session)
         all_sessions.append(session)
         session_context[session.id] = {
-            "project_id": session.project_id,
+            "project_id": None,
             "task_id": session.task_id,
-            "project_name": project_name,
-            "task_name": task_name,
+            "project_name": house_name(house) if house else None,
+            "task_name": task_name or NO_TASK,
         }
 
     events_by_session: dict[UUID, list[ActivityEvent]] = defaultdict(list)

@@ -1,22 +1,12 @@
 import logoUrl from "../assets/khaliduo-logo.png";
 import type { Mode, Skin } from "../theme/skin";
+import { shellNav, type ShellView } from "./shellViews";
 import { ThemePicker } from "./ThemePicker";
-
-export type ShellView =
-  | "home"
-  | "tasks"
-  | "requests"
-  | "meeting"
-  | "assessments"
-  | "profile"
-  | "insights"
-  | "settings";
 
 /** Matches App.tsx's timerTone; the shell only colours by it. */
 export type ShellTone = "running" | "paused" | "stopped" | "overtime";
 
 type Props = {
-  unreadTaskCount?: number;
   /** Spec 022: exams ready and items due. */
   assessmentsBadge?: number;
   assessmentsBadgeLabel?: string;
@@ -25,7 +15,8 @@ type Props = {
   profileBadgeLabel?: string;
   assessmentsLabel?: string;
   profileLabel?: string;
-  onOpenHistory?: () => void;
+  /** Spec 023: the Work entry's label; the entry is shown only when it is given. */
+  workLabel?: string;
   enrolled: boolean;
   activeView: ShellView;
   onViewChange: (view: ShellView) => void;
@@ -52,17 +43,6 @@ type Props = {
   presenceLabel: string;
   presenceOk: boolean;
 };
-
-const NAV: { key: ShellView; label: string; icon: string; activeIcon: string }[] = [
-  { key: "home", label: "Tracker", icon: "ri-timer-line", activeIcon: "ri-timer-flash-fill" },
-  { key: "tasks", label: "Tasks", icon: "ri-task-line", activeIcon: "ri-task-fill" },
-  { key: "requests", label: "Requests", icon: "ri-calendar-check-line", activeIcon: "ri-calendar-check-fill" },
-  { key: "meeting", label: "Meeting", icon: "ri-video-chat-line", activeIcon: "ri-video-chat-fill" },
-  { key: "assessments", label: "Assessments", icon: "ri-survey-line", activeIcon: "ri-survey-fill" },
-  { key: "profile", label: "Profile", icon: "ri-user-3-line", activeIcon: "ri-user-3-fill" },
-  { key: "insights", label: "Insights", icon: "ri-bar-chart-2-line", activeIcon: "ri-bar-chart-2-fill" },
-  { key: "settings", label: "Settings", icon: "ri-settings-3-line", activeIcon: "ri-settings-3-fill" },
-];
 
 export function TopBar(props: Props) {
   const {
@@ -107,14 +87,16 @@ export function TopBar(props: Props) {
 
         {enrolled ? (
           <nav className="app-topbar-nav" aria-label="Primary navigation">
-            {NAV.map((item) => {
+            {shellNav(Boolean(props.workLabel)).map((item) => {
               const active = item.key === activeView;
               const label =
                 item.key === "assessments"
                   ? (props.assessmentsLabel ?? item.label)
                   : item.key === "profile"
                     ? (props.profileLabel ?? item.label)
-                    : item.label;
+                    : item.key === "work"
+                      ? (props.workLabel ?? item.label)
+                      : item.label;
               const badgeNote =
                 item.key === "assessments" && props.assessmentsBadge
                   ? props.assessmentsBadgeLabel
@@ -133,7 +115,6 @@ export function TopBar(props: Props) {
                 >
                   <i className={`${active ? item.activeIcon : item.icon} text-[14px]`} aria-hidden="true" />
                   <span className="app-nav-label">{label}</span>
-                  {item.key === "tasks" && Boolean(props.unreadTaskCount) && <span className="task-unread-count" aria-label={`${props.unreadTaskCount} unread task notifications`}>{props.unreadTaskCount! > 99 ? "99+" : props.unreadTaskCount}</span>}
                   {item.key === "assessments" && Boolean(props.assessmentsBadge) && (
                     <span className="s22-nav-badge" aria-hidden="true">
                       {props.assessmentsBadge! > 99 ? "99+" : props.assessmentsBadge}
@@ -200,7 +181,6 @@ export function TopBar(props: Props) {
 
           {enrolled ? (
             <div className="app-topbar-person flex flex-none items-center gap-2 border-0 border-l border-solid border-line pl-2.5">
-              {props.onOpenHistory && <button type="button" className="app-nav-btn" aria-label="My task and point history" title="My task and point history" onClick={props.onOpenHistory}><i className="ri-history-line" aria-hidden="true" /></button>}
               <span
                 className="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full border border-solid border-plum-2 bg-card text-[11px] font-bold text-ink-2"
                 title={`${employeeName} · ${presenceLabel}`}

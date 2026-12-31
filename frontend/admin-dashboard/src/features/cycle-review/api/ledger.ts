@@ -3,28 +3,23 @@ import { listScreenshotPage } from "@/api/screenshots";
 import type { Range, Row } from "../model/ledger";
 
 type Page = { rows: Row[]; next: string | null };
-export async function loadRows(range: Range, signal: AbortSignal) {
-  const rows: Row[] = [];
-  const seen = new Set<string>();
-  let after: string | undefined;
-  do {
-    signal.throwIfAborted();
-    const page: Page = await apiFetch<Page>(
-      withQuery("/cycle-review", { ...range, after }),
-      { signal },
-      undefined,
-      { timeoutMs: 90000 },
-    );
-    if (page.next && seen.has(page.next)) throw Error("Repeated page. Please retry.");
-    for (const row of page.rows) {
-      if (seen.has(row.id)) throw Error("Roster changed. Please retry.");
-      seen.add(row.id);
-      rows.push(row);
-    }
-    after = page.next ?? undefined;
-    if (after && after !== page.rows.at(-1)?.id) throw Error("Incomplete page. Please retry.");
-  } while (after);
-  return rows;
+export async function loadPage(range: Range, after: string | null, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const page = await apiFetch<Page>(
+    withQuery("/cycle-review", { ...range, after: after ?? undefined }),
+    { signal },
+    undefined,
+    { timeoutMs: 90000 },
+  );
+  // API ordering is strictly increasing by UUID, including across page boundaries.
+  let previous = after;
+  for (const row of page.rows) {
+    if (previous && row.id <= previous) throw Error("Roster changed. Please retry.");
+    previous = row.id;
+  }
+  if (page.next && page.next !== page.rows.at(-1)?.id)
+    throw Error("Incomplete page. Please retry.");
+  return page;
 }
 export function getCaptures(
   id: string,

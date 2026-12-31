@@ -28,7 +28,6 @@ const ROUTES: Route[] = [
   { path: "/time-adjustments", allowed: has("time_requests.view"), api: "/time-adjustment-requests" },
   { path: "/holiday-requests", allowed: has("leave_requests.view"), api: "/leave-requests" },
   { path: "/screenshots", allowed: has("screenshots.view") },
-  { path: "/projects", allowed: has("projects.view"), api: "/projects" },
   {
     path: "/settings/tracking",
     allowed: has("settings.view"),

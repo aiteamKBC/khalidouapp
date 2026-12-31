@@ -13,11 +13,13 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
-from app.models import Device, Employee, MeetingRecord, Project, Task, TeamMember, WorkSession
+from app.models import Device, Employee, MeetingRecord, WorkSession
+from app.services.auction_labels import NO_TASK, house_name
+from app.services.session_tracking import known_task
 from app.services.activity_timeline import local_today
 from app.services.schedules import effective_schedule
 from app.services.work_profiles import get_or_create_work_profile
@@ -49,7 +51,6 @@ def start_meeting(
     claimed_device_id: UUID | None = None,
     started_at: datetime | None = None,
     work_session_id: UUID | None = None,
-    project_id: UUID | None = None,
     task_id: UUID | None = None,
 ) -> MeetingRecord:
     if claimed_device_id is not None and claimed_device_id != device.id:
@@ -123,40 +124,14 @@ def start_meeting(
                 "The selected work session does not belong to this device.",
                 403,
             )
-    if project_id is not None:
-        project = db.scalar(
-            select(Project)
-            .join(TeamMember, TeamMember.team_id == Project.team_id)
-            .where(
-                Project.id == project_id,
-                Project.company_id == device.company_id,
-                TeamMember.employee_id == device.employee_id,
-                TeamMember.status == "active",
-            )
-        )
-        if project is None:
-            raise ApiError("MEETING_PROJECT_FORBIDDEN", "Project was not found.", 403)
+    # A task of the old projects, which a tracker that has not updated may still name, never costs
+    # anybody the meeting: it is recorded without a task.
+    task_id = known_task(db, device, task_id)
     if task_id is not None:
-        task = db.scalar(
-            select(Task)
-            .join(Project, Project.id == Task.project_id)
-            .join(TeamMember, TeamMember.team_id == Project.team_id)
-            .where(
-                Task.id == task_id,
-                Task.company_id == device.company_id,
-                TeamMember.employee_id == device.employee_id,
-                TeamMember.status == "active",
-                or_(
-                    Task.assignee_employee_id == device.employee_id,
-                    Task.created_by_employee_id == device.employee_id,
-                    Task.collaborators.any(Employee.id == device.employee_id),
-                ),
-            )
-        )
-        if task is None or (project_id is not None and task.project_id != project_id):
-            raise ApiError("MEETING_TASK_FORBIDDEN", "Task was not found in this project.", 403)
-        if project_id is None:
-            project_id = task.project_id
+        from app.services import auction_tracking
+
+        if not auction_tracking.holds(db, employee, task_id):
+            raise ApiError("MEETING_TASK_FORBIDDEN", "This task is not one of yours.", 403)
 
     # Close an overdue prior meeting before checking overlap. This also lets a
     # device recover after it was offline past the expected end.
@@ -189,7 +164,6 @@ def start_meeting(
         employee_id=device.employee_id,
         device_id=device.id,
         work_session_id=work_session_id,
-        project_id=project_id,
         task_id=task_id,
         idempotency_key=idempotency_key,
         work_date=work_date,
@@ -352,10 +326,10 @@ def serialize_meeting(row: MeetingRecord) -> dict:
         "reason": row.reason,
         "device_name": row.device.device_name if row.device else None,
         "work_session_id": str(row.work_session_id) if row.work_session_id else None,
-        "project_id": str(row.project_id) if row.project_id else None,
-        "project_name": row.project.name if row.project else None,
+        "project_id": None,
+        "project_name": house_name(row.task.house) if row.task and row.task.house else None,
         "task_id": str(row.task_id) if row.task_id else None,
-        "task_name": row.task.name if row.task else None,
+        "task_name": row.task.name if row.task else NO_TASK,
         "started_at": _as_utc(row.started_at).isoformat(),
         "expected_end_at": _as_utc(row.expected_end_at).isoformat(),
         "ended_at": _as_utc(row.ended_at).isoformat() if row.ended_at else None,

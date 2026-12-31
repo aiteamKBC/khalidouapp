@@ -57,8 +57,7 @@ test("Devices: counts add up, the exam device filter, search and the row menu", 
     await page.goto("/devices");
     await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();
     const table = page.getByRole("table");
-    // A row is found by its own name cell: another computer of the same person may
-    // say "Online on <this one>" in its row.
+    // By its own name cell: an offline computer of the same person also names the one that is online.
     const rowOf = (name: string) =>
       table.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
     await expect(table.getByRole("cell", { name: office, exact: true })).toBeVisible();

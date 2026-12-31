@@ -21,18 +21,14 @@ for (const statement of source.statements) if (ts.isVariableStatement(statement)
 }
 assert.ok(initial, 'Renderer fallback status must be available for the isolated fixture');
 const task = {
-  id: 'qa-task', name: 'Review interface', description: null, stage: 'assigned', canUpdateStage: true,
-  projectId: 'general', projectName: 'General Work', teamId: 'qa-team', teamName: 'Design',
-  reviewNote: null, completionNote: null, checklist: [], activeSeconds: 0, idleSeconds: 0, trackedSeconds: 0,
+  id: 'qa-task', name: 'Review interface', stage: 'assigned', projectName: 'Design',
+  activeSeconds: 0, idleSeconds: 0, trackedSeconds: 0,
 };
 const status = {
   ...Function('return (' + initial + ')')(), enrolled: true, employeeName: 'QA Preview',
   trackingStatus: 'paused', trackingPaused: true, connectionStatus: 'online',
-  workedTodaySeconds: 3082, normalSeconds: 3082, activeSeconds: 3082, tasks: [task],
-  projects: [
-    { id: 'general', name: 'General Work', team_id: 'qa-team', team_name: 'Design' },
-    { id: 'long', name: 'A very long project name '.repeat(12), team_id: 'qa-team', team_name: 'Design' },
-  ],
+  workedTodaySeconds: 3082, normalSeconds: 3082, activeSeconds: 3082,
+  tasks: [task, { ...task, id: 'long', name: 'A very long task name '.repeat(12) }],
   requestPolicy: { timezone: 'Africa/Cairo', shift_start: '10:00', shift_end: '18:00', working_days: [0,1,2,3,4,5,6], weekly_early_leave_minutes: 120, weekly_early_leave_remaining_minutes: 90, weekly_early_leave_used_minutes: 30 },
 };
 const built = path.resolve(process.env.UI_QA_RENDERER_DIR || path.join(desktop, 'dist-khaliduo'));
@@ -103,17 +99,17 @@ app.on('window-all-closed',()=>app.quit());`);
   }, status);
   await page.goto(baseURL);
   const nav = name => page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name, exact: true }).click();
-  const project = page.getByRole('combobox', { name: 'Project', exact: true });
   const taskSelect = page.getByRole('combobox', { name: 'Task', exact: true });
   const note = page.getByRole('textbox', { name: 'Session note' });
-  await expect(project).toHaveValue('general');
+  await expect(taskSelect).toHaveValue('none');
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: /^(Tasks|Work)$/ })).toHaveCount(0);
 
   for (const mode of ['dark', 'light']) {
     await page.getByRole('button', { name: /^Change theme/ }).click();
     await page.getByRole('group', { name: 'Light or dark' }).getByRole('button', { name: mode, exact: false }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('.k-app')).toHaveAttribute('data-theme', mode);
-    for (const control of [project, taskSelect, note]) {
+    for (const control of [taskSelect, note]) {
       for (const state of ['default', 'hover', 'focus']) {
         if (state === 'hover') await control.hover();
         if (state === 'focus') { await page.keyboard.press('Tab'); await control.focus(); }
@@ -130,23 +126,19 @@ app.on('window-all-closed',()=>app.quit());`);
     }
     await note.fill('Session note stays editable');
     await expect(note).toHaveValue('Session note stays editable');
-    assert.equal(await project.locator('option').count(), 3);
-    assert.equal(await taskSelect.locator('option').count(), 2);
-    await project.click();
-    const picker = await project.evaluate(el => {
+    assert.equal(await taskSelect.locator('option').count(), 3);
+    await taskSelect.click();
+    const picker = await taskSelect.evaluate(el => {
       const c = getComputedStyle(el, '::picker(select)');
       return { appearance: getComputedStyle(el).appearance, radius: c.borderRadius, width: parseFloat(c.width), background: c.backgroundColor };
     });
     assert.equal(picker.appearance, 'base-select', 'Supported Chromium must use the themed select');
     assert.equal(picker.radius, '11px');
     assert.ok(picker.width <= 420, 'Long options must wrap in the shared menu');
-    await capture(`${engine}-project-${mode}.png`);
+    await capture(`${engine}-task-${mode}.png`);
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
-    await expect(project).toHaveValue('long');
-    await expect(taskSelect.locator('option')).toHaveCount(1);
-    await project.click();
-    await page.getByRole('option', { name: 'General Work', exact: true }).click();
+    await expect(taskSelect).toHaveValue('long');
     await taskSelect.selectOption('qa-task');
     await expect(taskSelect).toHaveValue('qa-task');
     await taskSelect.selectOption('none');
@@ -244,28 +236,6 @@ app.on('window-all-closed',()=>app.quit());`);
   await page.getByRole('button', { name: 'Request shift reschedule', exact: true }).click();
   await expect(page.getByText('Shift reschedule sent to HR for review.', { exact: true })).toBeVisible();
   assert.deepEqual((await page.evaluate(() => window.qaCalls)).find(call => call[0] === 'reschedule')[1], { workDate: '2026-11-21', requestedStart: '08:00', requestedEnd: '16:00', reason: 'UI regression check only' });
-
-  await nav('Tasks');
-  const start = page.getByLabel('Start date', { exact: true });
-  const deadline = page.getByLabel('Deadline', { exact: true });
-  await start.fill('2026-11-21');
-  await deadline.fill('2026-11-20');
-  assert.equal(await deadline.evaluate(el => el.validity.rangeUnderflow), true);
-  await deadline.fill('2026-11-22');
-  assert.equal(await deadline.evaluate(el => el.checkValidity()), true);
-  await deadline.fill('');
-  await expect(deadline).toHaveValue('');
-  for (const mode of ['light', 'dark']) {
-    await page.getByRole('button', { name: /^Change theme/ }).click();
-    await page.getByRole('group', { name: 'Light or dark' }).getByRole('button', { name: mode, exact: false }).click();
-    await page.keyboard.press('Escape');
-    assert.equal(await deadline.evaluate(el => getComputedStyle(el).colorScheme), mode);
-    await deadline.fill('2026-11-22');
-    await deadline.evaluate(el => el.showPicker());
-    await capture(`${engine}-calendar-${mode}.png`);
-    await page.keyboard.press('Escape');
-  }
-  console.log('PASS UI-002 (native limits): date entry, clearing, min validation, popup opening and light/dark color-scheme');
 
   // Frameless windows must always retain their native controls, including at
   // effective widths produced by display scaling and on the sign-in screen.

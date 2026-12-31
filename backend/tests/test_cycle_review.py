@@ -180,6 +180,171 @@ def test_authorizations_and_bounded_captures():
             )
 
 
+def test_personal_cycle_is_private_scoped_and_matches_the_admin_days():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.v1.employee_portal import router
+    from app.api.deps import get_current_employee
+    from app.database.session import get_db
+    from app.models import TerminalEvent, TerminalRoster
+    from app.services.personal_cycle import personal_cycle
+
+    factory, company, admin = _seed()
+    with factory() as db:
+        a, b, _ = db.scalars(select(Employee).order_by(Employee.employee_code)).all()
+        roster = TerminalRoster(
+            company_id=company.id,
+            issued_by=admin.id,
+            grant_digest="fixture",
+            expires_at=datetime.now(UTC),
+        )
+        other = TerminalRoster(
+            company_id=uuid4(),
+            issued_by=admin.id,
+            grant_digest="other",
+            expires_at=datetime.now(UTC),
+        )
+        db.add_all([roster, other])
+        db.flush()
+        for i, (owner, source, repeat) in enumerate(
+            [
+                (b, roster, False),
+                (a, other, False),
+                (a, roster, False),
+                (a, roster, True),
+                (a, roster, False),
+            ]
+        ):
+            db.add(
+                TerminalEvent(
+                    roster_id=source.id,
+                    number=str(i),
+                    employee_id=owner.id,
+                    occurred_at=datetime(2026, 12, 30, 9, i),
+                    kind=0,
+                    is_repeat=repeat,
+                )
+            )
+        db.commit()
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_db] = lambda: db
+        app.dependency_overrides[get_current_employee] = lambda: a
+        statements = []
+        event.listen(
+            db.get_bind(), "before_cursor_execute", lambda c, cu, sql, *args: statements.append(sql)
+        )
+        with TestClient(app) as client:
+            response = client.get(
+                "/employee-portal/monitoring",
+                params={"day": "2026-12-30", "employee_id": str(b.id)},
+            )
+            assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
+            info = response.json()["data"]
+            assert set(info) == {"start", "end", "days", "totals"}
+            assert (info["start"], info["end"]) == ("2026-12-26", "2027-01-25")
+            assert len(info["days"]) == 31
+            assert info["days"][4]["first_punch"] == "2026-12-30T09:02:00"
+            assert info["days"][4]["punch_count"] == 2
+            assert not any(
+                word in str(info)
+                for word in (
+                    "review",
+                    "salary",
+                    "comparison",
+                    "teams",
+                    "job",
+                    "deduction",
+                    str(a.id),
+                    str(b.id),
+                )
+            )
+            assert sum("terminal_events" in q for q in statements) == 1 and len(statements) < 40
+            assert not any("salary_amount" in q or "payroll_entries" in q for q in statements)
+            assert not db.new and not db.dirty
+            assert client.get("/employee-portal/monitoring?day=bad").status_code == 422
+            app.dependency_overrides[get_current_employee] = lambda: b
+            own = client.get("/employee-portal/monitoring?day=2026-12-30").json()["data"]
+            assert own["days"][4]["punch_count"] == 1
+            assert own["days"][4]["first_punch"] == "2026-12-30T09:00:00"
+        earlier = personal_cycle(db, a, date(2026, 8, 25))
+        row = cycle_page(db, admin, date(2026, 7, 26), date(2026, 8, 25), selected=[a.id])["rows"][
+            0
+        ]
+        assert earlier["totals"] == {k: v for k, v in row["totals"].items() if k != "deductions"}
+        assert earlier["totals"]["paid_leave"] == 2
+        for day, source in zip(earlier["days"], row["days"], strict=True):
+            assert day["first_punch"] is None
+            assert day["leave"] == ("paid" if source.get("leave") else None)
+            for key in ("date", "status", "first", "checkout", "raw", "late", "worked"):
+                assert day.get(key) == source.get(key)
+
+
+def test_review_reuses_only_unchanged_completed_days(monkeypatch):
+    from app.models import ActivityEvent
+
+    factory, company, admin = _seed()
+    with factory() as db:
+        person = db.scalar(select(Employee).where(Employee.employee_code == "E-0"))
+        target = date(2026, 8, 3)
+
+        class Frozen(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 8, 3, 20, tzinfo=UTC)
+
+        monkeypatch.setattr(cycle_review, "datetime", Frozen)
+        original = cycle_review.calculate_daily_attendance_bulk
+        row = original(db, company_id=company.id, requests=[(person, target)], now=Frozen.now())[
+            (person.id, target)
+        ][0]
+        row.calculated_at = datetime.now(UTC) + timedelta(minutes=1)
+        db.commit()
+        calls = []
+
+        def observe(*args, **kw):
+            calls.extend(kw["requests"])
+            return original(*args, **kw)
+
+        monkeypatch.setattr(cycle_review, "calculate_daily_attendance_bulk", observe)
+
+        def run():
+            calls.clear()
+            cycle_page(db, admin, target, target, selected=[person.id])
+            return len(calls)
+
+        assert run() == 0
+        row.calculation_sources = {**row.calculation_sources, "is_running": True}
+        db.commit()
+        assert run() == 1
+        row.calculation_sources = {**row.calculation_sources, "is_running": False}
+        db.commit()
+        assert run() == 0
+        session = db.scalar(
+            select(WorkSession)
+            .where(
+                WorkSession.employee_id == person.id,
+                WorkSession.started_at >= datetime(2026, 8, 3, tzinfo=UTC),
+            )
+            .order_by(WorkSession.started_at)
+        )
+        db.add(
+            ActivityEvent(
+                company_id=person.company_id,
+                employee_id=person.id,
+                session_id=session.id,
+                device_id=session.device_id,
+                event_timestamp=session.started_at + timedelta(minutes=1),
+                event_type="heartbeat",
+                idempotency_key="late",
+                created_at=row.calculated_at + timedelta(seconds=2),
+            )
+        )
+        db.commit()
+        assert run() == 1
+        assert not db.dirty
+
+
 def test_new_hire_archive_and_unknowns_are_not_absences():
     factory, _, admin = _seed()
     with factory() as db:

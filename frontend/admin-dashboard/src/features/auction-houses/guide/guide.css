@@ -1,0 +1,278 @@
+/* The guide: a list of chapters and one chapter beside it, in the kit's centred pop-up. */
+.ah .help-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: inherit;
+  transition:
+    background-color 120ms,
+    transform 140ms var(--out);
+}
+.ah .help-button:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) {
+  .ah .help-button:hover {
+    background: var(--ah-hover);
+  }
+}
+.ah .hero-top .help-button {
+  color: #fff;
+}
+/* With one more button in the line, the row of views scrolls by itself a little earlier than employee.css says. */
+@container stage (max-width: 1040px) {
+  .ah .view-tabs:has(.help-button) {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ah .view-tabs:has(.help-button) .choice {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ah .view-tabs:has(.help-button) .choice button {
+    flex: none;
+  }
+}
+
+.ah .guide {
+  container: guide / inline-size;
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+.ah .guide > .choice {
+  justify-self: center;
+}
+.ah .guide > .choice button {
+  min-height: 44px;
+}
+.ah .guide-pages {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  gap: var(--s5);
+  align-items: start;
+}
+
+/* The chapter that is open is a strip of the house cloth. The cloth is behind the button, so its cut end never
+   cuts the focus ring. */
+.ah .guide-list {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 170px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin: -3px;
+}
+.ah .guide-list button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 20px 5px 12px;
+  border-radius: var(--r-control);
+  color: var(--ah-ink-2);
+  font-weight: 500;
+  line-height: 1.3;
+  transition: background-color 140ms;
+}
+.ah[dir="rtl"] .guide-list button {
+  padding: 5px 12px 5px 20px;
+}
+.ah .guide-list button[aria-current] {
+  color: #fff;
+  font-weight: 700;
+}
+.ah .guide-list button[aria-current]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px 0;
+  background: linear-gradient(180deg, var(--ah-rostrum), var(--ah-rostrum-2));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 50%, 100% 100%, 0 100%);
+}
+.ah[dir="rtl"] .guide-list button[aria-current]::before {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 11px 50%);
+}
+@media (hover: hover) {
+  .ah .guide-list button:not([aria-current]):hover {
+    background: var(--ah-hover);
+  }
+}
+.ah .guide-pick {
+  display: none;
+}
+
+.ah .guide-chapter {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+  animation: guide-in 160ms ease-out;
+}
+@keyframes guide-in {
+  from {
+    opacity: 0;
+  }
+}
+.ah .guide-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  text-align: center;
+}
+.ah .guide-head h3 {
+  font-size: 22px;
+  line-height: 1.25;
+  outline: 0;
+}
+.ah .guide-lead {
+  font-size: 16px;
+  color: var(--ah-ink-2);
+  text-wrap: pretty;
+}
+.ah .guide-part {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.ah .guide-part h4 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.ah .guide :is(.guide-steps, .guide-facts) {
+  display: grid;
+  gap: 10px;
+}
+.ah .guide :is(.guide-steps, .guide-facts) > li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.ah .guide-steps {
+  counter-reset: step;
+}
+.ah .guide-steps > li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--ah-solid-ink);
+  background: color-mix(in srgb, var(--ah-solid) 88%, #000);
+  font:
+    700 15px/1 "Roboto",
+    sans-serif;
+}
+.ah .guide-steps > li > p {
+  padding-top: 1px;
+}
+.ah .guide-facts > li::before {
+  content: "";
+  justify-self: center;
+  width: 9px;
+  height: 9px;
+  margin-top: 7px;
+  background: var(--ah-accent);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+/* A name that stands on the screen. */
+.ah .guide-word {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--ah-bg-2);
+  color: var(--ah-ink);
+  font-weight: 700;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.ah .guide-note {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ah-bg-2);
+}
+.ah .guide-note .guide-word {
+  background: var(--ah-surface);
+}
+.ah .guide .guide-next {
+  justify-self: end;
+  max-width: 100%;
+  height: auto;
+  padding-block: 8px !important;
+  white-space: normal;
+  text-align: start;
+}
+
+.ah .guide-path {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.ah .guide-path li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ah .guide-path li > span {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: #fff;
+  background: var(--m);
+}
+.ah .guide-path li + li::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  inset-inline: calc(-50% - 2px) 50%;
+  height: 2px;
+  background: var(--ah-line);
+}
+
+@container guide (max-width: 560px) {
+  .ah .guide-pages {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
+  }
+  .ah .guide-list {
+    display: none;
+  }
+  .ah .guide-pick {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .ah .guide-path {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--s3);
+  }
+  .ah .guide-path li:nth-child(4)::before {
+    display: none;
+  }
+  .ah .guide .guide-next {
+    justify-self: stretch;
+  }
+}

@@ -1,0 +1,100 @@
+"""Spec 023 M7: the leaderboard and the statistics (contract-m7.md). Everything here only reads.
+
+Employee routes are built once by ``employee_routes`` and mounted for the portal and for the
+tracker, so the two cannot differ. A person's own points are in ``auction_shares``.
+"""
+
+from collections.abc import Callable
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+
+from app.api.assessment_deps import Database
+from app.api.auction_deps import LinkedAdmin
+from app.api.deps import get_current_employee
+from app.api.v1.auction_tasks import ENABLED, device_employee
+from app.core.responses import success_response
+from app.models import Employee
+from app.services import auction_leaderboard, auction_statistics
+
+# ---- dashboard -----------------------------------------------------------------------
+
+router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependencies=ENABLED)
+
+
+@router.get("/leaderboard")
+def leaderboard(
+    db: Database, admin: LinkedAdmin, period: str | None = None, house_id: UUID | None = None
+):
+    return success_response(auction_leaderboard.leaderboard(db, admin, period, house_id))
+
+
+@router.get("/statistics")
+def statistics(
+    db: Database, admin: LinkedAdmin, period: str | None = None, house_id: UUID | None = None
+):
+    return success_response(
+        auction_statistics.statistics(db, admin, period, house_id, everyone=True)
+    )
+
+
+@router.get("/statistics/{employee_id}")
+def person_statistics(
+    employee_id: UUID,
+    db: Database,
+    admin: LinkedAdmin,
+    period: str | None = None,
+    house_id: UUID | None = None,
+):
+    return success_response(
+        auction_statistics.person_statistics(db, admin, employee_id, period, house_id)
+    )
+
+
+# ---- employee portal and tracker -----------------------------------------------------
+
+
+def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
+    routes = APIRouter(dependencies=ENABLED)
+
+    @routes.get("/leaderboard")
+    def leaderboard(
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+        period: str | None = None,
+        house_id: UUID | None = None,
+    ):
+        return success_response(auction_leaderboard.leaderboard(db, employee, period, house_id))
+
+    @routes.get("/statistics")
+    def statistics(
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+        period: str | None = None,
+        house_id: UUID | None = None,
+        everyone: bool = False,
+    ):
+        return success_response(
+            auction_statistics.statistics(db, employee, period, house_id, everyone=everyone)
+        )
+
+    @routes.get("/statistics/{employee_id}")
+    def person_statistics(
+        employee_id: UUID,
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+        period: str | None = None,
+        house_id: UUID | None = None,
+    ):
+        return success_response(
+            auction_statistics.person_statistics(db, employee, employee_id, period, house_id)
+        )
+
+    return routes
+
+
+portal_router = APIRouter(prefix="/employee-portal/auction-houses", tags=["employee-portal"])
+portal_router.include_router(employee_routes(get_current_employee))
+agent_router = APIRouter(prefix="/agent/auction-houses", tags=["desktop-agent"])
+agent_router.include_router(employee_routes(device_employee))

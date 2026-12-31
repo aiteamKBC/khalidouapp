@@ -270,10 +270,8 @@
   min-width: 0;
 }
 .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar {
-  display: grid;
-  grid-template-columns:
-    minmax(160px, 240px) minmax(160px, 206px) minmax(140px, 1fr)
-    auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
@@ -286,17 +284,8 @@
   flex: none;
   color: var(--k-plum-2);
 }
-.readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar .k-dropdown {
-  flex: 1;
-  min-width: 0;
-}
-.readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar .k-select-trigger {
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  height: 38px;
+.readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-note {
+  flex: 1 1 240px;
 }
 .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar .v211-note input {
   width: 100%;
@@ -835,14 +824,8 @@
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar {
-    grid-template-columns: 1fr 1fr;
-  }
-  .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar .v211-note {
-    grid-column: 1/-1;
-  }
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-quickbar > button {
-    grid-column: 1/-1;
+    flex: 1 1 100%;
   }
   .readdy-tracker-ui.readdy-tracker-ui.tracker-frame .v211-dock {
     padding: 8px;

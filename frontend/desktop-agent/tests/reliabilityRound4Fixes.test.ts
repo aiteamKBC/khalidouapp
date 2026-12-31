@@ -215,6 +215,7 @@ function enrollmentContext(overrides: Record<string, unknown> = {}) {
     ...overrides,
   });
   apiFunction(c, "enrollDeviceWithCredentials");
+  functions(c, "noticeOwner");
   functions(c, "activateEnrolledDevice");
   statement(c, 'ipcMain.handle(\n  "agent:enroll-with-credentials"');
   return {
