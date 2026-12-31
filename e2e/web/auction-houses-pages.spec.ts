@@ -63,10 +63,11 @@ async function settled(page: Page, lang: Lang) {
   // A view that has not been opened yet waits, hidden, until it is.
   await expect(root.locator('[aria-busy="true"]:visible')).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(/\bNaN\b|Invalid Date|undefined|\[object Object\]/);
-  // Everything a screen lets in when it opens has finished by then.
+  // Everything a screen lets in when it opens has finished by then. The digits of a running clock tick every
+  // second for as long as it runs, and this looks once a second: in step with them it would never see an end.
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((one) => {
     const { iterations } = one.effect?.getTiming() ?? {};
-    return one.playState === "running" && iterations !== Infinity;
+    return one.playState === "running" && iterations !== Infinity && (one as CSSAnimation).animationName !== "tick";
   }).length)).toBe(0);
 }
 
