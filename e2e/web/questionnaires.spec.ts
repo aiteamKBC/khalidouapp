@@ -130,6 +130,12 @@ test("assign: a title of your own, and Everyone says who is included before savi
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Everyone", exact: true }).click();
   await expect(dialog.getByRole("note")).toHaveText("People hired later get these tests too.");
+  // What this screen leaves to another one, and where that is.
+  await dialog.getByText("How to set a closing date, care details or conduct teams").click();
+  for (const text of ["Set Repeat to “Once, no repeat”", "support contact and care protocol once", "tick each team"])
+    await expect(dialog.getByText(text)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open care details" })).toHaveAttribute("href", /assessments\/settings\?tab=questionnaires/);
+  await shot(page, "assign-help");
   const due = new Intl.DateTimeFormat("en-CA").format(new Date(Date.now() + 10 * 86_400_000));
   await dialog.getByLabel("Due date (optional)").fill(due);
   await expect(dialog.getByRole("note")).toContainText("People hired before the due date get these tests too.");

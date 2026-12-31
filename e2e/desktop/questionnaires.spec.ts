@@ -161,6 +161,41 @@ test("own results, trends, statistics, profile and analysis; Arabic, dark, minim
   expect(desktop.pageErrors).toEqual([]);
 });
 
+test("after another person signs in, the first one's results are gone from the tracker's memory", async () => {
+  test.setTimeout(240_000);
+  const { day, other } = seed().employees;
+  desktop = await launchDesktop(newDesktopProfile("questionnaires-two-people"));
+  const { window } = desktop;
+  const own = window.locator(".s24-own");
+  const enter = async (email: string) => {
+    await signIn(window, email, seed().employeePassword);
+    await swal(window).click("Not working");
+    await openAssessments();
+  };
+  const leave = async () => {
+    await window.evaluate(() => void (window as any).khaliduo.logout());
+    await expect(window.locator('input[type="email"]')).toBeVisible({ timeout: 60_000 });
+  };
+  await enter(day.email);
+  await expect(own.getByRole("heading", { name: "Your profile", exact: true })).toBeVisible();
+
+  // From here the server gives no results, so anything on the page comes from memory.
+  await setNetwork({ kind: "status", status: 503, pathPrefix: "/api/v1/agent/me/assessments/questionnaires" });
+  await window.getByRole("button", { name: "Home" }).or(window.getByRole("button", { name: "Tracker", exact: true })).first().click();
+  await openAssessments();
+  await expect(own.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 60_000 });
+  await expect(own.getByRole("heading", { name: "Your profile", exact: true })).toBeVisible();
+
+  // The other person sees none of it, and it is not waiting for the first one either.
+  for (const next of [other, day]) {
+    await leave();
+    await enter(next.email);
+    await expect(window.locator(".s22-page .k-error")).toBeVisible({ timeout: 60_000 });
+    await expect(own).toHaveCount(0);
+  }
+  expect(desktop.pageErrors).toEqual([]);
+});
+
 test("an older server without the answer: the part is simply absent", async () => {
   await setNetwork({ kind: "status", status: 404, pathPrefix: "/api/v1/agent/me/assessments/questionnaires" });
   desktop = await launchDesktop(newDesktopProfile("questionnaires-old-server"));

@@ -85,6 +85,20 @@ export const assignEn = {
       "Each test is given directly and appears in their to-do. Archived, inactive and not-hired people are skipped. You can change or end each one later in Assignments.",
     due: "Due date (optional)",
     noDue: "No due date",
+    dueHint: "The test stays open after this date.",
+    help: {
+      title: "How to set a closing date, care details or conduct teams",
+      close: "Close a test on a fixed day",
+      closeText:
+        "In Tests, tick it and choose “Add to schedule”. Set Repeat to “Once, no repeat”, then the day it opens and how many days it stays open. Exams use the exam window instead.",
+      care: "Well-being care details",
+      careText:
+        "HR records the support contact and care protocol once, in Assessments settings under Questionnaires. They then apply every time.",
+      careLink: "Open care details",
+      conduct: "Conduct tests",
+      conductText:
+        "The teams are not filled in for you. Choose “Teams” above and tick each team, or assign from the team itself.",
+    },
     titles: "Title employees see (optional)",
     titlesHint: "Leave it empty to use the test's own title.",
     titleFor: (test: string) => `Title employees see for ${test}`,

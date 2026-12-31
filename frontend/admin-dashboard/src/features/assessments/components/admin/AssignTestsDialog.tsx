@@ -4,6 +4,7 @@
 // are chosen here). A test that can't go out never stops the others: each
 // refusal and each "already assigned" is listed with its reason.
 import { useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
 import { Input } from "@/components/ui/input";
@@ -280,7 +281,9 @@ export function AssignTestsDialog({
               </Button>
             ) : null}
           </div>
+          <p className="text-xs text-muted-foreground">{s.dueHint}</p>
         </Field>
+        <AssignHelp isHr={isHr} />
         {hasExam ? (
           <ExamWindowFields
             value={slot}
@@ -334,6 +337,38 @@ export function AssignTestsDialog({
         ) : null}
       </div>
     </QuestionnaireDialog>
+  );
+}
+
+/** What this dialog leaves to another screen, and where that is. */
+function AssignHelp({ isHr }: { isHr: boolean }) {
+  const { help } = useAssignStrings().t.dialog;
+  const rows = [
+    [help.close, help.closeText],
+    [help.care, help.careText],
+    [help.conduct, help.conductText],
+  ];
+  return (
+    <details className="rounded-lg border border-border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">{help.title}</summary>
+      <dl className="mt-3 grid gap-3">
+        {rows.map(([name, text]) => (
+          <div key={name}>
+            <dt className="font-medium">{name}</dt>
+            <dd className="text-muted-foreground">{text}</dd>
+          </div>
+        ))}
+      </dl>
+      {isHr ? (
+        <Link
+          to="/assessments/settings"
+          search={{ tab: "questionnaires" }}
+          className="mt-3 inline-block underline underline-offset-4"
+        >
+          {help.careLink}
+        </Link>
+      ) : null}
+    </details>
   );
 }
 
