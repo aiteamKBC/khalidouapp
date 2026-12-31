@@ -8,6 +8,7 @@ import "./brief.css";
 export function ManagerBrief({ visible }: { visible?: string[] }) {
   const { t } = useText();
   const [offset, page] = useState(0);
+  const [expanded, expand] = useState(false);
   const { data, isError, refetch } = useBrief(offset);
   if (isError)
     return (
@@ -35,7 +36,11 @@ export function ManagerBrief({ visible }: { visible?: string[] }) {
     [0, 0, 0],
   );
   return (
-    <details className="manager-brief">
+    <details
+      className="manager-brief"
+      open={expanded}
+      onToggle={(e) => expand(e.currentTarget.open)}
+    >
       <summary>
         <span>
           <strong>{t("Khaliduo briefing", "ملخص خاليدو")}</strong>
@@ -54,74 +59,76 @@ export function ManagerBrief({ visible }: { visible?: string[] }) {
         ))}
         <ChevronDown size={18} aria-hidden />
       </summary>
-      <div className="brief-body">
-        <h3>
-          {t("Last full week", "آخر أسبوع مكتمل")} ·{" "}
-          <bdi>
-            {data.start} — {data.through}
-          </bdi>
-        </h3>
-        <p>
-          {t(
-            "Overdue is included in work in progress. Weekly figures count events, including resubmissions. Select a team to open its board.",
-            "المتأخر ضمن قيد التنفيذ. أرقام الأسبوع تحسب مرات التسليم بما فيها إعادة التسليم. اضغط على الفريق لفتح لوحته.",
-          )}
-        </p>
-        <div className="brief-scroll" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                {[
-                  t("Team / house", "الفريق أو الدار"),
-                  ...labels,
-                  t("Sent · week", "تسليمات الأسبوع"),
-                  t("Approved", "اعتمادات"),
-                  t("Returned", "تعديلات"),
-                  t("AI suggestion", "اقتراح ذكي"),
-                ].map((h) => (
-                  <th scope="col" key={h}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((h) => (
-                <tr key={h.id}>
-                  <th scope="row">
-                    <Link to="/auction-houses/$houseId" params={{ houseId: h.id }}>
-                      <bdi>{t(h.en, h.ar)}</bdi> <ArrowUpRight size={14} />
-                    </Link>
-                  </th>
-                  <td data-late={h.late > 0}>{h.late}</td>
-                  <td>{h.review}</td>
-                  <td>{h.open}</td>
-                  {h.week ? (
-                    <>
-                      <td>{h.week.submitted}</td>
-                      <td>{h.week.approved}</td>
-                      <td>{h.week.changes}</td>
-                      <td>{h.week.advice ? advice[h.week.advice] : "—"}</td>
-                    </>
-                  ) : (
-                    <td colSpan={4}>{t("Preparing weekly figures…", "جاري تحضير التقرير…")}</td>
-                  )}
+      {expanded && (
+        <div className="brief-body">
+          <h3>
+            {t("Last full week", "آخر أسبوع مكتمل")} ·{" "}
+            <bdi>
+              {data.start} — {data.through}
+            </bdi>
+          </h3>
+          <p>
+            {t(
+              "Overdue is included in work in progress. Weekly figures count events, including resubmissions. Select a team to open its board.",
+              "المتأخر ضمن قيد التنفيذ. أرقام الأسبوع تحسب مرات التسليم بما فيها إعادة التسليم. اضغط على الفريق لفتح لوحته.",
+            )}
+          </p>
+          <div className="brief-scroll" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    t("Team / house", "الفريق أو الدار"),
+                    ...labels,
+                    t("Sent · week", "تسليمات الأسبوع"),
+                    t("Approved", "اعتمادات"),
+                    t("Returned", "تعديلات"),
+                    t("AI suggestion", "اقتراح ذكي"),
+                  ].map((h) => (
+                    <th scope="col" key={h}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((h) => (
+                  <tr key={h.id}>
+                    <th scope="row">
+                      <Link to="/auction-houses/$houseId" params={{ houseId: h.id }}>
+                        <bdi>{t(h.en, h.ar)}</bdi> <ArrowUpRight size={14} />
+                      </Link>
+                    </th>
+                    <td data-late={h.late > 0}>{h.late}</td>
+                    <td>{h.review}</td>
+                    <td>{h.open}</td>
+                    {h.week ? (
+                      <>
+                        <td>{h.week.submitted}</td>
+                        <td>{h.week.approved}</td>
+                        <td>{h.week.changes}</td>
+                        <td>{h.week.advice ? advice[h.week.advice] : "—"}</td>
+                      </>
+                    ) : (
+                      <td colSpan={4}>{t("Preparing weekly figures…", "جاري تحضير التقرير…")}</td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {offset > 0 && (
+            <button type="button" className="btn btn-plain" onClick={() => page(offset - 50)}>
+              {t("Back", "السابق")}
+            </button>
+          )}
+          {data.next !== null && (
+            <button type="button" className="btn btn-plain" onClick={() => page(data.next ?? 0)}>
+              {t("Next", "التالي")}
+            </button>
+          )}
         </div>
-        {offset > 0 && (
-          <button type="button" className="btn btn-plain" onClick={() => page(offset - 50)}>
-            {t("Back", "السابق")}
-          </button>
-        )}
-        {data.next !== null && (
-          <button type="button" className="btn btn-plain" onClick={() => page(data.next ?? 0)}>
-            {t("Next", "التالي")}
-          </button>
-        )}
-      </div>
+      )}
     </details>
   );
 }
