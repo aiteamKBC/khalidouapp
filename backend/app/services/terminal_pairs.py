@@ -14,6 +14,7 @@ from app.core.exceptions import ApiError
 from app.core.security import hash_token
 from app.models import (
     AdminUser,
+    AuditLog,
     Company,
     TerminalEvent,
     TerminalPair,
@@ -175,6 +176,40 @@ def _station(db: Session, token: str, pending=False):
     return pair, roster
 
 
+def _capability_recorded(db: Session, pair: TerminalPair) -> bool:
+    return (
+        db.scalar(
+            select(AuditLog.id)
+            .where(
+                AuditLog.company_id == pair.company_id,
+                AuditLog.entity_type == "terminal_pair",
+                AuditLog.entity_id == pair.id,
+                AuditLog.action == "terminal_capabilities_build12",
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def capabilities(db: Session, token: str, observations: dict) -> dict:
+    # The station row lock serializes retries and revocation. This is a
+    # client report, not license attestation, an admin action or a heartbeat.
+    pair, _ = _station(db, token)
+    if not _capability_recorded(db, pair):
+        db.add(
+            AuditLog(
+                company_id=pair.company_id,
+                entity_type="terminal_pair",
+                entity_id=pair.id,
+                action="terminal_capabilities_build12",
+                details=observations,
+            )
+        )
+    db.commit()
+    return {"recorded": True}
+
+
 def status(db: Session, token: str, mode: str, include_receipts: bool = False) -> dict:
     pair, roster = _station(db, token, pending=True)
     if not pair.active:
@@ -188,6 +223,8 @@ def status(db: Session, token: str, mode: str, include_receipts: bool = False) -
         "count": roster.count,
     }
     if include_receipts:
+        # One lookup on an approved station reconnect only. No new periodic request.
+        result["check_mb20_build12"] = not _capability_recorded(db, pair)
         # Reconnect only. Include raw repeats so the helper need not re-send them.
         event = TerminalEvent
         known = db.execute(
