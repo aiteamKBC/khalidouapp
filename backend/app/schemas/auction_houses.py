@@ -407,6 +407,7 @@ class HouseTaskCreate(TaskFields):
 
     title: str = Field(min_length=1, max_length=255)
     creation_token: UUID | None = None
+    estimated_points: int | None = Field(default=None, ge=1, le=100, strict=True)
     execution_mode: Literal["solo", "team", "either"] | None = None
     crew: Crew | None = None
     assignment: Assignment | None = None
@@ -627,6 +628,7 @@ class AcceptWork(Strict):
     # The turn on the reader's screen: a repeated press never accepts the next step as well.
     step_id: UUID
     # Read only on the last step.
+    quality_stars: int | None = Field(default=None, ge=1, le=5, strict=True)
     bonus_percent: int = Field(default=0, ge=0, le=100)
     bonus_reason: str | None = Field(default=None, max_length=1000)
     creative: bool = False
@@ -671,6 +673,7 @@ class NoticesSeen(Strict):
 
 
 class TaskDictation(Strict):
+    batch: bool = False
     request_id: UUID
     text: str = Field(min_length=5, max_length=2000)
 
@@ -696,3 +699,24 @@ class TaskSuggestion(Strict):
     lead_job: str = Field(default="", max_length=500)
     participants: list[SuggestedRole] = Field(default_factory=list, max_length=20)
     clarify: str = Field(default="", max_length=360)
+
+
+class TaskBatchSuggestion(Strict):
+    drafts: list[TaskSuggestion] = Field(min_length=1, max_length=5)
+
+
+class TaskBatchCreate(Strict):
+    tasks: list[HouseTaskCreate] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def reviewed(self):
+        tokens = {task.creation_token for task in self.tasks}
+        if None in tokens or len(tokens) != len(self.tasks):
+            raise ValueError("Each task needs a different creation token.")
+        for task in self.tasks:
+            if (not task.execution_mode or not task.estimated_points or task.house_settings
+                    or task.task_settings or task.depends_on or task.new_routine or task.next_version):
+                raise ValueError("Use the individual form for routines, dependencies and rule changes.")
+            if task.auction and (not task.auction.audience or task.auction.parts or task.auction.bulk):
+                raise ValueError("Confirm an audience for every simple auction.")
+        return self

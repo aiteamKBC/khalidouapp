@@ -1,3 +1,4 @@
+import { BatchReview } from "./BatchReview";
 import { VoiceDraft } from "./VoiceDraft";
 import { previewTeam } from "../model/plan";
 import { Modes, SplitEditor } from "../kit/Execution";
@@ -280,6 +281,8 @@ function Editor({
     extra: [] as string[],
   });
   const [reviewed, review] = useState<boolean | null>(null);
+  const [batch, setBatch] = useState<import("../model/plan").BatchSuggestion | null>(null);
+  const [weight, setWeight] = useState("");
   const [creationToken] = useState(() => crypto.randomUUID());
   const [directTeam, setDirectTeam] = useState(false);
   const [auctionMode, setAuctionMode] = useState<Execution>("either");
@@ -309,10 +312,11 @@ function Editor({
   const grouped = way === "give" && execution === "team";
   const weightError =
     planned &&
-    (way === "give"
-      ? !validWeight(toNumber(draft.points))
-      : (usesPoints(settings, "minimum") && !validWeight(toNumber(draft.min))) ||
-        (usesPoints(settings, "maximum") && !validWeight(toNumber(draft.max))));
+    ((weight !== "" && !validWeight(toNumber(weight))) ||
+      (way === "give"
+        ? !validWeight(toNumber(draft.points))
+        : (usesPoints(settings, "minimum") && !validWeight(toNumber(draft.min))) ||
+          (usesPoints(settings, "maximum") && !validWeight(toNumber(draft.max)))));
   const crewError =
     grouped &&
     (!complete(crew, draft.personId, minKept, maxHelpers) ||
@@ -329,6 +333,7 @@ function Editor({
   };
   const errors: FormErrors = { ...(attempt ? problems() : {}), ...refused.errors };
   const dirty =
+    Boolean(batch || weight) ||
     directTeam ||
     auctionMode !== "either" ||
     Boolean(crew) ||
@@ -371,7 +376,7 @@ function Editor({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy.current) return;
+    if (busy.current || batch) return;
     if (reviewed === false) {
       root.current?.querySelector<HTMLInputElement>("[data-review-draft]")?.focus();
       return;
@@ -411,6 +416,7 @@ function Editor({
         body: {
           ...body,
           creation_token: creationToken,
+          ...(planned && size !== null && validWeight(size) ? { estimated_points: size } : {}),
           ...(planned ? { execution_mode: execution, ...(grouped ? { crew } : {}) } : {}),
         },
         files: shows(settings, "attachments") ? files : [],
@@ -520,6 +526,14 @@ function Editor({
     ),
     draft.checklist.length,
   );
+  const size = weight
+    ? toNumber(weight)
+    : (estimate ??
+      (way === "give"
+        ? toNumber(draft.points)
+        : usesPoints(settings, "maximum")
+          ? toNumber(draft.max)
+          : null));
   const waits = ruleValue(settings, rules, "work.dependencies_block_start") === true;
   const working = create.isPending;
   const doing = files.length
@@ -529,483 +543,536 @@ function Editor({
       : t("Giving the task", "جارٍ إسناد المهمة");
   return (
     <div className="publish">
-      <form
-        ref={root}
-        className="publish-form"
-        noValidate
-        onSubmit={(event) => void submit(event)}
-        aria-busy={working}
-      >
-        {next && (
-          <Copied
-            next={next}
-            edited={differences(
-              start,
-              { draft, rules, kept, added: files.length },
-              settings,
-              way === "publish",
-            )}
-            onUndo={(undo) => {
-              touched();
-              const back = putBack({ draft, rules }, start, undo);
-              setDraft(back.draft);
-              setRules(back.rules);
-              if (undo.files) {
-                setCopied(start.files);
-                setFiles([]);
-              }
-            }}
-          />
-        )}
-        {directAllowed(settings) && (
-          <Ways
-            value={way}
-            onChange={(next) => {
-              touched();
-              setWay(next);
-            }}
-          />
-        )}
-        {!next && (
-          <VoiceDraft
-            key={house.id}
-            house={house.id}
-            apply={(answer) => {
-              const direct = answer.method === "direct" && directAllowed(settings);
-              const people = previewTeam(
-                answer,
-                members.filter((m) => !m.is_you),
-              );
-              review(false);
-              setWay(direct ? "give" : answer.method === "auction" ? "publish" : way);
-              setDirectTeam(
-                direct && (answer.execution === "team" || answer.participants.length > 0),
-              );
-              setAuctionMode(answer.execution === "unspecified" ? "either" : answer.execution);
-              setCrew(direct ? people.crew : undefined);
-              set({
-                title: answer.title,
-                description: answer.description,
-                checklist: answer.checklist,
-                checkText: "",
-                kind: "single",
-                points: String(answer.points),
-                personId: direct ? people.lead : null,
-                min: "1",
-                max: String(answer.points),
-                deadline: answer.deadline ?? "",
-              });
-            }}
-          />
-        )}
-        {way === "publish" && <KindPicker {...shared} />}
-        <Section icon={<FileText size={19} />} title={t("The task", "المهمة")}>
-          <TitleField {...shared} />
-          <DescriptionField {...shared} />
-          {shows(settings, "attachments") && (
-            <Group
-              label={need("attachments", t("Photos and files", "الصور والملفات"))}
-              error={say("attachments")}
-              hint={t("Up to 20 files, 20 MB each.", "حتى 20 ملفًا، 20 ميجابايت لكل ملف.")}
-            >
-              <div className="files">
-                <label className="btn btn-plain file">
-                  <Paperclip size={16} />
-                  {t("Add photos or files", "أضف صورًا أو ملفات")}
-                  <input
-                    type="file"
-                    multiple
-                    onChange={(e) => {
-                      addFiles([...(e.target.files ?? [])]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {files.length + kept.length > 0 && (
-                  <ul>
-                    {kept.map((file) => (
-                      <li key={file.id}>
-                        <Paperclip size={14} />
-                        <bdi>{file.file_name}</bdi>
-                        <small>
-                          {fileSize(file.size_bytes, t)}
-                          {t(", from the last version", "، من النسخة السابقة")}
-                        </small>
-                        <button
-                          type="button"
-                          className="icon"
-                          aria-label={t(`Remove ${file.file_name}`, `إزالة ${file.file_name}`)}
-                          onClick={() => {
-                            touched();
-                            setCopied(kept.filter((one) => one.id !== file.id));
-                          }}
-                        >
-                          <X size={16} />
-                        </button>
-                      </li>
-                    ))}
-                    {files.map((file, i) => (
-                      <li key={`${file.name}-${i}`}>
-                        <Paperclip size={14} />
-                        <bdi>{file.name}</bdi>
-                        <small>{fileSize(file.size, t)}</small>
-                        <button
-                          type="button"
-                          className="icon"
-                          aria-label={t(`Remove ${file.name}`, `إزالة ${file.name}`)}
-                          onClick={() => setFiles((now) => now.filter((_, k) => k !== i))}
-                        >
-                          <X size={16} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              {left.big.length > 0 && (
-                <p className="field-error" role="alert">
-                  {t(
-                    `Not added, larger than 20 MB: ${left.big.join(", ")}`,
-                    `لم تُضف لأنها أكبر من 20 ميجابايت: ${left.big.join("، ")}`,
-                  )}
-                </p>
-              )}
-              {left.empty.length > 0 && (
-                <p className="field-error" role="alert">
-                  {t(
-                    `Not added, empty files: ${left.empty.join(", ")}`,
-                    `لم تُضف لأنها ملفات فارغة: ${left.empty.join("، ")}`,
-                  )}
-                </p>
-              )}
-              {left.extra.length > 0 && (
-                <p className="field-error" role="alert">
-                  {t(
-                    `Not added, a task takes 20 files: ${left.extra.join(", ")}`,
-                    `لم تُضف لأن الحد 20 ملفًا للمهمة: ${left.extra.join("، ")}`,
-                  )}
-                </p>
-              )}
-            </Group>
-          )}
-          <LabelsField {...shared} />
-          <PriorityField {...shared} />
-        </Section>
-
-        {way === "give" ? (
-          <Section
-            icon={<UserRound size={19} />}
-            title={t("Who does it, and for how many points", "من ينفّذها ومقابل كم نقطة")}
-          >
-            <AssignFields {...shared} members={members} reasonNeeded={reasonNeeded} />
-          </Section>
-        ) : (
-          <>
-            <Section
-              icon={<Coins size={19} />}
-              title={
-                kind === "bulk"
-                  ? t("Quantity and points", "الكمية والنقاط")
-                  : kind === "split"
-                    ? t("Parts and points", "الأجزاء والنقاط")
-                    : t("Points", "النقاط")
-              }
-            >
-              <OfferFields key={kind} {...shared} />
-              {next && <LastTimes next={next} />}
-            </Section>
-            <Section icon={<Gavel size={19} />} title={t("Auction", "المزاد")}>
-              <LengthField
-                {...shared}
-                {...editing}
-                deadline={deadlineSet(draft, settings) ? draft.deadline : null}
-              />
-              <AudienceField {...shared} {...editing} house={house} members={members} />
-            </Section>
-          </>
-        )}
-
-        {planned && (
-          <section
-            className="execution-plan"
-            tabIndex={-1}
-            aria-label={t("Execution plan", "خطة التنفيذ")}
-          >
-            <div className="crew-head">
-              <strong>{t("Execution · 1–100 points", "التنفيذ · من ١ إلى ١٠٠ نقطة")}</strong>
-              {allowTeam && (
-                <Modes
-                  value={execution}
-                  flexible={way === "publish"}
-                  set={(mode) =>
-                    way === "publish" ? setAuctionMode(mode) : setDirectTeam(mode === "team")
-                  }
-                />
-              )}
-            </div>
-            <small>
-              {way === "give"
-                ? t(
-                    "Set the total for the whole delivery. Choose a lead above.",
-                    "حدد إجمالي نقاط التسليم واختر المسؤول بالأعلى.",
-                  )
-                : t(
-                    "Audience controls who can bid. Execution controls who delivers. The winning bid sets the total.",
-                    "الجمهور يحدد من يستطيع التقدم. طريقة التنفيذ تحدد من يسلم. العرض الفائز يحدد الإجمالي.",
-                  )}
-            </small>
-            {estimate !== null && (
-              <div className="crew-head">
-                <span>
-                  {t(
-                    "Suggested from checklist and effort ratings",
-                    "مقترح من خطوات التسليم ومقاييس الجهد",
-                  )}{" "}
-                  · {estimate}/100
-                </span>
-                {way === "give" && (
-                  <button
-                    type="button"
-                    className="btn btn-quiet"
-                    onClick={() => set({ points: String(estimate) })}
-                  >
-                    {t("Use estimate", "استخدم التقدير")}
-                  </button>
-                )}
-              </div>
-            )}
-            {grouped && (
-              <SplitEditor
-                lead={members.find((m) => m.id === draft.personId)?.name}
-                total={toNumber(draft.points) ?? 0}
-                people={members.filter((m) => !m.is_you && m.id !== draft.personId)}
-                max={maxHelpers}
-                keep={minKept}
-                crew={crew}
-                set={setCrew}
-              />
-            )}
-            {attempt > 0 && weightError && (
-              <div role="alert" className="crew-bad">
-                {t("Use whole points from 1 to 100.", "استخدم نقاطا صحيحة من ١ إلى ١٠٠.")}
-              </div>
-            )}
-            {attempt > 0 && crewError && (
-              <div role="alert" className="crew-bad">
-                {t(
-                  "Choose distinct people, enter each responsibility and check the percentages.",
-                  "اختر أشخاصا مختلفين وحدد دور كل شخص وراجع نسب التوزيع.",
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {shows(settings, "metrics") && (
-          <Section icon={<Gauge size={19} />} title={t("Metrics", "المقاييس")}>
-            <MetricsField {...shared}>
-              {metrics.length > 0 && (
-                <div
-                  className="ticks"
-                  role="group"
-                  aria-label={t("Metrics on this task", "مقاييس هذه المهمة")}
-                >
-                  {metrics.map((metric) => (
-                    <label key={metric.id} className="check">
-                      <input
-                        type="checkbox"
-                        checked={metric.active}
-                        onChange={(e) =>
-                          rule(
-                            "metrics.list",
-                            metrics.map((one) =>
-                              one.id === metric.id ? { ...one, active: e.target.checked } : one,
-                            ),
-                          )
-                        }
-                      />
-                      <span dir="auto">{l(metric.name)}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </MetricsField>
-            {layer("metrics.list")}
-          </Section>
-        )}
-
-        {(shows(settings, "deadline") || shows(settings, "estimate")) && (
-          <Section icon={<CalendarDays size={19} />} title={t("Dates and time", "المواعيد والوقت")}>
-            <DatesFields {...shared} />
-            {way === "publish" &&
-              shows(settings, "deadline") &&
-              (anyDeadline(draft, settings, deadlineSet(draft, settings)) ? (
-                <div className="field">
-                  <NegotiableField settings={settings} {...editing} />
-                </div>
-              ) : (
-                <p className="hint">
-                  {t(
-                    "Set a deadline to let bidders propose another date.",
-                    "حدد موعد التسليم ليتمكن المتقدمون من اقتراح موعد آخر.",
-                  )}
-                </p>
-              ))}
-            <EstimateField {...shared} />
-          </Section>
-        )}
-
-        {shows(settings, "checklist") && (
-          <Section icon={<ListChecks size={19} />} title={t("Checklist", "قائمة التحقق")}>
-            <Field
-              label={need("checklist", t("Steps to tick off", "خطوات تُعلَّم عند إنجازها"))}
-              error={say("checklist")}
-              hint={t("Press Enter to add the next one.", "اضغط Enter لإضافة الخطوة التالية.")}
-            >
-              {(id, note) => (
-                <ListInput
-                  id={id}
-                  describedBy={note}
-                  invalid={Boolean(errors.checklist)}
-                  limit={500}
-                  add={t("Add step", "أضف خطوة")}
-                  items={draft.checklist}
-                  text={draft.checkText}
-                  onChange={(checklist, checkText) => set({ checklist, checkText })}
-                />
-              )}
-            </Field>
-          </Section>
-        )}
-
-        {shows(settings, "dependencies") && (
-          <Section icon={<Link2 size={19} />} title={t("Depends on", "تعتمد على")}>
-            <Group
-              label={need("dependencies", t("Tasks that finish first", "مهام تنتهي أولًا"))}
-              error={say("dependencies")}
-            >
-              <PickList
-                many
-                label={t("Tasks that finish first", "مهام تنتهي أولًا")}
-                value={draft.dependsOn}
-                onChange={(dependsOn) => set({ dependsOn })}
-                search={t("Search tasks", "ابحث عن مهمة")}
-                none={t(
-                  "There are no other tasks in this house yet.",
-                  "لا توجد مهام أخرى في هذه الدار بعد.",
-                )}
-                items={form.tasks.map((task) => ({
-                  id: task.id,
-                  name: task.title,
-                  sub: task.done ? t("Finished", "انتهت") : undefined,
-                }))}
-              />
-            </Group>
-            {(draft.dependsOn.length > 0 || rules["work.dependencies_block_start"]) && (
-              <>
-                <Switch
-                  on={waits}
-                  onChange={(on) => rule("work.dependencies_block_start", on)}
-                  label={t(
-                    "Work cannot start until they are finished",
-                    "لا يبدأ العمل قبل انتهائها",
-                  )}
-                />
-                {layer("work.dependencies_block_start")}
-              </>
-            )}
-          </Section>
-        )}
-
-        <Section icon={<BadgeCheck size={19} />} title={t("Who accepts the work", "من يقبل العمل")}>
-          <AcceptanceField settings={settings} {...editing} />
-        </Section>
-
-        {!next && settings["routine.allowed"] !== false && (
-          <Section icon={<Repeat2 size={19} />} title={t("Does it come back?", "هل تتكرر؟")}>
-            <Switch
-              on={routine.on}
-              onChange={(on) => {
-                touched();
-                setRoutine((now) => ({ ...now, on }));
+      <div className="publish-form">
+        <div hidden={Boolean(batch)}>
+          {" "}
+          {!next && (
+            <VoiceDraft
+              key={house.id}
+              batch={setBatch}
+              house={house.id}
+              apply={(answer) => {
+                setWeight(String(answer.points));
+                const direct = answer.method === "direct" && directAllowed(settings);
+                const people = previewTeam(
+                  answer,
+                  members.filter((m) => !m.is_you),
+                );
+                review(false);
+                setWay(direct ? "give" : answer.method === "auction" ? "publish" : way);
+                setDirectTeam(
+                  direct && (answer.execution === "team" || answer.participants.length > 0),
+                );
+                setAuctionMode(answer.execution === "unspecified" ? "either" : answer.execution);
+                setCrew(direct ? people.crew : undefined);
+                set({
+                  title: answer.title,
+                  description: answer.description,
+                  checklist: answer.checklist,
+                  checkText: "",
+                  kind: "single",
+                  points: String(answer.points),
+                  personId: direct ? people.lead : null,
+                  min: "1",
+                  max: String(answer.points),
+                  deadline: answer.deadline ?? "",
+                });
               }}
-              label={t("Make this a routine task", "اجعلها مهمة متكررة")}
             />
-            <p className="hint">
-              {t(
-                "You publish each new version yourself, whenever you need it. The settings are copied and the results of all versions stay together.",
-                "تنشر كل نسخة جديدة بنفسك كلما احتجت إليها. تُنسخ الإعدادات وتبقى نتائج كل النسخ معًا.",
-              )}
-            </p>
-            {routine.on && (
-              <RoutineName
-                value={routine.name}
-                title={draft.title}
-                error={errors.routine}
-                onChange={(name) => {
+          )}
+        </div>
+        {batch && (
+          <BatchReview
+            batch={batch}
+            form={form}
+            cancel={() => setBatch(null)}
+            finish={(n) => {
+              done.current = true;
+              notify({ title: t("Tasks published", "تم نشر المهام"), body: String(n), house });
+              void navigate({ to: "/auction-houses/$houseId", params: { houseId: house.id } });
+            }}
+          />
+        )}
+        <div hidden={Boolean(batch)}>
+          <form
+            ref={root}
+            className="publish-form"
+            noValidate
+            onSubmit={(event) => void submit(event)}
+            aria-busy={working}
+          >
+            {next && (
+              <Copied
+                next={next}
+                edited={differences(
+                  start,
+                  { draft, rules, kept, added: files.length },
+                  settings,
+                  way === "publish",
+                )}
+                onUndo={(undo) => {
                   touched();
-                  setRoutine({ on: true, name });
+                  const back = putBack({ draft, rules }, start, undo);
+                  setDraft(back.draft);
+                  setRules(back.rules);
+                  if (undo.files) {
+                    setCopied(start.files);
+                    setFiles([]);
+                  }
                 }}
               />
             )}
-          </Section>
-        )}
-
-        {refused.general && (
-          <p className="form-refused" role="alert">
-            {refused.general}
-          </p>
-        )}
-        {reviewed !== null && (
-          <label className="row">
-            <input
-              data-review-draft
-              type="checkbox"
-              checked={reviewed}
-              onChange={(event) => review(event.target.checked)}
-            />
-            {t(
-              "I checked the draft, recipients, points and deadline.",
-              "راجعت المسودة والأشخاص والنقاط والموعد.",
+            {directAllowed(settings) && (
+              <Ways
+                value={way}
+                onChange={(next) => {
+                  touched();
+                  setWay(next);
+                }}
+              />
             )}
-          </label>
-        )}
-        <div className="row form-end">
-          <Button kind="solid" type="submit" aria-disabled={working || reviewed === false}>
-            {!working
-              ? way === "publish"
-                ? next
-                  ? t(
-                      `Publish version ${next.routine.number}`,
-                      `انشر النسخة ${next.routine.number}`,
-                    )
-                  : t("Publish", "انشر المزاد")
-                : t("Give the task", "أسند المهمة")
-              : doing}
-          </Button>
-          {next ? (
-            <Link
-              to="/auction-houses/routines/$routineId"
-              params={{ routineId: next.routine.id }}
-              className="btn btn-quiet"
+            {way === "publish" && <KindPicker {...shared} />}
+            <Section icon={<FileText size={19} />} title={t("The task", "المهمة")}>
+              <TitleField {...shared} />
+              <DescriptionField {...shared} />
+              {shows(settings, "attachments") && (
+                <Group
+                  label={need("attachments", t("Photos and files", "الصور والملفات"))}
+                  error={say("attachments")}
+                  hint={t("Up to 20 files, 20 MB each.", "حتى 20 ملفًا، 20 ميجابايت لكل ملف.")}
+                >
+                  <div className="files">
+                    <label className="btn btn-plain file">
+                      <Paperclip size={16} />
+                      {t("Add photos or files", "أضف صورًا أو ملفات")}
+                      <input
+                        type="file"
+                        multiple
+                        onChange={(e) => {
+                          addFiles([...(e.target.files ?? [])]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {files.length + kept.length > 0 && (
+                      <ul>
+                        {kept.map((file) => (
+                          <li key={file.id}>
+                            <Paperclip size={14} />
+                            <bdi>{file.file_name}</bdi>
+                            <small>
+                              {fileSize(file.size_bytes, t)}
+                              {t(", from the last version", "، من النسخة السابقة")}
+                            </small>
+                            <button
+                              type="button"
+                              className="icon"
+                              aria-label={t(`Remove ${file.file_name}`, `إزالة ${file.file_name}`)}
+                              onClick={() => {
+                                touched();
+                                setCopied(kept.filter((one) => one.id !== file.id));
+                              }}
+                            >
+                              <X size={16} />
+                            </button>
+                          </li>
+                        ))}
+                        {files.map((file, i) => (
+                          <li key={`${file.name}-${i}`}>
+                            <Paperclip size={14} />
+                            <bdi>{file.name}</bdi>
+                            <small>{fileSize(file.size, t)}</small>
+                            <button
+                              type="button"
+                              className="icon"
+                              aria-label={t(`Remove ${file.name}`, `إزالة ${file.name}`)}
+                              onClick={() => setFiles((now) => now.filter((_, k) => k !== i))}
+                            >
+                              <X size={16} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {left.big.length > 0 && (
+                    <p className="field-error" role="alert">
+                      {t(
+                        `Not added, larger than 20 MB: ${left.big.join(", ")}`,
+                        `لم تُضف لأنها أكبر من 20 ميجابايت: ${left.big.join("، ")}`,
+                      )}
+                    </p>
+                  )}
+                  {left.empty.length > 0 && (
+                    <p className="field-error" role="alert">
+                      {t(
+                        `Not added, empty files: ${left.empty.join(", ")}`,
+                        `لم تُضف لأنها ملفات فارغة: ${left.empty.join("، ")}`,
+                      )}
+                    </p>
+                  )}
+                  {left.extra.length > 0 && (
+                    <p className="field-error" role="alert">
+                      {t(
+                        `Not added, a task takes 20 files: ${left.extra.join(", ")}`,
+                        `لم تُضف لأن الحد 20 ملفًا للمهمة: ${left.extra.join("، ")}`,
+                      )}
+                    </p>
+                  )}
+                </Group>
+              )}
+              <LabelsField {...shared} />
+              <PriorityField {...shared} />
+            </Section>
+
+            {way === "give" ? (
+              <Section
+                icon={<UserRound size={19} />}
+                title={t("Who does it, and for how many points", "من ينفّذها ومقابل كم نقطة")}
+              >
+                <AssignFields {...shared} members={members} reasonNeeded={reasonNeeded} />
+              </Section>
+            ) : (
+              <>
+                <Section
+                  icon={<Coins size={19} />}
+                  title={
+                    kind === "bulk"
+                      ? t("Quantity and points", "الكمية والنقاط")
+                      : kind === "split"
+                        ? t("Parts and points", "الأجزاء والنقاط")
+                        : t("Points", "النقاط")
+                  }
+                >
+                  <OfferFields key={kind} {...shared} />
+                  {next && <LastTimes next={next} />}
+                </Section>
+                <Section icon={<Gavel size={19} />} title={t("Auction", "المزاد")}>
+                  <LengthField
+                    {...shared}
+                    {...editing}
+                    deadline={deadlineSet(draft, settings) ? draft.deadline : null}
+                  />
+                  <AudienceField {...shared} {...editing} house={house} members={members} />
+                </Section>
+              </>
+            )}
+
+            {planned && (
+              <section
+                className="execution-plan"
+                tabIndex={-1}
+                aria-label={t("Execution plan", "خطة التنفيذ")}
+              >
+                <div className="crew-head">
+                  <strong>{t("Execution · 1–100 points", "التنفيذ · من ١ إلى ١٠٠ نقطة")}</strong>
+                  {allowTeam && (
+                    <Modes
+                      value={execution}
+                      flexible={way === "publish"}
+                      set={(mode) =>
+                        way === "publish" ? setAuctionMode(mode) : setDirectTeam(mode === "team")
+                      }
+                    />
+                  )}
+                </div>
+                <small>
+                  {way === "give"
+                    ? t(
+                        "Set the total for the whole delivery. Choose a lead above.",
+                        "حدد إجمالي نقاط التسليم واختر المسؤول بالأعلى.",
+                      )
+                    : t(
+                        "Audience controls who can bid. Execution controls who delivers. The winning bid sets the total.",
+                        "الجمهور يحدد من يستطيع التقدم. طريقة التنفيذ تحدد من يسلم. العرض الفائز يحدد الإجمالي.",
+                      )}
+                </small>
+                <label className="crew-head">
+                  <strong>{t("Estimated size · 1–100", "حجم المهمة التقديري · ١–١٠٠")}</strong>
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={100}
+                    step={1}
+                    placeholder={size ? String(size) : t("Optional", "اختياري")}
+                    value={weight}
+                    onChange={(e) => {
+                      touched();
+                      setWeight(e.target.value);
+                    }}
+                  />
+                </label>
+                <small>
+                  {t(
+                    "For planning only. Only the agreed points and approved bonus go to the balance.",
+                    "للتخطيط فقط. يضاف للرصيد الاتفاق والمكافأة المعتمدة فقط.",
+                  )}
+                </small>
+                {estimate !== null && (
+                  <div className="crew-head">
+                    <span>
+                      {t(
+                        "Suggested from checklist and effort ratings",
+                        "مقترح من خطوات التسليم ومقاييس الجهد",
+                      )}{" "}
+                      · {estimate}/100
+                    </span>
+                    {way === "give" && (
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => set({ points: String(estimate) })}
+                      >
+                        {t("Use estimate", "استخدم التقدير")}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {grouped && (
+                  <SplitEditor
+                    lead={members.find((m) => m.id === draft.personId)?.name}
+                    total={toNumber(draft.points) ?? 0}
+                    people={members.filter((m) => !m.is_you && m.id !== draft.personId)}
+                    max={maxHelpers}
+                    keep={minKept}
+                    crew={crew}
+                    set={setCrew}
+                  />
+                )}
+                {attempt > 0 && weightError && (
+                  <div role="alert" className="crew-bad">
+                    {t("Use whole points from 1 to 100.", "استخدم نقاطا صحيحة من ١ إلى ١٠٠.")}
+                  </div>
+                )}
+                {attempt > 0 && crewError && (
+                  <div role="alert" className="crew-bad">
+                    {t(
+                      "Choose distinct people, enter each responsibility and check the percentages.",
+                      "اختر أشخاصا مختلفين وحدد دور كل شخص وراجع نسب التوزيع.",
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {shows(settings, "metrics") && (
+              <Section icon={<Gauge size={19} />} title={t("Metrics", "المقاييس")}>
+                <MetricsField {...shared}>
+                  {metrics.length > 0 && (
+                    <div
+                      className="ticks"
+                      role="group"
+                      aria-label={t("Metrics on this task", "مقاييس هذه المهمة")}
+                    >
+                      {metrics.map((metric) => (
+                        <label key={metric.id} className="check">
+                          <input
+                            type="checkbox"
+                            checked={metric.active}
+                            onChange={(e) =>
+                              rule(
+                                "metrics.list",
+                                metrics.map((one) =>
+                                  one.id === metric.id ? { ...one, active: e.target.checked } : one,
+                                ),
+                              )
+                            }
+                          />
+                          <span dir="auto">{l(metric.name)}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </MetricsField>
+                {layer("metrics.list")}
+              </Section>
+            )}
+
+            {(shows(settings, "deadline") || shows(settings, "estimate")) && (
+              <Section
+                icon={<CalendarDays size={19} />}
+                title={t("Dates and time", "المواعيد والوقت")}
+              >
+                <DatesFields {...shared} />
+                {way === "publish" &&
+                  shows(settings, "deadline") &&
+                  (anyDeadline(draft, settings, deadlineSet(draft, settings)) ? (
+                    <div className="field">
+                      <NegotiableField settings={settings} {...editing} />
+                    </div>
+                  ) : (
+                    <p className="hint">
+                      {t(
+                        "Set a deadline to let bidders propose another date.",
+                        "حدد موعد التسليم ليتمكن المتقدمون من اقتراح موعد آخر.",
+                      )}
+                    </p>
+                  ))}
+                <EstimateField {...shared} />
+              </Section>
+            )}
+
+            {shows(settings, "checklist") && (
+              <Section icon={<ListChecks size={19} />} title={t("Checklist", "قائمة التحقق")}>
+                <Field
+                  label={need("checklist", t("Steps to tick off", "خطوات تُعلَّم عند إنجازها"))}
+                  error={say("checklist")}
+                  hint={t("Press Enter to add the next one.", "اضغط Enter لإضافة الخطوة التالية.")}
+                >
+                  {(id, note) => (
+                    <ListInput
+                      id={id}
+                      describedBy={note}
+                      invalid={Boolean(errors.checklist)}
+                      limit={500}
+                      add={t("Add step", "أضف خطوة")}
+                      items={draft.checklist}
+                      text={draft.checkText}
+                      onChange={(checklist, checkText) => set({ checklist, checkText })}
+                    />
+                  )}
+                </Field>
+              </Section>
+            )}
+
+            {shows(settings, "dependencies") && (
+              <Section icon={<Link2 size={19} />} title={t("Depends on", "تعتمد على")}>
+                <Group
+                  label={need("dependencies", t("Tasks that finish first", "مهام تنتهي أولًا"))}
+                  error={say("dependencies")}
+                >
+                  <PickList
+                    many
+                    label={t("Tasks that finish first", "مهام تنتهي أولًا")}
+                    value={draft.dependsOn}
+                    onChange={(dependsOn) => set({ dependsOn })}
+                    search={t("Search tasks", "ابحث عن مهمة")}
+                    none={t(
+                      "There are no other tasks in this house yet.",
+                      "لا توجد مهام أخرى في هذه الدار بعد.",
+                    )}
+                    items={form.tasks.map((task) => ({
+                      id: task.id,
+                      name: task.title,
+                      sub: task.done ? t("Finished", "انتهت") : undefined,
+                    }))}
+                  />
+                </Group>
+                {(draft.dependsOn.length > 0 || rules["work.dependencies_block_start"]) && (
+                  <>
+                    <Switch
+                      on={waits}
+                      onChange={(on) => rule("work.dependencies_block_start", on)}
+                      label={t(
+                        "Work cannot start until they are finished",
+                        "لا يبدأ العمل قبل انتهائها",
+                      )}
+                    />
+                    {layer("work.dependencies_block_start")}
+                  </>
+                )}
+              </Section>
+            )}
+
+            <Section
+              icon={<BadgeCheck size={19} />}
+              title={t("Who accepts the work", "من يقبل العمل")}
             >
-              {t("Back to all versions", "العودة إلى كل النسخ")}
-            </Link>
-          ) : (
-            <Link
-              to="/auction-houses/$houseId"
-              params={{ houseId: house.id }}
-              className="btn btn-quiet"
-            >
-              {t("Back to the board", "العودة إلى اللوحة")}
-            </Link>
-          )}
+              <AcceptanceField settings={settings} {...editing} />
+            </Section>
+
+            {!next && settings["routine.allowed"] !== false && (
+              <Section icon={<Repeat2 size={19} />} title={t("Does it come back?", "هل تتكرر؟")}>
+                <Switch
+                  on={routine.on}
+                  onChange={(on) => {
+                    touched();
+                    setRoutine((now) => ({ ...now, on }));
+                  }}
+                  label={t("Make this a routine task", "اجعلها مهمة متكررة")}
+                />
+                <p className="hint">
+                  {t(
+                    "You publish each new version yourself, whenever you need it. The settings are copied and the results of all versions stay together.",
+                    "تنشر كل نسخة جديدة بنفسك كلما احتجت إليها. تُنسخ الإعدادات وتبقى نتائج كل النسخ معًا.",
+                  )}
+                </p>
+                {routine.on && (
+                  <RoutineName
+                    value={routine.name}
+                    title={draft.title}
+                    error={errors.routine}
+                    onChange={(name) => {
+                      touched();
+                      setRoutine({ on: true, name });
+                    }}
+                  />
+                )}
+              </Section>
+            )}
+
+            {refused.general && (
+              <p className="form-refused" role="alert">
+                {refused.general}
+              </p>
+            )}
+            {reviewed !== null && (
+              <label className="row">
+                <input
+                  data-review-draft
+                  type="checkbox"
+                  checked={reviewed}
+                  onChange={(event) => review(event.target.checked)}
+                />
+                {t(
+                  "I checked the draft, recipients, points and deadline.",
+                  "راجعت المسودة والأشخاص والنقاط والموعد.",
+                )}
+              </label>
+            )}
+            <div className="row form-end">
+              <Button kind="solid" type="submit" aria-disabled={working || reviewed === false}>
+                {!working
+                  ? way === "publish"
+                    ? next
+                      ? t(
+                          `Publish version ${next.routine.number}`,
+                          `انشر النسخة ${next.routine.number}`,
+                        )
+                      : t("Publish", "انشر المزاد")
+                    : t("Give the task", "أسند المهمة")
+                  : doing}
+              </Button>
+              {next ? (
+                <Link
+                  to="/auction-houses/routines/$routineId"
+                  params={{ routineId: next.routine.id }}
+                  className="btn btn-quiet"
+                >
+                  {t("Back to all versions", "العودة إلى كل النسخ")}
+                </Link>
+              ) : (
+                <Link
+                  to="/auction-houses/$houseId"
+                  params={{ houseId: house.id }}
+                  className="btn btn-quiet"
+                >
+                  {t("Back to the board", "العودة إلى اللوحة")}
+                </Link>
+              )}
+            </div>
+            <p className="sr" role="status">
+              {working ? doing : ""}
+            </p>
+          </form>
         </div>
-        <p className="sr" role="status">
-          {working ? doing : ""}
-        </p>
-      </form>
-      <aside className="publish-preview" aria-label={t("Preview", "معاينة")}>
+      </div>
+      <aside
+        hidden={Boolean(batch)}
+        className="publish-preview"
+        aria-label={t("Preview", "معاينة")}
+      >
         <h2>
           {way === "publish"
             ? t("What bidders will see", "ما سيراه المتقدمون")

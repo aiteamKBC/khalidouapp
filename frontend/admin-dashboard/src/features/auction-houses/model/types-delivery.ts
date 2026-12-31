@@ -163,6 +163,7 @@ export type ReviewShot = { id: string; person: Person; captured_at: string };
 export type ReviewShots = { items: ReviewShot[]; next: string | null };
 /** `step_id` is the `now` step of `chain`. */
 export type AcceptDraft = {
+  quality_stars?: number;
   submission_id: string;
   step_id: string;
   bonus_percent: number;

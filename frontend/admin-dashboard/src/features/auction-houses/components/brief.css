@@ -1,0 +1,104 @@
+.ah .manager-brief {
+  border: 1px solid var(--ah-line);
+  background: var(--ah-surface);
+  border-radius: 16px;
+  color: var(--ah-ink);
+  min-width: 0;
+  margin-block: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.ah .manager-brief summary {
+  display: grid;
+  grid-template-columns: minmax(165px, 1fr) repeat(3, minmax(96px, 0.25fr)) 20px;
+  padding: 16px 20px;
+  gap: 14px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+.ah .manager-brief summary::-webkit-details-marker {
+  display: none;
+}
+.ah .manager-brief[open] summary svg {
+  transform: rotate(180deg);
+}
+.ah .manager-brief summary strong {
+  font-size: 18px;
+}
+.ah .manager-brief summary span {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.ah .manager-brief summary small,
+.ah .brief-body p {
+  font-size: 13px;
+  color: var(--ah-muted);
+}
+.ah .manager-brief summary b {
+  font-size: 25px;
+  line-height: 1.1;
+}
+.ah .manager-brief [data-late="true"] {
+  color: var(--ah-bad);
+  font-weight: 700;
+}
+.ah .brief-body {
+  border-top: 1px solid var(--ah-line);
+  padding: 16px 20px;
+}
+.ah .brief-body h3 {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.ah .brief-scroll {
+  overflow: auto;
+  margin-top: 12px;
+}
+.ah .brief-body table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+  font-size: 14px;
+}
+.ah .brief-body th,
+.ah .brief-body td {
+  padding: 10px;
+  border-bottom: 1px solid var(--ah-line);
+  text-align: start;
+  white-space: nowrap;
+}
+.ah .brief-body thead th {
+  font-weight: 600;
+  background: var(--ah-bg-2);
+}
+.ah .brief-body tr:hover {
+  background: var(--ah-hover);
+}
+.ah .brief-body a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ah-solid);
+}
+.ah .manager-brief :focus-visible {
+  outline: 2px solid var(--ah-solid);
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .ah .manager-brief summary {
+    grid-template-columns: repeat(3, 1fr) 18px;
+    padding: 14px;
+    gap: 10px;
+  }
+  .ah .manager-brief summary span:first-child {
+    grid-column: 1/4;
+  }
+  .ah .manager-brief summary svg {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .ah .brief-body {
+    padding: 12px;
+  }
+}

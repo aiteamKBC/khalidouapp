@@ -91,7 +91,7 @@ SCOPED = [
 LISTS = [
     "/status", "", "/directory", "/notices", "/requests", "/settings/catalogue", "/reviews", "/strikes",
     "/leaderboard", "/statistics", "/statistics/{employee_id}",
-    "/task-history", "/task-balance/{employee_id}",
+    "/task-brief", "/task-history", "/task-balance/{employee_id}",
 ]  # fmt: skip
 ADMINS_ONLY = ["/accounts", "/settings?level=company", "/settings/history?level=company"]
 

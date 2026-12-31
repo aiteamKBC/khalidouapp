@@ -105,6 +105,21 @@ def page(
         )
     if team:
         filters.append(TaskAward.team_label == team)
+
+    # Preserve the statistics page's clock: first hand-in, never the manager's review time.
+    def delivery(column):
+        return (
+            select(column)
+            .where(
+                TaskSubmission.award_id == TaskAward.id,
+                TaskSubmission.company_id == actor.company_id,
+            )
+            .correlate(TaskAward)
+            .scalar_subquery()
+        )
+
+    handed = delivery(func.min(TaskSubmission.submitted_at))
+    changes = delivery(func.count(case((TaskSubmission.state == "returned", 1))))
     records = scoped(
         TaskAward.id, Task.id.label("task_id"), phase.label("phase"), Task.deadline
     ).subquery()
@@ -114,6 +129,24 @@ def page(
         .select_from(records)
         .where(records.c.phase.not_in(["failed", "archived", "done"]), records.c.deadline < today)
     )
+    # A fixed set of reads across the selection, independent of page length and participants.
+    graded = scoped(Task.id, Task.deadline, TaskAward.quality_stars, handed, changes).where(
+        TaskAward.posted_at.is_not(None)
+    )
+    finished = db.execute(graded).all()
+    dated = [cal.day_at(at) <= due for _, due, _, at, _ in finished if due and at]
+    ratings = [stars for _, _, stars, _, _ in finished if stars is not None]
+    summary = {
+        "completed": len(finished),
+        "rated": len(ratings),
+        "quality": round(sum(ratings) / len(ratings), 1) if ratings else None,
+        "on_time": sum(dated),
+        "dated": len(dated),
+        "reworked": sum(times > 0 for *_, times in finished),
+        "changes": sum(times for *_, times in finished),
+        "earned": 0,
+        "withheld": False,
+    }
     rows = db.execute(
         scoped(
             TaskAward,
@@ -124,15 +157,33 @@ def page(
             AuctionHouse.name_en,
             AuctionHouse.name_ar,
             Task.status,
+            Task.estimated_points,
+            handed,
+            changes,
         )
         .order_by(at.desc(), TaskAward.id.desc())
         .offset(offset)
         .limit(PAGE)
     ).all()
-    ids = [r[0].task_id for r in rows]
+    ids = {r[0].task_id for r in rows} | {r[0] for r in finished}
     hidden = auction_viewers.veiled(db, actor, ids)
     if manager:
         hidden |= auction_viewers.results_sealed(db, actor, ids)
+    if finished:
+        posted = scoped(Task.id).where(TaskAward.posted_at.is_not(None))
+        ledger = (
+            select(TaskPointEntry.task_id, func.sum(TaskPointEntry.amount))
+            .where(
+                TaskPointEntry.company_id == actor.company_id,
+                TaskPointEntry.task_id.in_(posted),
+                TaskPointEntry.house_id.is_not(None),
+            )
+            .group_by(TaskPointEntry.task_id)
+        )
+        if employee_id:
+            ledger = ledger.where(TaskPointEntry.employee_id == employee_id)
+        summary["earned"] = number(sum(n for key, n in db.execute(ledger) if key not in hidden))
+        summary["withheld"] = any(key in hidden for key, *_ in finished)
     awards = [r[0].id for r in rows]
     lines = auction_shares.lines_of(db, awards)
     names = (
@@ -148,7 +199,7 @@ def page(
         else {}
     )
     items = []
-    for award, title, deadline, stage, event_at, en, ar, status in rows:
+    for award, title, deadline, stage, event_at, en, ar, status, estimate, first, returns in rows:
         shares = {key: line.now.percent for key, line in lines[award.id].items() if line.now}
         participant = lines[award.id].get(employee_id)
         base = award.agreed_points
@@ -166,6 +217,11 @@ def page(
                 "task_id": str(award.task_id),
                 "title": title,
                 "stage": stage,
+                "estimated_points": estimate if award.task_id not in hidden else None,
+                "agreed_points": number(base) if award.task_id not in hidden and manager else None,
+                "quality_stars": award.quality_stars if stage == "done" else None,
+                "changes": returns,
+                "on_time": cal.day_at(first) <= deadline if first and deadline else None,
                 "house": en or ar,
                 "date": event_at.isoformat(),
                 "deadline": deadline.isoformat() if deadline else None,
@@ -177,6 +233,7 @@ def page(
             }
         )
     return {
+        "summary": summary,
         "counts": counts,
         "late": late,
         "items": items,

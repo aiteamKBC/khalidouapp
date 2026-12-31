@@ -346,7 +346,7 @@ def test_form_lists_members_and_tasks_that_cannot_make_a_loop(h):
     form = data(dash(h, "GET", f"/{h.house}/form"))
     assert set(form) == {"house", "settings", "members", "tasks"}
     (member,) = form["members"]
-    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit", "is_you", "banned"}
+    assert set(member) == PERSON_KEYS | {"open_tasks", "workload", "at_limit", "is_you", "banned"}
     assert (member["open_tasks"], member["at_limit"]) == (3, True)
     assert (member["is_you"], member["banned"]) == (False, False)
     assert [task["title"] for task in form["tasks"]] == ["A", "B", "C"]

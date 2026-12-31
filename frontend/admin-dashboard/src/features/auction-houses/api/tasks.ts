@@ -137,3 +137,14 @@ export const readTaskHistory = (
 ) => get<import("../model/plan").WorkHistory>(withQuery("/task-history", filters), signal);
 export const readTaskBalance = (employeeId: string, signal: AbortSignal) =>
   get<{ balance: number }>(`/task-balance/${part(employeeId)}`, signal);
+
+export const readBrief = (offset: number, signal: AbortSignal) =>
+  get<import("../model/plan").Brief>(withQuery("/task-brief", { offset }), signal);
+export const suggestBatch = (houseId: string, text: string, request_id: string) =>
+  send<import("../model/plan").BatchSuggestion>("POST", `/${part(houseId)}/task-draft`, {
+    text,
+    request_id,
+    batch: true,
+  });
+export const publishBatch = (houseId: string, tasks: CreateTaskBody[]) =>
+  send<{ ids: string[] }>("POST", `/${part(houseId)}/task-batch`, { tasks });

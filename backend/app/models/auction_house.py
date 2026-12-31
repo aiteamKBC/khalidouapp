@@ -131,6 +131,7 @@ class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Who holds a house task and for how many points. ``bid_id`` and ``choice_reason`` belong to an award made from a bid."""
 
     __tablename__ = "task_awards"
+    quality_stars: Mapped[int | None] = mapped_column(Integer, nullable=True)
     team_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
     lead_job: Mapped[str | None] = mapped_column(String(500), nullable=True)
     __table_args__ = (

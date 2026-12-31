@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useText } from "../kit/i18n";
-import { useTaskSuggestion } from "../queries/tasks";
-import type { Preview } from "../model/plan";
+import { useTaskSuggestion, useBatchSuggestion } from "../queries/tasks";
+import type { BatchSuggestion, Preview } from "../model/plan";
 import "../kit/execution.css";
 
 type Speech = {
@@ -18,7 +18,15 @@ type Speech = {
   abort: () => void;
 };
 type Engine = new () => Speech;
-export function VoiceDraft({ house, apply }: { house: string; apply: (answer: Preview) => void }) {
+export function VoiceDraft({
+  house,
+  apply,
+  batch,
+}: {
+  house: string;
+  batch: (v: BatchSuggestion) => void;
+  apply: (answer: Preview) => void;
+}) {
   const { t } = useText();
   const [text, set] = useState("");
   const [lang, language] = useState("ar-EG");
@@ -28,7 +36,9 @@ export function VoiceDraft({ house, apply }: { house: string; apply: (answer: Pr
   const [last, remember] = useState("");
   const active = useRef<Speech | null>(null);
   const query = useTaskSuggestion(house);
+  const drafts = useBatchSuggestion(house);
   const draft = query.data;
+  const pending = query.isPending || drafts.isPending;
   const host =
     typeof window === "undefined"
       ? undefined
@@ -116,12 +126,7 @@ export function VoiceDraft({ house, apply }: { house: string; apply: (answer: Pr
                 <option value="ar-EG">العربية · مصر</option>
                 <option value="en-US">English</option>
               </select>
-              <button
-                type="button"
-                className="btn btn-quiet"
-                disabled={query.isPending}
-                onClick={record}
-              >
+              <button type="button" className="btn btn-quiet" disabled={pending} onClick={record}>
                 {listening
                   ? t("Stop dictation", "وقف الإملاء")
                   : t("Start dictation", "ابدأ الإملاء")}
@@ -142,7 +147,7 @@ export function VoiceDraft({ house, apply }: { house: string; apply: (answer: Pr
             dir="auto"
             maxLength={2000}
             value={text}
-            disabled={query.isPending}
+            disabled={pending}
             aria-label={t("Task instructions", "تعليمات المهمة")}
             placeholder={t(
               "Describe the work, who should deliver it and when…",
@@ -154,22 +159,34 @@ export function VoiceDraft({ house, apply }: { house: string; apply: (answer: Pr
             <button
               type="button"
               className="btn btn-solid"
-              disabled={
-                listening || text.trim().length < 5 || query.isPending || Boolean(same && draft)
-              }
+              disabled={listening || text.trim().length < 5 || pending || Boolean(same && draft)}
               onClick={() => {
                 const trimmed = text.trim();
+                drafts.reset();
                 remember(trimmed);
                 query.mutate({ text: trimmed, requestId: crypto.randomUUID() });
               }}
             >
               {query.isPending ? t("Drafting…", "جاري التحضير…") : t("Generate draft", "جهز مسودة")}
             </button>
+            <button
+              type="button"
+              className="btn btn-plain"
+              disabled={pending || listening || text.trim().length < 5}
+              onClick={() => {
+                query.reset();
+                drafts.mutate(text.trim(), { onSuccess: batch });
+              }}
+            >
+              {drafts.isPending
+                ? t("Splitting…", "جاري التقسيم…")
+                : t("Split into up to 5 tasks", "تقسيم إلى ٥ مهام بحد أقصى")}
+            </button>
             <small>
               {text.length}/2000 · {t("Monthly AI limit $2", "الحد الشهري دولاران")}
             </small>
           </div>
-          {query.isError && (
+          {(query.isError || drafts.isError) && (
             <span role="alert">
               {t(
                 "AI unavailable or usage limit reached. Your text is still here. You can continue manually.",

@@ -68,6 +68,7 @@ export type NewTaskBody = TaskFieldsBody & {
 /** Exactly one of the two: given to a person, or published. */
 export type CreateTaskBody = NewTaskBody & {
   creation_token?: string;
+  estimated_points?: number;
   execution_mode?: import("./plan").Execution;
   crew?: import("./plan").Crew;
 } & ({ assignment: AssignBody } | { auction: AuctionTermsBody });

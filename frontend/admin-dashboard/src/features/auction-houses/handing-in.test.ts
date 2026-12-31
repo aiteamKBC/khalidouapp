@@ -119,6 +119,11 @@ test("accepting names the delivery and the turn; a named step sends no bonus", (
     bonus: { max_percent: 20, reason_required: true },
     creativity: "optional",
   } as const;
+  assert.equal(acceptBody({ ...verdict, quality: 5 }, "sub", step(true), rules).quality_stars, 5);
+  assert.equal(
+    acceptBody({ ...verdict, quality: 4 }, "sub", step(false), rules).quality_stars,
+    undefined,
+  );
   assert.deepEqual(acceptBody(verdict, "sub", step(true), rules), {
     submission_id: "sub",
     step_id: "step",

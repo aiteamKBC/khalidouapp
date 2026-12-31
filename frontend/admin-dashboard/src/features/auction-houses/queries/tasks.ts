@@ -55,6 +55,8 @@ export function useRememberTask() {
     client.setQueryData(keys.task(task.id), task);
     for (const queryKey of [
       keys.board(task.house_id),
+      [...keys.root, "brief"],
+      [...keys.root, "task-history"],
       keys.lists,
       keys.forms,
       keys.bids(task.id),
@@ -315,5 +317,44 @@ export function useTaskBalance(employeeId: string, enabled: boolean) {
     enabled,
     staleTime: 60000,
     retry: false,
+  });
+}
+
+export function useBrief(offset: number) {
+  const keys = useHouseKeys();
+  return useQuery({
+    queryKey: [...keys.root, "brief", offset],
+    queryFn: ({ signal }) => api.readBrief(offset, signal),
+    refetchInterval: LIVE_EVERY,
+    staleTime: 30000,
+    retry: false,
+  });
+}
+export function useBatchSuggestion(houseId: string) {
+  return useMutation({
+    mutationFn: (text: string) => api.suggestBatch(houseId, text, crypto.randomUUID()),
+    retry: false,
+    gcTime: 0,
+    networkMode: "always",
+  });
+}
+export function usePublishBatch(houseId: string) {
+  const cache = useQueryClient();
+  const keys = useHouseKeys();
+  return useMutation({
+    mutationFn: (tasks: CreateTaskBody[]) => api.publishBatch(houseId, tasks),
+    retry: false,
+    gcTime: 0,
+    networkMode: "always",
+    onSuccess: () => {
+      for (const queryKey of [
+        keys.board(houseId),
+        keys.lists,
+        keys.forms,
+        [...keys.root, "brief"],
+        [...keys.root, "task-history"],
+      ])
+        void cache.invalidateQueries({ queryKey });
+    },
   });
 }

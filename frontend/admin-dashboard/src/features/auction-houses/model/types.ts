@@ -302,7 +302,7 @@ export type EmployeeClient = SharedTaskCalls &
     /** Final once sent. The files travel with the bid, so a bid is never half sent. */
     sendBid(taskId: string, bid: BidDraft, files: File[]): Promise<AuctionDetail>;
     taskBalance(): Promise<{ balance: number }>;
-    workHistory(offset: number): Promise<import("./plan").WorkHistory>;
+    workHistory(offset: number, period?: string): Promise<import("./plan").WorkHistory>;
     teammates(taskId: string, search: string): Promise<Option[]>;
     respondToTeam(taskId: string, inviteId: string, accept: boolean): Promise<AuctionDetail>;
     withdrawBid(taskId: string): Promise<AuctionDetail>;
@@ -789,6 +789,7 @@ export type Board = {
 };
 /** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
 export type Member = Person & {
+  workload?: { open: number; weight: number; sized: number } | null;
   open_tasks: number;
   at_limit: boolean;
   is_you: boolean;

@@ -34,6 +34,7 @@ from app.schemas.auction_houses import (
     HouseTaskCreate,
     HouseTaskUpdate,
     TaskDictation,
+    TaskBatchCreate,
     MoveTask,
     UnblockTask,
 )
@@ -237,6 +238,11 @@ def column(
 @router.post("/{house_id}/task-draft")
 def suggest_task(house_id: UUID, body: TaskDictation, db: Database, admin: LinkedAdmin):
     return success_response(auction_dictation.suggest(db, admin, house_id, body))
+
+
+@router.post("/{house_id}/task-batch", status_code=201)
+def create_batch(house_id: UUID, body: TaskBatchCreate, db: Database, admin: LinkedAdmin):
+    return success_response(auction_tasks.create_batch(db, admin, house_id, body))
 
 
 @router.get("/{house_id}/form")

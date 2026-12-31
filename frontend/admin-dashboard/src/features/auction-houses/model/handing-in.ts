@@ -164,7 +164,7 @@ export function payouts(
   };
 }
 
-export type Verdict = { bonus: number; why: string; creative: boolean };
+export type Verdict = { quality?: number; bonus: number; why: string; creative: boolean };
 export const emptyVerdict = (): Verdict => ({ bonus: 0, why: "", creative: false });
 export type VerdictField = "why" | "creative";
 export function verdictProblems(
@@ -197,6 +197,7 @@ export const acceptBody = (
   return {
     submission_id: submissionId,
     step_id: step.id,
+    ...(last && verdict.quality ? { quality_stars: verdict.quality } : {}),
     bonus_percent: bonus,
     bonus_reason: bonus > 0 ? verdict.why.trim() || null : null,
     creative: last && detail.creativity !== "off" && verdict.creative,
