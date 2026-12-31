@@ -113,6 +113,7 @@ test("manage houses: a page that crashes says so, opens again, and time goes on"
   await working("laila");
   await enter();
   const before = await desktop!.status();
+  await desktop!.stopFilming();
   await desktop!.app.evaluate(({ webContents }) =>
     webContents.getAllWebContents().find((one: any) => one.getType() === "webview")!.forcefullyCrashRenderer());
   await expect(work().getByText("The managers' screens did not open.")).toBeVisible();
@@ -290,6 +291,7 @@ test("manage houses: a tracker window that crashes with it open comes back by it
     ]);
   }) as Promise<any>;
   const before = await read();
+  await desktop!.stopFilming();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.forcefullyCrashRenderer());
   const after = await poll("the window is back", read, (one) => one !== null && one.workedTodaySeconds > before.workedTodaySeconds);
   expect([after.trackingStatus, after.sessionStartedAt]).toEqual(["active", before.sessionStartedAt]);
