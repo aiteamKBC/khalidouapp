@@ -19,6 +19,8 @@ namespace Khaliduo.HR
         public Punch[] Events { get; set; }
         public Registration[] People { get; set; }
         public bool Failed { get; set; }
+        public bool ReviewStarted { get; set; }
+        public CapabilityReport Review12 { get; set; }
     }
 
     // Isolated x86 STA. Only this process owns the COM connection while paired.
@@ -77,6 +79,7 @@ namespace Khaliduo.HR
             var service = new StationDriver(driver, tag);
             service.through = long.Parse(Console.ReadLine(), CultureInfo.InvariantCulture);
             service.counter = new AttendanceRecovery(Console.ReadLine(), tag, AttendanceRecovery.Permit());
+            bool review = Console.ReadLine() == "review12" && service.counter.Enabled;
             // Do not leave an orphaned SDK session after a crash or Windows logoff.
             int parentGone = 0;
             var parent = new Thread(new ThreadStart(() => {
@@ -91,6 +94,13 @@ namespace Khaliduo.HR
                 try
                 {
                     service.Tick(clock);
+                    if (review)
+                    {
+                        Send(new Reading { ReviewStarted = true });
+                        var report = CapabilityReport.Read(driver);
+                        if (Tag(driver) != tag) return 9;
+                        Send(new Reading { Review12 = report });
+                    }
                     service.timer.Tick += (s, e) => service.Heartbeat();
                     service.poll.Tick += (s, e) => service.Drain();
                     if (service.live) service.poll.Start();

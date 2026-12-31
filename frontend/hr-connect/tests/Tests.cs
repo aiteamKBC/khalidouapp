@@ -58,6 +58,8 @@ namespace Khaliduo.HR
                 Protocol();
                 SupportCodes();
                 ModelLookups();
+                CapabilityChecks(args[0]);
+                StalledDriverCheck(args[0]);
                 Loopback();
                 Receipts();
                 RosterTransfer();
@@ -496,11 +498,79 @@ namespace Khaliduo.HR
             }
         }
 
+        internal sealed class ExampleOptions
+        {
+            internal int Calls;
+            internal bool Invalid;
+            public bool GetSysOption(int device, string option, out string value)
+            {
+                Calls++;
+                value = "must-not-leave-helper";
+                switch (option)
+                {
+                    case "~DeviceName": value = "~DeviceName=MB20\0"; return true;
+                    case "PushVersion": value = "2.3.4"; return !Invalid;
+                    case "ServerType": value = Invalid ? "-1" : "0"; return true;
+                    case "WebServerPort": value = Invalid ? "65536" : "443"; return true;
+                    case "~PushFunOn": throw new NotSupportedException();
+                    case "PushFunOn": value = Invalid ? "2" : "1"; return true;
+                    case "EnableHTTPS": value = "0"; return !Invalid;
+                    default: return true;
+                }
+            }
+        }
+
+        private static void CapabilityChecks(string dir)
+        {
+            var sdk = new ExampleOptions();
+            var sample = CapabilityReport.Read(sdk);
+            Check(sample.Valid() && sample.model_read == "verified" && sample.push_flag == "on" &&
+                sample.https_flag == "off" && sample.server_type == "zero" && sample.server_port == "configured" &&
+                sample.push_version == "reported" && sample.result == "complete" && sdk.Calls == 8, "normalized option hints");
+            var invalid = new ExampleOptions { Invalid = true };
+            var unknown = CapabilityReport.Read(invalid);
+            Check(unknown.Valid() && unknown.result == "partial" && unknown.push_flag == "unknown" &&
+                unknown.https_flag == "unknown" && unknown.server_type == "unknown" && unknown.server_port == "unknown" &&
+                unknown.push_version == "unknown" && invalid.Calls == 10, "unsupported and malformed options are inconclusive");
+            Check(CapabilityReport.Read(new object()).model_read == "unknown", "no option interface");
+            unknown.push_flag = "must-not-leave-helper";
+            Check(!unknown.Valid(), "reject unexpected SDK output");
+            var store = new StationStore(Path.Combine(dir, "review-" + Guid.NewGuid().ToString("N")));
+            var transport = new StationTransport { Approved = true, RequestReview = true, FailReview = true };
+            using (var api = new StationClient(transport))
+            {
+                var none = CancellationToken.None;
+                var state = new StationState { Tag = new string('a',64), Token = transport.Secret };
+                var sync = new StationSync(api, state, store, _ => {});
+                Check(api.Check(state,"checked",none).GetAwaiter().GetResult() && !api.NeedsReview, "ordinary status cannot trigger");
+                Check(api.Check(state,"checked",none,new StationReceipts()).GetAwaiter().GetResult() &&
+                    api.NeedsReview, "opt in on authorized restore");
+                sync.Accept(new Reading { ReviewStarted = true });
+                sync.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Reviews == 0 && store.Load().Review12.result == "interrupted", "durable interruption marker");
+                sync.Accept(new Reading { Review12 = sample });
+                sync.Accept(new Reading { Events = new[] { Punch.Create("007", Punch.First.AddHours(10), 0) }, Mode = "checked" });
+                sync.Flush(none).GetAwaiter().GetResult();
+                sync.Flush(none).GetAwaiter().GetResult();
+                var saved = store.Load();
+                Check(transport.Reviews == 1 && saved.Pending.Count == 0 && saved.Review12.result == "complete",
+                    "review outage independent from attendance, with backoff");
+                transport.FailReview = false;
+                var retry = new StationSync(api, saved, store, _ => {});
+                retry.Flush(none).GetAwaiter().GetResult();
+                retry.Flush(none).GetAwaiter().GetResult();
+                Check(transport.Reviews == 2 && store.Load().Review12 == null && !api.NeedsReview, "review receipt prevents replay");
+                store.Clear();
+            }
+        }
+
         private sealed class StationTransport : HttpMessageHandler
         {
             internal int Calls;
             internal bool Offline, Rejected, BadReceipt, Approved;
             internal bool Throttled;
+            internal bool RequestReview, FailReview, Interrupted;
+            internal int Reviews;
             internal int Size;
             internal string LastMode;
             internal string FirstBody;
@@ -527,11 +597,24 @@ namespace Khaliduo.HR
                 Check(req.Headers.GetValues("X-Khaliduo-Station").Single()==Secret,"station approval bound to token");
                 if(Rejected) return new HttpResponseMessage(HttpStatusCode.Forbidden) {
                     Content=new StringContent("{\"error\":{\"code\":\"PAIR_INVALID\"}}") };
+                if(uri.AbsolutePath.EndsWith("/status") && body.Contains("include_receipts") && RequestReview)
+                    return Ok(new {approved=Approved, needs_directory=false, receipts=new string[0], check_mb20_build12=true});
                 if(uri.AbsolutePath.EndsWith("/status") && body.Contains("include_receipts"))
                     return Ok(new {approved=Approved, needs_directory=false, receipts=new[]{"9b622603f477f3605ce6e67a85a69671"}});
                 if(uri.AbsolutePath.EndsWith("/status"))return Ok(new {approved=Approved, needs_directory=false});
                 if(Offline)throw new HttpRequestException();
                 var data=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(body);
+                if (uri.AbsolutePath.EndsWith("/capabilities"))
+                {
+                    Reviews++;
+                    Interrupted = (string)data["result"] == "interrupted";
+                    Check(data.Count == 8 && (string)data["build"] == "1.0.1.12" &&
+                        (string)data["server_port"] == (Interrupted ? "unknown" : "configured") &&
+                        !body.Contains("443") && !body.Contains("2.3.4") && !body.Contains("007") && Size == 1,
+                        "only fixed review fields after punch receipt");
+                    if (FailReview) throw new HttpRequestException();
+                    return Ok(new { recorded = true });
+                }
                 if(uri.AbsolutePath.EndsWith("/directory"))
                 {
                     if(FirstBody==null)FirstBody=body;
@@ -776,13 +859,61 @@ namespace Khaliduo.HR
 
         // This test-only helper runs in the test binary. The shipped executable
         // has no fixture mode or test devices.
+        private static void StalledDriverCheck(string dir)
+        {
+            var store = new StationStore(Path.Combine(dir, "stalled-" + Guid.NewGuid().ToString("N")));
+            var transport = new StationTransport { Approved = true, RequestReview = true };
+            using (var api = new StationClient(transport))
+            using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(24)))
+            {
+                var state = new StationState { Tag = StationDriver.Tag(new ExampleHistory()), Token = transport.Secret };
+                Check(api.Check(state, "checked", limit.Token, new StationReceipts()).GetAwaiter().GetResult(), "restore fixture station");
+                var sync = new StationSync(api, state, store, _ => {});
+                using (var worker = StationProcess.Open(Terminal.FactoryDefaults(), state, "test-stall", true))
+                {
+                    try
+                    {
+                        while (true)
+                        {
+                            limit.Token.ThrowIfCancellationRequested();
+                            var update = worker.Read(limit.Token).GetAwaiter().GetResult();
+                            if (update == null) continue;
+                            if (update.Failed) throw new Exception("fixture exited early");
+                            sync.Accept(update);
+                        }
+                    }
+                    catch (TimeoutException)
+                    {
+                        Check(!limit.IsCancellationRequested && store.Load().Review12.result == "interrupted",
+                            "bounded stall leaves an interruption record");
+                    }
+                }
+                var resumed = new StationSync(api, store.Load(), store, _ => {});
+                resumed.Accept(new Reading { Events = new[] { Punch.Create("007", Punch.First.AddHours(11), 0) }, Mode = "checked" });
+                resumed.Flush(limit.Token).GetAwaiter().GetResult();
+                Check(transport.Reviews == 1 && transport.Interrupted && store.Load().Pending.Count == 0 &&
+                    store.Load().Review12 == null, "punch delivery survives interrupted review");
+                store.Clear();
+            }
+        }
+
         private static int FixtureStation()
         {
             if (Console.ReadLine() != Terminal.FactoryDefaults().Address.ToString() ||
                 Console.ReadLine() != "0" || Console.ReadLine() != StationDriver.Tag(new ExampleHistory())) return 9;
             Console.ReadLine(); // Last confirmed punch cursor
-            if (Console.ReadLine() != "") return 9; // This fixture has no recovery permission.
             var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var proof = Console.ReadLine();
+            var request = Console.ReadLine();
+            if (proof == "test-stall" && request == "review12")
+            {
+                var start = new Reading { ReviewStarted = true };
+                Console.WriteLine(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json.Serialize(start))));
+                Console.Out.Flush();
+                Console.ReadLine();
+                return 0;
+            }
+            if (proof != "" || request != "") return 9; // Unpermitted fixture.
             var people = RosterReader.Read(new DirectoryDriver());
             var time = new DateTime(2026,12,30,10,0,0);
             foreach (var reading in new[] {

@@ -35,6 +35,7 @@ namespace Khaliduo.HR
         public long Expires { get; set; }
         public long Through { get; set; }
         public bool RecoveryIssued { get; set; }
+        public CapabilityReport Review12 { get; set; }
         public int Count { get; set; }
         // Last server-confirmed directory only. Build 7 has no digest and refreshes at startup.
         public string DirectoryDigest { get; set; }

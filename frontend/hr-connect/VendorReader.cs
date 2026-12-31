@@ -51,7 +51,7 @@ namespace Khaliduo.HR
             return "";
         }
 
-        private static string OptionValue(string value, string option)
+        internal static string OptionValue(string value, string option)
         {
             string text = (value ?? "").TrimEnd('\0').Trim();
             if (text.StartsWith(option + "=", StringComparison.OrdinalIgnoreCase))

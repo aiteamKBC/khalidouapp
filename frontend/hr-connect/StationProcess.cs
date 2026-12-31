@@ -15,8 +15,9 @@ namespace Khaliduo.HR
         private readonly Process child;
         private Task<string> line;
         private DateTime deadline;
+        private readonly Stopwatch reviewing = new Stopwatch();
 
-        private StationProcess(Terminal device, StationState state, string proof = null)
+        private StationProcess(Terminal device, StationState state, string proof = null, bool review = false)
         {
             child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
                 state == null ? "--identify" : "--station") {
@@ -30,15 +31,16 @@ namespace Khaliduo.HR
                 child.StandardInput.WriteLine(state.Tag);
                 child.StandardInput.WriteLine(state.Through.ToString(CultureInfo.InvariantCulture));
                 child.StandardInput.WriteLine(proof ?? "");
+                child.StandardInput.WriteLine(review && proof != null ? "review12" : "");
                 Next(60);
             }
             catch { Dispose(); throw; }
         }
 
-        internal static StationProcess Open(Terminal device, StationState state, string proof = null)
+        internal static StationProcess Open(Terminal device, StationState state, string proof = null, bool review = false)
         {
             if (!state.Approved) throw new InvalidOperationException();
-            return new StationProcess(device, state, proof);
+            return new StationProcess(device, state, proof, review);
         }
 
         internal static string Identify(Terminal device)
@@ -61,6 +63,7 @@ namespace Khaliduo.HR
 
         internal async Task<Reading> Read(CancellationToken stop)
         {
+            if (reviewing.ElapsedMilliseconds > 15000 && !line.IsCompleted) throw new TimeoutException();
             if (await Task.WhenAny(line, Task.Delay(1000, stop)) != line)
             {
                 if (DateTime.UtcNow > deadline) throw new TimeoutException();
@@ -74,8 +77,11 @@ namespace Khaliduo.HR
             }
             if (data.Length > 3000000) throw new InvalidDataException();
             Next(105);
-            return new JavaScriptSerializer { RecursionLimit = 8 }.Deserialize<Reading>(
+            var reading = new JavaScriptSerializer { RecursionLimit = 8 }.Deserialize<Reading>(
                 Encoding.UTF8.GetString(Convert.FromBase64String(data)));
+            if (reading.ReviewStarted) reviewing.Start();
+            if (reading.Review12 != null) reviewing.Reset();
+            return reading;
         }
 
         public void Dispose()

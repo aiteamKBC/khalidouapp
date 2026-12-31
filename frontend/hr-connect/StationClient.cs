@@ -18,6 +18,7 @@ namespace Khaliduo.HR
     {
         private const string Endpoint = "https://api.khaliduoapp.kentbusinesscollege.net/api/v1/terminal-pair/";
         private readonly HttpClient http;
+        internal bool NeedsReview { get; private set; }
 
         internal StationClient(HttpMessageHandler handler = null)
         {
@@ -74,8 +75,22 @@ namespace Khaliduo.HR
             if (object.Equals(data["approved"], false)) return false;
             if (!object.Equals(data["approved"], true) || !(data["needs_directory"] is bool)) throw new HttpRequestException();
             if ((bool)data["needs_directory"]) state.DirectoryDigest = null;
-            if (receipts != null) receipts.Restore(data["receipts"]);
+            if (receipts != null)
+            {
+                receipts.Restore(data["receipts"]);
+                object review;
+                NeedsReview = data.TryGetValue("check_mb20_build12", out review) && object.Equals(review, true);
+            }
             return true;
+        }
+
+        internal async Task UploadReview(StationState state, CancellationToken stop)
+        {
+            if (!state.Approved || !NeedsReview || state.Review12 == null || !state.Review12.Valid())
+                throw new InvalidOperationException();
+            var data = await Post("capabilities", state.Token, state.Review12, stop).ConfigureAwait(false);
+            if (!object.Equals(data["recorded"], true)) throw new HttpRequestException();
+            NeedsReview = false;
         }
 
         internal async Task UploadDirectory(StationState state, CancellationToken stop)

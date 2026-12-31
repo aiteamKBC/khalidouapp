@@ -32,6 +32,9 @@ namespace Khaliduo.HR
         internal void NetworkRestored() { Interlocked.Exchange(ref wake, 1); }
         private DateTime nextSend, nextCheck, throttledUntil;
         private string reportedMode = "";
+        private bool reviewing;
+        private DateTime nextReview;
+        private int reviewFailures;
 
         internal StationSync(StationClient client, StationState state, StationStore store, Action<StationNotice> report)
         {
@@ -96,6 +99,20 @@ namespace Khaliduo.HR
             if (reading.Mode != null) mode = reading.Mode;
             if (reading.Clock != 0) clock = reading.Clock;
             bool changed = false;
+            if (reading.ReviewStarted && api.NeedsReview && state.Review12 == null)
+            {
+                // Checkpoint once. If the driver hangs or the PC restarts,
+                // report an interruption rather than trying the same read on every reconnect.
+                reviewing = true;
+                state.Review12 = new CapabilityReport();
+                changed = true;
+            }
+            if (reviewing && reading.Review12 != null)
+            {
+                reviewing = false;
+                if (reading.Review12.Valid()) state.Review12 = reading.Review12;
+                changed = true;
+            }
             if (reading.People != null)
             {
                 var incoming = RosterReader.Validate(reading.People);
@@ -153,6 +170,31 @@ namespace Khaliduo.HR
                 reportedMode = mode;
                 nextCheck = DateTime.UtcNow.AddMinutes(2);
             }
+            if (!reviewing && state.Review12 != null && api.NeedsReview && DateTime.UtcNow >= nextReview)
+                await SendReview(stop);
+        }
+
+        private async Task SendReview(CancellationToken stop)
+        {
+            // Independent of punch acknowledgements and health. Only regular
+            // station requests can revoke approval or change the sync mode.
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop))
+            {
+                timeout.CancelAfter(4000);
+                try { await api.UploadReview(state, timeout.Token); }
+                catch (Exception)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    // Bound traffic on permanent errors. The encrypted report
+                    // is still available for the next authorized startup.
+                    reviewFailures++;
+                    nextReview = reviewFailures >= 4 ? DateTime.MaxValue :
+                        DateTime.UtcNow.AddMinutes(1 << reviewFailures);
+                    return;
+                }
+            }
+            state.Review12 = null;
+            store.Save(state);
         }
 
         private void ShowStatus()
@@ -211,7 +253,9 @@ namespace Khaliduo.HR
                     if (!await api.Check(state, "reconciling", stop, receipts)) throw new StationRejected();
                     reportedMode = "reconciling";
                     nextCheck = DateTime.UtcNow.AddMinutes(2);
-                    if (state.Pending.RemoveAll(p => receipts.Has(state.Token,p)) > 0)
+                    bool acknowledged = state.Review12 != null && !api.NeedsReview;
+                    if (acknowledged) state.Review12 = null;
+                    if (state.Pending.RemoveAll(p => receipts.Has(state.Token,p)) > 0 || acknowledged)
                         store.Save(state);
                     return proof;
                 }
@@ -266,7 +310,8 @@ namespace Khaliduo.HR
                             {
                                 if (reader == null)
                                 {
-                                    reader = StationProcess.Open(terminal, state, proof);
+                                    reader = StationProcess.Open(terminal, state, proof,
+                                        api.NeedsReview && state.Review12 == null);
                                 }
                                 update = await reader.Read(stop);
                             }
@@ -279,6 +324,7 @@ namespace Khaliduo.HR
                             {
                                 if (reader != null) reader.Dispose();
                                 reader = null;
+                                reviewing = false;
                                 mode = "offline";
                                 clock = 0;
                                 if (update.Mode == "changed")

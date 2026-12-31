@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 11
+# Khaliduo HR 1.0.1 · Build 12
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -109,6 +109,18 @@ the checkpoint past a gap. The two-minute overlap is deduplicated. Older drivers
 live events. The UI indicates that earlier or missed punches are unconfirmed.
 Correct a clock offset above five minutes before relying on punch times.
 
+### One-time MB20 option check
+
+Build 12 checks a fixed list of PUSH and HTTPS hints once after the initial
+attendance check on the existing, permitted MB20. It also needs a request
+from the approved station's startup response. There is no remote option
+selector, write, firmware change or activation. The SDK runs in the existing
+isolated worker with a five-second read budget and a separate hang timeout.
+Only categorical observations leave that worker. The encrypted queue retries
+the report after attendance, without changing punch receipts or health.
+Missing fields are inconclusive. Even a complete response does not confirm
+ADMS licensing, server reachability or secure delivery.
+
 ### Recovering missed punches on the pilot station
 
 Build 11 accepts a separate `-ResumePermitFile` bound to the original pairing
@@ -154,7 +166,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.11. Product version and optional
+The signed Windows file version is 1.0.1.12. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
