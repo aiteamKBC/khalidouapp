@@ -58,11 +58,11 @@ TESTS = [
 ]
 DRAFT = ("NEW1", "Team communication", "التواصل في الفريق")
 TEAMS = {"c": "Marketing", "d": "Admissions", "e": "Finance", "solo": "Legal"}
-# key, name, teams
+# key, name, teams. Nobody here may share a name, email or code with seed_houses.py: both can be in one database.
 PEOPLE = [
-    ("nour", "Nour Nabil", ["a"]), ("tarek", "Tarek Taha", ["b"]), ("mona", "Mona Magdy", ["b"]),
-    ("salma", "Salma Said", ["c"]), ("youssef", "Youssef Yehia", ["c"]), ("hady", "Hady Hassan", ["c"]),
-    ("rana", "Rana Ragab", ["d"]), ("karim", "Karim Kamal", ["d"]), ("farah", "Farah Fathy", ["d"]),
+    ("nour", "Noha Nagy", ["a"]), ("tarek", "Tamer Talaat", ["b"]), ("mona", "Mai Mostafa", ["b"]),
+    ("salma", "Sahar Said", ["c"]), ("youssef", "Youssef Yehia", ["c"]), ("hady", "Hady Hassan", ["c"]),
+    ("rana", "Rana Ragab", ["d"]), ("karim", "Kamal Kandil", ["d"]), ("farah", "Farah Fathy", ["d"]),
     ("amir", "Amir Adly", ["e"]), ("dalia", "Dalia Diab", ["e"]), ("sole", "Sole Solo", ["solo"]),
     ("two", "Tala Twoteams", ["c", "d"]), ("both", "Basel Both", ["b", "e"]), ("none", "Nada Noteam", []),
 ]
@@ -177,8 +177,8 @@ def main() -> None:
         people = {key: UUID(value["id"]) for key, value in seed["employees"].items() if key != "archive"}
         emails = {key: value["email"] for key, value in seed["employees"].items()}
         for index, (key, name, member_of) in enumerate(PEOPLE):
-            person = Employee(company_id=company_id, name=name, email=f"{key}@e2e.example.com",
-                              employee_code=f"E2E-1{index:02d}", job_title="Specialist", status="active",
+            person = Employee(company_id=company_id, name=name, email=f"q-{key}@e2e.example.com",
+                              employee_code=f"E2E-Q{index:02d}", job_title="Specialist", status="active",
                               timezone="Africa/Cairo", portal_password_hash=password,
                               start_date=date(now.year - 1, 1, 1))
             db.add(person)
@@ -282,7 +282,7 @@ def rebuild(factory, company_id) -> None:
         for model in (AssessmentPeriodFigure, AssessmentPeriodParticipation, AssessmentPeriodScore, AssessmentPeriod):
             db.query(model).filter(model.company_id == company_id).delete()
         # Answers took milliseconds here; give them a believable duration except one person's.
-        rushed = db.scalar(select(Employee.id).where(Employee.company_id == company_id, Employee.name == "Mona Magdy"))
+        rushed = db.scalar(select(Employee.id).where(Employee.company_id == company_id, Employee.name == "Mai Mostafa"))
         for row in db.scalars(select(HciAssignment).where(
                 HciAssignment.company_id == company_id, HciAssignment.submitted_at.is_not(None))):
             if row.employee_id != rushed:

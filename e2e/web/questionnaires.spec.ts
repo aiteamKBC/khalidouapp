@@ -179,7 +179,7 @@ test("phase 3: insights show averages and never a person; a leader is refused", 
   const data = await hr.get(`/assessments/company-insights?period=${month()}&compare=${month(-1)}`);
   const text = JSON.stringify(data);
   for (const person of Object.values(extra.people)) expect(text).not.toContain(person.id);
-  for (const name of ["Nour Nabil", "Sole Solo", "Hady Hassan"]) expect(text).not.toContain(name);
+  for (const name of ["Noha Nagy", "Sole Solo", "Hady Hassan"]) expect(text).not.toContain(name);
   expect(data.tests.map((row: { code: string }) => row.code).sort()).toEqual(["HRE", "JSQ", "OJ", "PEOU", "PU", "SS", "TI"]);
   // A team of one is shown and labelled, not hidden.
   const solo = Object.values(data.by_team[extra.teams.solo]) as { count: number; small: boolean }[];
@@ -193,7 +193,7 @@ test("phase 3: insights show averages and never a person; a leader is refused", 
   for (const name of ["Participation", "Average by month", "Teams by dimension", "Actions", "AI reading of the month"])
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page.getByText("A steady picture with a clear change in two topics.")).toBeVisible();
-  for (const name of ["Nour Nabil", "Sole Solo"]) await expect(page.locator("main")).not.toContainText(name);
+  for (const name of ["Noha Nagy", "Sole Solo"]) await expect(page.locator("main")).not.toContainText(name);
   await shot(page, "p3-insights");
   await page.getByText("Monthly anonymous survey", { exact: true }).first().click();
   await expect(page).toHaveURL(/survey/);
@@ -277,7 +277,7 @@ test("phase 6: the month report is one PDF without any person", async ({ page })
   const { pdfPageTexts } = await import("../fixtures/pdf.ts");
   const text = pdfPageTexts(file).join("\n");
   expect(text).toContain("Recognition");
-  for (const name of ["Nour Nabil", "Sole Solo", "Hady Hassan", "Dina Day"]) expect(text).not.toContain(name);
+  for (const name of ["Noha Nagy", "Sole Solo", "Hady Hassan", "Dina Day"]) expect(text).not.toContain(name);
 });
 
 test("phase 7: AI features show what is set up, by setting name only", async ({ page }) => {
