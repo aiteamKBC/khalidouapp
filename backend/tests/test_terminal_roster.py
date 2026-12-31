@@ -181,6 +181,65 @@ def test_replace_grant_and_link_only_on_explicit_action(office):
 PAIR = "/api/v1/terminal-pair"
 
 
+def test_capability_report_is_private_station_scoped_and_idempotent(office):
+    from app.models import AuditLog
+
+    client, db, admin = office
+    setup_review(office)
+    pending = client.post(PAIR + "/start", json={"terminal_tag": "b" * 64}).json()["data"]
+    headers = {"X-Khaliduo-Station": pending["token"]}
+    report = dict(
+        build="1.0.1.12",
+        result="complete",
+        model_read="verified",
+        push_version="reported",
+        push_flag="unknown",
+        server_type="zero",
+        server_port="configured",
+        https_flag="off",
+    )
+
+    def send(**fields):
+        return client.post(PAIR + "/capabilities", headers=headers, json={**report, **fields})
+
+    def status(receipts):
+        return client.post(
+            PAIR + "/status",
+            headers=headers,
+            json={"mode": "checked", "include_receipts": receipts},
+        ).json()["data"]
+
+    assert send().status_code == 403
+    assert (
+        client.post(PAIR + "/approve", json={"device_number": pending["device_number"]}).status_code
+        == 200
+    )
+    pair = db.query(TerminalPair).one()
+    assert "check_mb20_build12" not in status(False)
+    assert status(True)["check_mb20_build12"] is True
+    assert client.post(PAIR + "/capabilities", json=report).status_code == 403
+    assert send(server_address="example.invalid").status_code == 422
+    assert send(push_version="arbitrary").status_code == 422
+    assert send(build="1.0.1.11").status_code == 422
+    db.refresh(pair)
+    previous = pair.last_seen, pair.mode, pair.last_delivery_at
+    first = send()
+    assert first.json()["data"] == {"recorded": True}
+    assert "no-store" in first.headers["cache-control"]
+    assert send(push_flag="on").json()["data"] == {"recorded": True}
+    db.refresh(pair)
+    assert (pair.last_seen, pair.mode, pair.last_delivery_at) == previous
+    row = db.query(AuditLog).filter_by(action="terminal_capabilities_build12").one()
+    assert row.company_id == admin.company_id and row.entity_id == pair.id
+    assert row.admin_user_id is None and row.details == report
+    assert status(True)["check_mb20_build12"] is False
+    assert db.query(TerminalEvent).count() == 0
+    assert (
+        client.post(PAIR + "/disconnect", json={"connection_id": str(pair.id)}).status_code == 200
+    )
+    assert send().status_code == 403
+
+
 def test_device_approval_directory_and_revocation(office, monkeypatch):
     from app.services import terminal_pairs
 

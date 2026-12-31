@@ -39,6 +39,19 @@ class Status(Strict):
     ]
 
 
+class CapabilityReport(Strict):
+    """Only normalized observations, never arbitrary option names or values."""
+
+    build: Literal["1.0.1.12"]
+    result: Literal["complete", "partial", "interrupted"]
+    model_read: Literal["verified", "unknown"]
+    push_version: Literal["reported", "unknown"]
+    push_flag: Literal["on", "off", "unknown"]
+    server_type: Literal["zero", "other", "unknown"]
+    server_port: Literal["configured", "zero", "unknown"]
+    https_flag: Literal["on", "off", "unknown"]
+
+
 class Punch(Strict):
     number: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     occurred_at: datetime
@@ -88,6 +101,11 @@ def status(payload: Status, db: Database, token: Token):
     return success_response(
         data=terminal_pairs.status(db, token, payload.mode, payload.include_receipts)
     )
+
+
+@router.post("/capabilities")
+def capabilities(payload: CapabilityReport, db: Database, token: Token):
+    return success_response(data=terminal_pairs.capabilities(db, token, payload.model_dump()))
 
 
 @router.post("/directory")
