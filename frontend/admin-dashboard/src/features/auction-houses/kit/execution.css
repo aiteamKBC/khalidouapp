@@ -146,3 +146,90 @@
 .task-journal button:disabled {
   opacity: 0.55;
 }
+
+.brief-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 16px 0;
+  margin: 14px 0;
+  padding-block: 16px;
+  border-block: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.brief-metrics > div {
+  padding-inline: 12px;
+}
+.brief-metrics dt {
+  font-size: 13px;
+  font-weight: 500;
+}
+.brief-metrics dd {
+  margin: 3px 0;
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.brief-filter,
+.ah .delivery-stars {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.brief-filter input,
+.brief-filter button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.brief-filter [aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 700;
+}
+.ah .delivery-stars button {
+  font-size: 27px;
+  line-height: 38px;
+  min-width: 38px;
+  color: var(--ah-muted);
+  border-radius: 8px;
+}
+.ah .delivery-stars button[data-filled="true"] {
+  color: var(--ah-solid);
+  background: var(--ah-hover);
+}
+.ah .delivery-stars button:last-child {
+  font-size: 14px;
+  padding-inline: 10px;
+}
+
+.ah .batch-review {
+  min-width: 0;
+}
+.ah .brief-item {
+  display: grid;
+  gap: 10px;
+  background: var(--ah-surface);
+  border: 1px solid var(--ah-line);
+  padding: 16px;
+  border-radius: 12px;
+}
+.ah .brief-item label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  min-width: 0;
+}
+.ah .brief-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.ah .brief-item textarea.input {
+  min-height: 68px;
+  height: auto;
+  resize: vertical;
+}

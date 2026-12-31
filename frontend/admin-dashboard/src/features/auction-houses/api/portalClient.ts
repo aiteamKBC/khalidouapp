@@ -81,8 +81,10 @@ export function portalClient(token: string): EmployeeClient {
       return call<AuctionDetail>(auction(id, "/bid"), "POST", body, 600_000);
     },
     taskBalance: () => call<{ balance: number }>("/task-balance"),
-    workHistory: (offset) =>
-      call<import("../model/plan").WorkHistory>(`/task-history?offset=${offset}`),
+    workHistory: (offset, period) =>
+      call<import("../model/plan").WorkHistory>(
+        `/task-history?offset=${offset}${period && period !== "all" ? "&period=" + encodeURIComponent(period) : ""}`,
+      ),
     teammates: (id, search) =>
       call<{ id: string; name: string }[]>(auction(id, "/teammates?search=" + part(search))),
     respondToTeam: (id, invite, accept) =>

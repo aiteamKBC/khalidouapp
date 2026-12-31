@@ -126,6 +126,25 @@ def _run_auction_rounds() -> None:
         run_due(db)
 
 
+def _prepare_briefs() -> None:
+    from datetime import UTC, datetime
+
+    from app.services.auction_brief import prepare
+
+    with get_sessionmaker()() as db:
+        prepare(db, datetime.now(UTC))
+
+
+async def task_brief_worker() -> None:
+    await asyncio.sleep(15)
+    while True:
+        try:
+            await asyncio.to_thread(_prepare_briefs)
+        except Exception as error:
+            logger.error("Weekly brief unavailable (%s)", type(error).__name__)
+        await asyncio.sleep(1800)
+
+
 async def auction_rounds_worker() -> None:
     """Spec 023: close auctions whose time has passed and remind before closing. Every API
     process runs it; ``run_due`` locks each auction, so only one of them handles it."""
@@ -208,6 +227,8 @@ async def lifespan(_: FastAPI):
         tasks.append(asyncio.create_task(attendance_refresh_worker()))
     if settings.auction_houses_enabled:
         tasks.append(asyncio.create_task(auction_rounds_worker()))
+        if settings.app_env.lower() == "production":
+            tasks.append(asyncio.create_task(task_brief_worker()))
     try:
         yield
     finally:

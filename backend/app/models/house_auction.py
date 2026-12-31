@@ -189,3 +189,18 @@ class TaskDraftSlot(Base):
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     cost_micros: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class TaskWeeklyBrief(Base):
+    """One frozen house snapshot per closed Cairo week. No personal data."""
+    __tablename__ = "task_weekly_briefs"
+
+    house_id: Mapped[UUID] = mapped_column(
+        ForeignKey("auction_houses.id", ondelete="CASCADE"), primary_key=True
+    )
+    week_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    completed: Mapped[int] = mapped_column(Integer)
+    changes: Mapped[int] = mapped_column(Integer)
+    handed_in: Mapped[int] = mapped_column(Integer)
+    advice: Mapped[str | None] = mapped_column(String(20), nullable=True)

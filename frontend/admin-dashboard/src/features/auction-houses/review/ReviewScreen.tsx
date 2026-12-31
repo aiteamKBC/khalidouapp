@@ -609,6 +609,37 @@ function Work({
             ))}
         </Part>
       )}
+      {last && work.can.accept && (
+        <Part title={t("Delivery quality · optional", "جودة التسليم · اختياري")}>
+          <div
+            className="delivery-stars"
+            role="group"
+            aria-label={t("Delivery quality", "جودة التسليم")}
+          >
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                type="button"
+                key={n}
+                aria-label={t(`${n} out of 5`, `${n} من ٥`)}
+                aria-pressed={verdict.quality === n}
+                data-filled={n <= (verdict.quality ?? 0)}
+                onClick={() => set({ quality: n })}
+              >
+                {n <= (verdict.quality ?? 0) ? "★" : "☆"}
+              </button>
+            ))}
+            <button type="button" onClick={() => set({ quality: 0 })}>
+              {t("Clear", "مسح")}
+            </button>
+          </div>
+          <small>
+            {t(
+              "One rating for the delivery. No impact on points.",
+              "تقييم واحد للتسليم كله، لا يغير النقاط.",
+            )}
+          </small>
+        </Part>
+      )}
       {last && work.can.accept && (work.bonus || work.creativity !== "off") && (
         <Part title={work.bonus ? t("Bonus", "المكافأة") : t("Creativity", "الإبداع")}>
           {work.creativity !== "off" && (

@@ -37,6 +37,7 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     estimated_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
     execution_mode: Mapped[str | None] = mapped_column(String(8), nullable=True)
     labels: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     priority: Mapped[str] = mapped_column(String(20), nullable=False, default="medium", index=True)

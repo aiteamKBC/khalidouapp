@@ -360,13 +360,21 @@ export function PersonField({
                 )
               ) : (
                 <>
-                  {member.open_tasks === 0
+                  {(member.workload?.open ?? member.open_tasks) === 0
                     ? t("No open tasks", "لا مهام مفتوحة")
                     : count(
-                        member.open_tasks,
+                        member.workload?.open ?? member.open_tasks,
                         ["open task", "open tasks"],
                         ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"],
                       )}
+                  {member.workload && member.workload.sized > 0 && (
+                    <strong>
+                      {t(
+                        ` · Size ${member.workload.weight} across ${member.workload.sized} estimated`,
+                        ` · حجم ${member.workload.weight} لعدد ${member.workload.sized} بتقدير`,
+                      )}
+                    </strong>
+                  )}
                   {member.id === holderId && t(", holds this task now", "، ينفّذ هذه المهمة الآن")}
                   {member.banned &&
                     t(

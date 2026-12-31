@@ -54,6 +54,9 @@ export function suggested(scores: Record<string, number>, steps: number) {
   );
 }
 
+export type BatchSuggestion = Pick<Preview, "reservations" | "cost_micros"> & {
+  drafts: Omit<Preview, "reservations" | "cost_micros">[];
+};
 export type Preview = {
   title: string;
   description: string;
@@ -74,7 +77,10 @@ export type Preview = {
 };
 
 /** Do not guess a colleague from a partial name. Never accept model-provided IDs. */
-export function previewTeam(draft: Preview, people: Option[]) {
+export function previewTeam(
+  draft: Pick<Preview, "lead" | "lead_job" | "participants">,
+  people: Option[],
+) {
   const match = (name: string) => {
     const ids = people.filter((row) => row.name.trim().toLowerCase() === name.trim().toLowerCase());
     return ids.length === 1 ? ids[0]!.id : "";
@@ -82,8 +88,8 @@ export function previewTeam(draft: Preview, people: Option[]) {
   return {
     lead: match(draft.lead) || null,
     crew: {
-      lead_job: draft.lead_job,
-      members: draft.participants.map((p) => ({
+      lead_job: draft.lead_job ?? "",
+      members: (draft.participants ?? []).map((p) => ({
         employee_id: match(p.name),
         job: p.job,
         percent: p.percent ?? 0,
@@ -99,7 +105,37 @@ export type HistoryFilter = {
   period?: string;
   offset: number;
 };
+export type Brief = {
+  start: string;
+  through: string;
+  next: number | null;
+  houses: {
+    id: string;
+    en: string;
+    ar: string;
+    open: number;
+    late: number;
+    review: number;
+    week: {
+      submitted: number;
+      approved: number;
+      changes: number;
+      advice: "criteria" | "review" | "plan" | null;
+    } | null;
+  }[];
+};
 export type WorkHistory = {
+  summary?: {
+    completed: number;
+    earned: number;
+    withheld: boolean;
+    quality: number | null;
+    rated: number;
+    dated: number;
+    on_time: number;
+    changes: number;
+    reworked: number;
+  };
   items: {
     id: string;
     task_id: string;
@@ -112,6 +148,11 @@ export type WorkHistory = {
     lead: string | null;
     job: string | null;
     points: number | null;
+    estimated_points?: number | null;
+    agreed_points?: number | null;
+    on_time?: boolean | null;
+    changes?: number;
+    quality_stars?: number | null;
     can_open: boolean;
   }[];
   total: number;
@@ -120,3 +161,12 @@ export type WorkHistory = {
   teams: string[];
   next: number | null;
 };
+
+export function currentMonth() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    timeZone: "Africa/Cairo",
+  }).formatToParts(new Date());
+  return ["year", "month"].map((unit) => parts.find((part) => part.type === unit)?.value).join("-");
+}

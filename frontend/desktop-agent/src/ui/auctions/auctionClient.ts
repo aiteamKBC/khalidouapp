@@ -95,7 +95,7 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
       return open(await host.auctionSendBid({ taskId: id, bid, files: await readAll(files) })) as AuctionDetail;
     },
     taskBalance:()=>call<{balance:number}>("GET","/task-balance"),
-    workHistory:(offset)=>call<import("../../../../admin-dashboard/src/features/auction-houses/model/plan").WorkHistory>("GET",`/task-history?offset=${offset}`),
+    workHistory: (offset, period)=>call<import("../../../../admin-dashboard/src/features/auction-houses/model/plan").WorkHistory>("GET",`/task-history?offset=${offset}${period && period !== "all" ? "&period=" + encodeURIComponent(period) : ""}`),
     teammates: (id, search) => call<{id:string; name:string}[]>("GET", `/auctions/${id}/teammates?search=${encodeURIComponent(search)}`),
     respondToTeam: (id, invite, accept) => call<AuctionDetail>("POST", `/auctions/${id}/invitations/${invite}`, { accept }),
     withdrawBid: (id) => call<AuctionDetail>("POST", `/auctions/${id}/withdraw`, {}),

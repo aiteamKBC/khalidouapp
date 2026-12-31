@@ -35,6 +35,7 @@ from app.models import (
 from app.schemas.auction_houses import (
     Assignment,
     HouseTaskCreate,
+    TaskBatchCreate,
     HouseTaskUpdate,
     MetricScore,
 )
@@ -447,6 +448,7 @@ def create(
         house_id=house.id,
         name=body.title,
         execution_mode=body.execution_mode,
+        estimated_points=body.estimated_points,
         creation_token=body.creation_token,
         description=body.description or None,
         status="active",
@@ -711,3 +713,17 @@ def start_if_held(db: Session, employee: Employee, task: Task) -> bool:
         return False
     _move(db, employee, task, column_for(values["board.columns"], WORKING, None))
     return True
+
+
+def create_batch(db: Session, admin: AdminUser, house_id: UUID, body: TaskBatchCreate) -> dict:
+    """One house, one transaction, including the notifications. No uploads or changed rules."""
+    created = []
+    for position, item in enumerate(body.tasks, 1):
+        try:
+            created.append(str(create(db, admin, house_id, item, [], [])))
+        except ApiError as error:
+            db.rollback()
+            raise ApiError(error.code, error.message, error.status_code,
+                           {**error.details, "position": position}) from None
+    db.commit()
+    return {"ids": created}

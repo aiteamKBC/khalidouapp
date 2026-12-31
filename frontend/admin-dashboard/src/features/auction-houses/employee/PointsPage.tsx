@@ -1,4 +1,5 @@
-import { HistoryTable } from "../kit/WorkHistory";
+import { currentMonth } from "../model/plan";
+import { HistoryTable, MonthPicker } from "../kit/WorkHistory";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, Count } from "../kit/hero";
 import { useText } from "../kit/i18n";
@@ -186,6 +187,7 @@ function MyHistory({
 }) {
   const { t } = useText();
   const [offset, page] = useState(0);
+  const [month, change] = useState(currentMonth);
   const [data, show] = useState<import("../model/plan").WorkHistory | null>(null);
   const [error, fail] = useState(false);
   const [attempt, retry] = useState(0);
@@ -193,7 +195,7 @@ function MyHistory({
     let live = true;
     show(null);
     fail(false);
-    client.workHistory(offset).then(
+    client.workHistory(offset, month).then(
       (answer) => {
         if (live) show(answer);
       },
@@ -204,7 +206,7 @@ function MyHistory({
     return () => {
       live = false;
     };
-  }, [client, offset, attempt]);
+  }, [client, offset, attempt, month]);
   if (error)
     return (
       <button type="button" onClick={() => retry((n) => n + 1)}>
@@ -212,17 +214,27 @@ function MyHistory({
       </button>
     );
   return data ? (
-    <HistoryTable
-      data={data}
-      page={page}
-      offset={offset}
-      ar={t("en", "ar") === "ar"}
-      link={(id, title) => (
-        <button type="button" onClick={() => openTask(id)}>
-          {title}
-        </button>
-      )}
-    />
+    <>
+      <MonthPicker
+        value={month}
+        onChange={(v) => {
+          page(0);
+          change(v);
+        }}
+        ar={t("en", "ar") === "ar"}
+      />
+      <HistoryTable
+        data={data}
+        page={page}
+        offset={offset}
+        ar={t("en", "ar") === "ar"}
+        link={(id, title) => (
+          <button type="button" onClick={() => openTask(id)}>
+            {title}
+          </button>
+        )}
+      />
+    </>
   ) : (
     <p role="status">{t("Loading history…", "جاري تحميل السجل…")}</p>
   );

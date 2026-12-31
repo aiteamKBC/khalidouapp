@@ -239,6 +239,8 @@ def _lock_turn(db: Session, actor: Actor, task_id: UUID, *, accepting: bool = Fa
 
 
 def _check_named_step(body: AcceptWork) -> None:
+    if body.quality_stars is not None:
+        raise ApiError("NOT_LAST_STEP", "Only the final reviewer can rate delivery.", 422)
     if body.bonus_percent or body.bonus_reason or body.creative:
         raise ApiError(
             "NOT_LAST_STEP",
@@ -311,6 +313,7 @@ def _post(
         bonus_reason=(body.bonus_reason or None) if body.bonus_percent else None,
         creative=body.creative,
     )
+    award.quality_stars = body.quality_stars
     turn.step.state, turn.step.decided_at = ACCEPTED, now
     turn.step.decided_by_admin_id = admin.id
     turn.submission.state, turn.submission.decided_at = ACCEPTED, now

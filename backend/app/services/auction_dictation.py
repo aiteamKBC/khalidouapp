@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.models import AdminUser
-from app.schemas.auction_houses import TaskDictation, TaskSuggestion
+from app.schemas.auction_houses import TaskBatchSuggestion, TaskDictation, TaskSuggestion
 from app.core.config import settings
 from app.models.house_auction import TaskDraftSlot
 from app.services.auction_scope import get_managed_house
@@ -34,7 +34,7 @@ Use unspecified if method or execution was not stated. Do not promise or perform
 
 # Per API key, across all workers. A failed or unanswered request keeps its reservation.
 # No retry or fallback to the assessment key. At $0.10/1M input and $0.50/1M output,
-# 12,000 input tokens plus 1,400 output tokens cost at most $0.0019 at standard rates.
+# 12,000 input tokens plus 2,200 output tokens cost at most $0.0023 at standard rates.
 # Reserve $0.0025 and stop after 800 reservations per Cairo calendar month.
 MAX_SLOTS = 800
 MODEL = "gpt-6-luna"
@@ -67,10 +67,22 @@ def _reserve(db: Session, company_id: UUID, request_id: UUID, month: str) -> int
 
 
 def _generate(text: str, today: str) -> tuple[TaskSuggestion, int]:
+    return _request(PROMPT, text, today, TaskSuggestion)
+
+
+def _batch(text: str, today: str) -> tuple[TaskBatchSuggestion, int]:
+    prompt = PROMPT.replace("one task draft", "one to five distinct task drafts in drafts")
+    prompt += (
+        " Keep one entry per requested deliverable, in order, maximum 5. Do not pad to five."
+        " Be concise: under 250 tokens each. Only include nonempty optional fields."
+        " Use at most two short checklist items each. Do not assign by guesswork."
+    )
+    return _request(prompt, text, today, TaskBatchSuggestion, 2200)
+
+
+def _request(prompt, text, today, schema, limit=1400):
     instructions = (
-        PROMPT
-        + f" Today in Cairo is {today}. JSON schema: "
-        + str(TaskSuggestion.model_json_schema())
+        prompt + f" Today in Cairo is {today}. JSON schema: " + str(schema.model_json_schema())
     )
     if len((instructions + text).encode("utf-8")) > 11000:
         raise ApiError("DRAFT_TOO_LONG", "Shorten the description.", 422)
@@ -83,7 +95,7 @@ def _generate(text: str, today: str) -> tuple[TaskSuggestion, int]:
                 "reasoning_effort": "none",
                 "store": False,
                 "response_format": {"type": "json_object"},
-                "max_completion_tokens": 1400,
+                "max_completion_tokens": limit,
                 "messages": [
                     {"role": "system", "content": instructions},
                     {"role": "user", "content": text},
@@ -95,7 +107,7 @@ def _generate(text: str, today: str) -> tuple[TaskSuggestion, int]:
         content = data["choices"][0]["message"]["content"]
         usage = data["usage"]
         amount = (int(usage["prompt_tokens"]) + 5 * int(usage["completion_tokens"]) + 9) // 10
-        return TaskSuggestion.model_validate_json(content), amount
+        return schema.model_validate_json(content), amount
 
 
 def suggest(db: Session, admin: AdminUser, house_id: UUID, body: TaskDictation) -> dict:
@@ -108,7 +120,7 @@ def suggest(db: Session, admin: AdminUser, house_id: UUID, body: TaskDictation) 
     company = admin.company_id
     slot = _reserve(db, company, body.request_id, today[:7])
     try:
-        draft, micros = _generate(body.text, today)
+        draft, micros = (_batch if body.batch else _generate)(body.text, today)
     except (httpx.HTTPError, ValidationError, KeyError, IndexError, ValueError, TypeError):
         raise ApiError(
             "DRAFT_UNAVAILABLE", "Keep your text and fill in the form or retry.", 503

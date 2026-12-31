@@ -63,6 +63,7 @@ REVISIONS = [
     "20270103_000101",  # own sign-in
     "20270104_000102",  # requests for work
     "20270105_000103",  # agreed team execution
+    "20270106_000104",  # estimates, quality and weekly brief
 ]
 HEAD = REVISIONS[-1]
 

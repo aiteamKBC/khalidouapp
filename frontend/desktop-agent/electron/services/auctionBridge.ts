@@ -104,7 +104,7 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["GET", `/requests/${ID}`],
     ["POST", `/requests/${ID}/(withdraw|accept|refuse)`],
     ["GET", "/task-balance"],
-    ["GET", "/task-history\\?offset=[0-9]{1,6}"],
+    ["GET", "/task-history\\?offset=[0-9]{1,6}(?:&period=[0-9]{4}-(?:0[1-9]|1[0-2]))?"],
     ["GET", "/points"],
     ["GET", `/points/history(\\?before=${MARK})?`],
     ["GET", `/leaderboard${OVER}`],

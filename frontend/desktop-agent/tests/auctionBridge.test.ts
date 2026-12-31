@@ -242,6 +242,10 @@ test("a bid is rebuilt from its own fields and its files are bounded", () => {
   assert.equal(checkAuctionBid({...input,bid:{...bid,points:12,crew:{...crew,members:[{...member,percent:120}]}}}),null);
   assert.equal(checkAuctionCall({method:"GET",path:"/task-history?offset=0&employee_id="+item}),null);
   assert.ok(checkAuctionCall({method:"GET",path:"/task-history?offset=25"}));
+  assert.ok(checkAuctionCall({method:"GET",path:"/task-history?offset=25&period=2026-12"}));
+  for (const period of ["2026-13", "2026-01&employee_id="+item, "2026", "all&house=1"]) {
+    assert.equal(checkAuctionCall({method:"GET",path:"/task-history?offset=0&period="+period}),null);
+  }
   assert.deepEqual(checkAuctionBid({ ...input, bid: { ...bid, employee_id: item } }), { taskId: task, bid, files: [{ ...file, name: "work.pdf" }] });
   assert.deepEqual(checkAuctionBid({ ...input, files: [] })?.files, []);
   assert.equal(checkAuctionBid({ ...input, files: Array(MAX_BID_FILES).fill(file) })?.files.length, MAX_BID_FILES);

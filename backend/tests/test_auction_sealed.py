@@ -558,6 +558,7 @@ REQUESTS = [
 DASHBOARD = [
     ("GET", "/task-balance/{employee_id}", None),
     ("GET", "/task-history", None),
+    ("GET", "/task-brief", None),
     ("GET", "/status", None),
     ("GET", "", None),
     ("POST", "", None),
@@ -578,6 +579,7 @@ DASHBOARD = [
     ("GET", "/{house_id}/columns/{column_id}", None),
     ("GET", "/{house_id}/form", None),
     ("POST", "/{house_id}/task-draft", None),
+    ("POST", "/{house_id}/task-batch", None),
     ("POST", "/{house_id}/tasks", None),
     ("GET", "/{house_id}/routines", None),
     ("GET", "/routines/{routine_id}", None),
