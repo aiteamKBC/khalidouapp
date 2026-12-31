@@ -68,14 +68,18 @@ def page(
     at = func.coalesce(TaskAward.posted_at, TaskAward.failed_at, TaskAward.created_at)
     if cal.month is not None:
         filters.extend([at >= cal.start(cal.month), at < cal.start(cal.month + 1)])
-    returned = exists().where(
-        TaskSubmission.award_id == TaskAward.id, TaskSubmission.state == "returned"
+    last_reply = (
+        select(TaskSubmission.state)
+        .where(TaskSubmission.award_id == TaskAward.id)
+        .order_by(TaskSubmission.revision.desc())
+        .limit(1)
+        .scalar_subquery()
     )
     phase = case(
         (TaskAward.posted_at.is_not(None), "done"),
         (TaskAward.failed_at.is_not(None), "failed"),
         (Task.status != "active", "archived"),
-        (returned, "returned"),
+        (last_reply == "returned", "returned"),
         else_=Task.stage,
     )
 

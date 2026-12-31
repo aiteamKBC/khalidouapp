@@ -249,3 +249,35 @@ def test_pending_team_does_not_force_nonlowest_reason(h):
     data(send_bid(h, task, key="solo", points=5))
     close(h, task)
     data(award(h, task, "solo"))
+
+
+def test_newest_revision_takes_precedence(h):
+    from auction_world import open_ticket, on_ticket
+
+    task = give(h, points=26, execution_mode="solo")
+
+    def phases():
+        return data(portal(h, "GET", "/task-history", key="visible"))["counts"]
+
+    data(hand_in(h, task))
+    data(open_ticket(h, task))
+    assert phases() == {"returned": 1}
+    data(on_ticket(h, task, "close"))
+    data(hand_in(h, task))
+    assert phases() == {"submitted": 1}
+    data(accept(h, task))
+    assert phases() == {"done": 1}
+
+
+def test_result_notice_for_other_team(h):
+    team = crew(h)
+    add_person(h, "other")
+    task = sale(h, "either")
+    data(send_bid(h, task, points=25, crew=team))
+    for key in ["ada", "bob"]:
+        (invite,) = auction(h, task, key)["invitations"]
+        data(reply(h, task, key, invite["id"]))
+    data(send_bid(h, task, key="other", points=20))
+    close(h, task)
+    data(award(h, task, "other"))
+    assert sorted(told(h, "house_bid_lost")) == ["ada", "bob", "visible"]

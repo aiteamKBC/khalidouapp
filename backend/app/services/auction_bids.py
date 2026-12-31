@@ -664,4 +664,14 @@ def withdraw(db: Session, employee: Employee, task_id: UUID) -> None:
     if not task_values(db, task)["auction.allow_withdrawal"]:
         raise ApiError("WITHDRAWAL_OFF", "Bids in this auction are final.", 409)
     bid.state, bid.withdrawn_at = WITHDRAWN, now
+    if bid.lead_job:
+        from app.services.auction_task_notices import tell_many
+
+        tell_many(
+            db, task, kind="house_bid_reply", key=f"withdrawn:{bid.id}",
+            employee_ids=auction_plans.concluded_members(db, [bid]),
+            title=("Team bid withdrawn", "تم سحب عرض الفريق"),
+            message=("The lead withdrew the bid. You are no longer committed to it.",
+                     "سحب المسؤول العرض. انتهى ارتباطك به."),
+        )
     db.flush()

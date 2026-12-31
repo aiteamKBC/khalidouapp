@@ -270,6 +270,19 @@ def reply(
     db.flush()
 
 
+def concluded_members(db: Session, bids: Sequence[HouseBid]) -> set[UUID]:
+    ids = [bid.id for bid in bids if bid.lead_job]
+    if not ids:
+        return set()
+    return set(
+        db.scalars(
+            select(BidParticipant.employee_id).where(
+                BidParticipant.bid_id.in_(ids), BidParticipant.state == "accepted"
+            )
+        )
+    )
+
+
 def award_team(
     db: Session,
     admin: AdminUser,

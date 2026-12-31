@@ -581,7 +581,8 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         )
     refuse_unlinked_people(db, house, [winner.id])
     choice_reason, limit_reason = _reasons(db, house, task, bid, lower_exists, body, values)
-    others = [one.employee_id for one in standing if one.id != bid.id]
+    losing = [one for one in standing if one.id != bid.id]
+    others = {one.employee_id for one in losing} | auction_plans.concluded_members(db, losing)
     db.execute(
         update(HouseBid)
         .where(HouseBid.auction_id == round_.id, HouseBid.state == SENT, HouseBid.id != bid.id)
