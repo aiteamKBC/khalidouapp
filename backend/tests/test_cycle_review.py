@@ -237,11 +237,11 @@ def test_personal_cycle_is_private_scoped_and_matches_the_admin_days():
         with TestClient(app) as client:
             response = client.get(
                 "/employee-portal/monitoring",
-                params={"day": "2026-12-30", "employee_id": str(b.id)},
+                params={"day": "2026-12-30", "employee_id": str(b.id), "details": "true"},
             )
             assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
             info = response.json()["data"]
-            assert set(info) == {"start", "end", "days", "totals"}
+            assert set(info) == {"start", "end", "days", "totals", "review", "deduction_amounts"}
             assert (info["start"], info["end"]) == ("2026-12-26", "2027-01-25")
             assert len(info["days"]) == 31
             assert info["days"][4]["first_punch"] == "2026-12-30T09:02:00"
@@ -249,29 +249,32 @@ def test_personal_cycle_is_private_scoped_and_matches_the_admin_days():
             assert not any(
                 word in str(info)
                 for word in (
-                    "review",
+                    "payroll_run",
                     "salary",
                     "comparison",
                     "teams",
                     "job",
-                    "deduction",
+                    "calculation_snapshot",
                     str(a.id),
                     str(b.id),
                 )
             )
             assert sum("terminal_events" in q for q in statements) == 1 and len(statements) < 40
-            assert not any("salary_amount" in q or "payroll_entries" in q for q in statements)
+            assert not any("salary_amount" in q for q in statements)
+            assert info["review"] == sorted({item for d in info["days"] for item in d["review"]})
             assert not db.new and not db.dirty
             assert client.get("/employee-portal/monitoring?day=bad").status_code == 422
             app.dependency_overrides[get_current_employee] = lambda: b
             own = client.get("/employee-portal/monitoring?day=2026-12-30").json()["data"]
             assert own["days"][4]["punch_count"] == 1
+            assert set(own) == {"start", "end", "days", "totals"}
+            assert "deductions" not in own["totals"] and all("review" not in d for d in own["days"])
             assert own["days"][4]["first_punch"] == "2026-12-30T09:00:00"
-        earlier = personal_cycle(db, a, date(2026, 8, 25))
+        earlier = personal_cycle(db, a, date(2026, 8, 25), details=True)
         row = cycle_page(db, admin, date(2026, 7, 26), date(2026, 8, 25), selected=[a.id])["rows"][
             0
         ]
-        assert earlier["totals"] == {k: v for k, v in row["totals"].items() if k != "deductions"}
+        assert earlier["totals"] == row["totals"]
         assert earlier["totals"]["paid_leave"] == 2
         for day, source in zip(earlier["days"], row["days"], strict=True):
             assert day["first_punch"] is None
@@ -506,6 +509,15 @@ def test_cycle_deductions_are_scoped_frozen_and_exported_as_numbers():
 
         row = read()
         assert row["totals"]["deductions"] == 1.5
+        from app.services.personal_cycle import personal_cycle
+
+        personal = personal_cycle(db, person, first, details=True)
+        assert [
+            d["deduction"]["amount"]
+            for d in personal["days"]
+            if first.isoformat() <= d["date"] <= last.isoformat()
+        ] == [150, 300]
+        assert "reason" not in str(personal) and "salary" not in str(personal)
         assert row["deduction_amounts"] == {"EGP": 450}
         assert [d["deduction"]["amount"] for d in row["days"]] == [150, 300]
         assert row["days"][0]["deduction"]["frozen"] is False

@@ -67,7 +67,7 @@ function ReviewPage() {
     employee_id?: string;
     label: string;
   }>();
-  const [ledger, showLedger] = useState(false);
+  const [ledger, showLedger] = useState<"dashboard" | "ledger" | false>(false);
   const paused = Boolean(ledger || choosing || decision || editing || resolving);
   useEffect(() => {
     if (paused || !data?.connection?.directory_at) return;
@@ -83,6 +83,7 @@ function ReviewPage() {
   if (ledger)
     return (
       <PunchLedger
+        dashboard={ledger === "dashboard"}
         onBack={() => {
           showLedger(false);
           void run(filter);
@@ -109,7 +110,11 @@ function ReviewPage() {
       {data && (
         <>
           <div className="flex items-center flex-wrap gap-2">
-            <Button disabled={busy} variant="outline" onClick={() => showLedger(true)}>
+            <Button disabled={busy} onClick={() => showLedger("dashboard")}>
+              <Fingerprint />
+              Fingerprint dashboard
+            </Button>
+            <Button disabled={busy} variant="outline" onClick={() => showLedger("ledger")}>
               <Fingerprint />
               Attendance
             </Button>

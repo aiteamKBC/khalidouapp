@@ -49,6 +49,8 @@ export function useReview() {
             predicate: (q) => q.queryKey[2] === action.employee_id,
           });
         }
+        if (action && "action" in action && action.action !== "label")
+          void cache.invalidateQueries({ queryKey: ["terminal-report"] });
         const result = await review(next, task.signal);
         if (current()) {
           setFilter(next);

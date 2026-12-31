@@ -1,0 +1,202 @@
+.ar-panel {
+  --ar-card: var(--card);
+  --ar-soft: var(--muted);
+  --ar-line: var(--border);
+  --ar-ink: var(--foreground);
+  --ar-note: var(--muted-foreground);
+  --ar-accent: var(--primary);
+  color: var(--ar-ink);
+  background: var(--ar-card);
+  font-size: 0.84rem;
+  border: 1px solid var(--ar-line);
+  border-radius: 0.8rem;
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ar-panel.ar-portal {
+  --ar-positive: var(--k-green);
+  --ar-warning: var(--k-amber);
+  --ar-card: var(--k-card);
+  --ar-soft: var(--k-bg-2);
+  --ar-line: var(--k-line);
+  --ar-ink: var(--k-ink);
+  --ar-note: var(--k-ink-2);
+  --ar-accent: var(--k-solid);
+}
+.ar-panel .ar-top,
+.ar-panel form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.9rem 1rem;
+}
+.ar-panel h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.ar-panel form {
+  align-items: end;
+  border-block: 1px solid var(--ar-line);
+  background: var(--ar-soft);
+}
+.ar-panel form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  max-width: 100%;
+}
+.ar-panel button,
+.ar-panel input {
+  background: var(--ar-card);
+  color: inherit;
+  border: 1px solid var(--ar-line);
+  border-radius: 0.45rem;
+  min-height: 2.2rem;
+  font-size: 0.83rem;
+  font-weight: 500;
+  padding: 0.4rem 0.7rem;
+  min-width: 0;
+}
+.ar-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+.ar-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ar-panel button:hover:not(:disabled) {
+  border-color: var(--ar-accent);
+}
+.ar-panel button.ar-go,
+.ar-panel button[aria-pressed="true"] {
+  background: var(--ar-accent);
+  color: white;
+}
+.ar-panel .ar-top > button:last-child {
+  margin-inline-start: auto;
+}
+.ar-panel p {
+  padding: 0.32rem 1rem;
+  font-size: 0.77rem;
+  line-height: 1.55;
+}
+.ar-panel p[role="alert"],
+.ar-panel .ar-late {
+  font-weight: 650;
+  color: var(--ar-warning, light-dark(#a33816, #ffb895));
+}
+.ar-panel p:not([role="alert"]),
+.ar-panel small,
+.ar-panel .ar-top > span {
+  color: var(--ar-note);
+}
+.ar-panel .ar-scroll {
+  overflow: auto;
+  max-height: 26rem;
+  overscroll-behavior: contain;
+  margin-top: 0.4rem;
+  border-top: 1px solid var(--ar-line);
+}
+.ar-panel table {
+  font-size: 0.8125rem;
+  border-spacing: 0;
+  white-space: nowrap;
+  width: 100%;
+  border-collapse: separate;
+}
+.ar-panel th,
+.ar-panel td {
+  padding: 0.65rem 0.78rem;
+  border-bottom: 1px solid var(--ar-line);
+  text-align: left;
+}
+.ar-panel th {
+  font-weight: 600;
+}
+.ar-panel th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--ar-card);
+  border-right: 1px solid var(--ar-line);
+}
+.ar-panel thead th,
+.ar-panel thead th:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ar-soft);
+  font-size: 0.765rem;
+}
+.ar-panel thead th:first-child {
+  z-index: 3;
+}
+.ar-panel tr[data-open="true"] :is(td, th),
+.ar-panel tbody tr:hover :is(td, th) {
+  background: var(--ar-soft);
+}
+.ar-panel th button {
+  border: none;
+  min-height: 1.7rem;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  max-width: 16rem;
+  white-space: normal;
+}
+.ar-panel th button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.ar-panel .ar-first {
+  color: var(--ar-positive, light-dark(#00654f, #70e4c1));
+}
+.ar-panel .ar-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 9.7rem;
+  max-width: 22rem;
+}
+.ar-times span {
+  background: var(--ar-soft);
+  padding: 0.16rem 0.35rem;
+  border-radius: 0.3rem;
+}
+.ar-panel .ar-details {
+  border-top: 2px solid var(--ar-line);
+}
+@media (max-width: 640px) {
+  .ar-panel .ar-top,
+  .ar-panel form {
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+  .ar-panel form label {
+    flex: 1 1 8.5rem;
+  }
+  .ar-panel input {
+    width: 100%;
+    padding: 0.25rem;
+  }
+  .ar-panel td,
+  .ar-panel th {
+    padding: 0.5rem;
+  }
+  .ar-panel th button {
+    max-width: 8.25rem;
+  }
+  .ar-panel th:first-child {
+    font-size: 0.73rem;
+  }
+  .ar-panel .ar-top > button:last-child {
+    margin: 0;
+  }
+}

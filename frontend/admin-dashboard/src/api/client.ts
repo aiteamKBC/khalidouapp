@@ -1,3 +1,4 @@
+import { checkEmployeeExpiry } from "@/lib/employee-expiry";
 import { resolveApiUrl } from "@/lib/api-url";
 import {
   advanceAuthGeneration,
@@ -557,6 +558,7 @@ async function request<T>(
   }
 
   const res = await fetchWithTimeout(apiUrl(path), { ...init, headers }, timeoutMs);
+  if (!init.signal?.aborted) checkEmployeeExpiry(path, res.status, token);
   return { res, body: await parseBody<T>(res) };
 }
 

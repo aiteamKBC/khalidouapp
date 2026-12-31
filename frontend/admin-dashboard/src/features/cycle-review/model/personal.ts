@@ -1,27 +1,21 @@
-import type { Day, Row } from "./ledger";
+import type { Day, Row, Metric } from "./ledger";
 
 export type MyDay = Omit<Day, "review" | "deduction"> & {
+  review: string[];
+  deduction?: Pick<NonNullable<Day["deduction"]>, "deduct_days" | "amount" | "currency" | "frozen">;
   first_punch: string | null;
   punch_count: number;
 };
 export type PersonalCycle = {
   start: string;
   end: string;
-  totals: Omit<Row["totals"], "deductions">;
+  totals: Row["totals"];
+  review: string[];
+  deduction_amounts: Record<string, number>;
   days: MyDay[];
 };
 
-export const counts = [
-  ["scheduled", "Due"],
-  ["present", "Present"],
-  ["absent", "Absent"],
-  ["paid_leave", "Leave"],
-  ["unpaid_leave", "Unpaid"],
-  ["on_time", "On time"],
-  ["grace", "Grace"],
-  ["late_days", "Late days"],
-] as const;
-export type Count = (typeof counts)[number][0];
+export type Count = Metric | "review";
 
 export const dateText = (date: string) =>
   new Intl.DateTimeFormat("en-GB", {

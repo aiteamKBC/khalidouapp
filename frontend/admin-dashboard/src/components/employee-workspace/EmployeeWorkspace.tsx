@@ -254,23 +254,15 @@ export default function EmployeeWorkspace({
     }
   };
 
-  const sessionExpired = [me.error, summaryQuery.error].some(
-    (error) => error instanceof ApiClientError && (error.status === 401 || error.status === 403),
-  );
-  if (sessionExpired)
-    return (
-      <div className="employee-workspace grid place-items-center p-8">
-        <div className="k-card p-8 text-center">
-          <h1 className="text-xl font-semibold">Your session expired</h1>
-          <button
-            className="mt-4 rounded-lg bg-ew-solid px-4 py-2 text-white"
-            onClick={handleLogout}
-          >
-            Sign in again
-          </button>
-        </div>
-      </div>
-    );
+  const sessionExpired =
+    [me.error, summaryQuery.error].some(
+      (error) => error instanceof ApiClientError && error.status === 401,
+    ) ||
+    (me.error instanceof ApiClientError && me.error.status === 403);
+  useEffect(() => {
+    if (sessionExpired) onLogout();
+  }, [sessionExpired, onLogout]);
+  if (sessionExpired) return null;
   if (!me.data || !summaryQuery.data)
     return (
       <div className="employee-workspace grid place-items-center p-8">
