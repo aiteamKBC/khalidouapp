@@ -1,5 +1,6 @@
 import { Fingerprint, RefreshCw } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { ArrivalReport } from "./arrival-report";
 import { MyMonitoring } from "@/features/cycle-review/components/MyMonitoring";
 import { useMyPunches } from "../use-my-punches";
 import { regularPeriod } from "../model/punches";
@@ -26,7 +27,8 @@ export default function MyFingerprints({
   firstActivity?: string | null;
   onAttendance: () => void;
 }) {
-  const { query, selected, today, page, setPage, go } = useMyPunches(token, employeeId);
+  const [report, show] = useState(false);
+  const { query, selected, today, page, setPage, go } = useMyPunches(token, employeeId, !report);
   const summary = useRef<HTMLElement>(null);
   const month = selected.length === 7;
   const days = new Map<string, string[]>();
@@ -58,7 +60,16 @@ export default function MyFingerprints({
         : selected + "-01";
   return (
     <>
+      {report && (
+        <div className="mb-3">
+          <button className={button + " mb-2 bg-ew-card text-ew-ink"} onClick={() => show(false)}>
+            Back to punches
+          </button>
+          <ArrivalReport token={token} employeeId={employeeId} />
+        </div>
+      )}
       <section
+        hidden={report}
         ref={summary}
         tabIndex={-1}
         className="overflow-hidden rounded-xl border border-ew-line bg-ew-card text-ew-ink"
@@ -84,6 +95,13 @@ export default function MyFingerprints({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={button + " bg-ew-bg-2 font-semibold text-ew-ink"}
+              onClick={() => show(true)}
+            >
+              30-day report
+            </button>
             <div className="flex rounded-lg border border-ew-line p-0.5">
               <button
                 className={button}
@@ -218,6 +236,7 @@ export default function MyFingerprints({
         employeeId={employeeId}
         today={today}
         onPunch={(date) => {
+          show(false);
           go(date);
           summary.current?.focus({ preventScroll: true });
           summary.current?.scrollIntoView({ block: "nearest" });

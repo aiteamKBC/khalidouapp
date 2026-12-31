@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { watchEmployeeExpiry } from "@/lib/employee-expiry";
 import { useAuth } from "@/lib/auth";
 import EmployeeWorkspace from "@/components/employee-workspace/EmployeeWorkspace";
 import { managePortalHouses } from "@/features/auction-houses/api/portal-manager";
@@ -27,6 +28,18 @@ export default function EmployeePortalPage({
   const [restoringSession, setRestoringSession] = useState(true);
   const [handoffLoading, setHandoffLoading] = useState(false);
   const [handoffError, setHandoffError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || handoffLoading) return;
+    return watchEmployeeExpiry(token, () => {
+      if (readEmployeeToken() !== token) return;
+      clearEmployeeToken();
+      setToken(null);
+      setHandoffError("Session expired. Sign in to continue.");
+      queryClient.removeQueries({ queryKey: ["employee-portal"] });
+      queryClient.removeQueries({ queryKey: ["protected-image", "employee"] });
+    });
+  }, [token, handoffLoading, queryClient]);
 
   useEffect(() => {
     setToken(readEmployeeToken());
@@ -123,6 +136,8 @@ export default function EmployeePortalPage({
       initialMode={initialMode}
       token={token}
       onLogout={() => {
+        if (readEmployeeToken() !== token) return;
+        setHandoffError(null);
         clearEmployeeToken();
         setToken(null);
       }}

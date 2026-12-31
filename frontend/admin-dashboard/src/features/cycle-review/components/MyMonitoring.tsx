@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { CalendarDays, RefreshCw } from "lucide-react";
 import { reportingMonth } from "@/lib/reporting-period";
-import { duration, includesDay } from "../model/ledger";
-import { counts, dateText, type Count, type PersonalCycle } from "../model/personal";
+import { columns, durations, duration, formatDeductions, includesDay } from "../model/ledger";
+import { dateText, type Count, type PersonalCycle } from "../model/personal";
 import { usePersonalCycle } from "../queries/usePersonalCycle";
 import { MyCycleTable } from "./MyCycleTable";
 
@@ -12,46 +12,68 @@ type Props = { token: string; employeeId: string; today: string; onPunch: (day: 
 
 function CycleResults({ data, onPunch }: { data: PersonalCycle; onPunch: Props["onPunch"] }) {
   const [filter, select] = useState<Count>();
+  const [more, setMore] = useState(false);
   const totals = data.totals;
+  const metrics: [Count, string][] = [...columns.slice(0, 16), ["review", "Review"]];
+  if (more) metrics.push(...columns.slice(16));
+  function value(key: Count) {
+    if (key === "review") return data.review?.length ?? 0;
+    const amount = totals[key];
+    if (amount == null) return "—";
+    if (key === "deductions") return formatDeductions(amount, data.deduction_amounts ?? {});
+    if (key === "punctuality") return amount + "%";
+    return durations.some((k) => k === key)
+      ? duration(amount, key === "raw" || key === "late")
+      : amount;
+  }
   const days = data.days.filter((d) => includesDay(d, filter));
   return (
     <>
       <div
-        className="grid grid-cols-4 gap-px border-y border-ew-line bg-ew-line lg:grid-cols-8"
+        className="grid grid-cols-2 gap-px border-y border-ew-line bg-ew-line sm:grid-cols-4 xl:grid-cols-8"
         role="group"
         aria-label="Filter days by attendance"
       >
-        {counts.map(([key, label]) => (
+        {metrics.map(([key, label]) => (
           <button
             key={key}
             type="button"
             aria-pressed={filter === key}
             onClick={() => select(filter === key ? undefined : key)}
-            className="flex flex-col gap-1 bg-ew-card px-3 py-3 text-left hover:bg-ew-bg-2 focus-visible:z-10 aria-pressed:bg-ew-solid aria-pressed:text-white sm:px-5"
+            className={
+              "flex min-w-0 flex-col justify-between gap-1 bg-ew-card px-3 py-2.5 text-left hover:bg-ew-bg-2 focus-visible:z-10 aria-pressed:bg-ew-solid aria-pressed:text-white sm:px-4 " +
+              (key === "deductions"
+                ? "col-span-2"
+                : key === "review"
+                  ? "col-span-2 xl:col-span-3"
+                  : "")
+            }
           >
             <span className={"text-xs font-medium " + (key === filter ? "" : "text-ew-ink-2")}>
               {label}
             </span>
-            <span className="text-xl font-semibold tabular-nums">{totals[key]}</span>
+            <span className="max-w-full break-words text-base font-semibold tabular-nums">
+              {value(key)}
+            </span>
+            {key === "review" && !!data.review?.length && (
+              <span className="text-xs">{data.review.join(" · ")}</span>
+            )}
           </button>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3 text-xs text-ew-ink-2">
-        <span>
-          Worked <strong className="text-ew-ink">{duration(totals.worked)}</strong>
-        </span>
-        <span>
-          Past grace <strong className="text-ew-ink">{duration(totals.late, true)}</strong>
-        </span>
-        <span>
-          Shift OT <strong className="text-ew-ink">{duration(totals.extra)}</strong>
-        </span>
-        <span>
-          Punctual{" "}
-          <strong className="text-ew-ink">
-            {totals.punctuality == null ? "—" : totals.punctuality + "%"}
-          </strong>
-        </span>
+        <button
+          type="button"
+          aria-expanded={more}
+          className={button + " border border-ew-line text-ew-ink font-semibold"}
+          onClick={() => {
+            if (more && filter && columns.slice(16).some(([key]) => key === filter))
+              select(undefined);
+            setMore(!more);
+          }}
+        >
+          {more ? "Fewer metrics" : "All metrics"}
+        </button>
         <span className="ml-auto" role="status">
           {days.length} of {data.days.length} days
         </span>

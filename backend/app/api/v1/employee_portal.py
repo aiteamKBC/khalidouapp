@@ -53,6 +53,7 @@ from app.services.leave_management import (
 from app.services.request_notifications import enqueue_request_review_emails
 from app.services.terminal_attendance import my_punches
 from app.services.personal_cycle import personal_cycle
+from app.services.punch_report import personal_report
 
 router = APIRouter(prefix="/employee-portal", tags=["employee-portal"])
 
@@ -66,6 +67,18 @@ def my_monitoring(
 ):
     response.headers["Cache-Control"] = "private, no-store"
     return success_response(data=personal_cycle(db, current_employee, day))
+
+
+@router.get("/fingerprints/report")
+def my_punch_report(
+    response: Response,
+    current_employee: Annotated[Employee, Depends(get_current_employee)],
+    db: Annotated[Session, Depends(get_db)],
+    start: date,
+    end: date,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return success_response(data=personal_report(db, current_employee, start, end))
 
 
 @router.get("/fingerprints")

@@ -48,8 +48,9 @@ from app.services.team_scope import accessible_team_ids_statement, apply_employe
 PAGE = 25
 
 
-def _schedules(db, company, people, profiles, teams, dates, pairs):
-    zones = attendance_timezones_bulk(db, company_id=company, requests=pairs)
+def _schedules(db, company, people, profiles, teams, dates, pairs, *, terminal=False):
+    # Office terminal days are always Cairo dates. Never consult tracker history here.
+    zones = {} if terminal else attendance_timezones_bulk(db, company_id=company, requests=pairs)
     audits = profile_schedule_audits_by_employee(db, people)
     overrides = {}
     team_ids = {tid for memberships in teams.values() for tid in memberships}
@@ -76,7 +77,7 @@ def _schedules(db, company, people, profiles, teams, dates, pairs):
     schedules = {}
     for person, day in pairs:
         pid = person.id
-        zone = timezone_for(person, zones[pid, day]).key
+        zone = "Africa/Cairo" if terminal else timezone_for(person, zones[pid, day]).key
         profile = profiles[pid]
         values = _profile_schedule_values_as_of(
             person, profile, day, audits.get(pid), timezone_name=zone
@@ -385,9 +386,65 @@ def cycle_page(
 
 
 def _review_people(db, company, people, dates, now, admin: AdminUser | None):
-    """The caller supplies scoped employees. Only admins compare private payroll data."""
+    """Only admin reports compare payroll. Self-service uses the same deduction rules."""
     first, last = dates[0], dates[-1]
     rows = []
+    ids = [p.id for p in people]
+    teams, profiles, pairs, schedules = schedule_context(db, company, people, dates, admin)
+    stored, leaves, connected = _projections(db, company, profiles, pairs, dates, schedules, now)
+    comparisons = _comparisons(db, company, ids, first, last) if admin else {}
+    deductions = cycle_deductions(db, company, people, pairs, stored, first, last)
+    for person in people:
+        pid = person.id
+        days = []
+        for day in dates:
+            key = pid, day
+            if pid not in profiles:
+                days.append(
+                    {
+                        "date": day.isoformat(),
+                        "status": "unknown",
+                        "review": ["Missing work profile"],
+                    }
+                )
+            elif key not in schedules:
+                days.append({"date": day.isoformat(), "status": "outside", "review": []})
+            else:
+                schedule = schedules[key]
+                days.append(
+                    review_day(
+                        day,
+                        schedule,
+                        stored.get(key),
+                        today=now.astimezone(ZoneInfo(schedule["timezone"])).date(),
+                        leave=leaves.get(key),
+                        grace_minutes=profiles[pid].late_grace_minutes or 0,
+                        has_session=key in connected,
+                    )
+                )
+        summary = summarize(days, comparisons.get(pid))
+        attach_deductions(summary, days, pid, deductions)
+        rows.append(
+            {
+                "id": str(pid),
+                "name": person.name,
+                "job": person.job_title,
+                "teams": list(teams[pid].values()),
+                "days": days,
+                "comparison": comparisons.get(pid),
+                **summary,
+            }
+        )
+    return rows
+
+
+def employee_cycle_days(db: Session, employee: Employee, dates: list[date]) -> dict:
+    return _review_people(db, employee.company_id, [employee], dates, datetime.now(UTC), None)[0]
+
+
+def schedule_context(db, company, people, dates, admin=None, *, terminal=False):
+    """Batch effective shifts and exceptions for an already scoped roster."""
+    last = dates[-1]
     ids = [p.id for p in people]
     teams: defaultdict[UUID, dict[UUID, str]] = defaultdict(dict)
     for pid, tid, name in db.execute(
@@ -438,54 +495,5 @@ def _review_people(db, company, people, dates, now, admin: AdminUser | None):
         for day in dates
         if (not p.start_date or p.start_date <= day) and day <= cap_to_employment_end(p, last)
     ]
-    schedules = _schedules(db, company, people, profiles, teams, dates, pairs)
-    stored, leaves, connected = _projections(db, company, profiles, pairs, dates, schedules, now)
-    comparisons = _comparisons(db, company, ids, first, last) if admin else {}
-    deductions = cycle_deductions(db, company, people, pairs, stored, first, last) if admin else {}
-    for person in people:
-        pid = person.id
-        days = []
-        for day in dates:
-            key = pid, day
-            if pid not in profiles:
-                days.append(
-                    {
-                        "date": day.isoformat(),
-                        "status": "unknown",
-                        "review": ["Missing work profile"],
-                    }
-                )
-            elif key not in schedules:
-                days.append({"date": day.isoformat(), "status": "outside", "review": []})
-            else:
-                schedule = schedules[key]
-                days.append(
-                    review_day(
-                        day,
-                        schedule,
-                        stored.get(key),
-                        today=now.astimezone(ZoneInfo(schedule["timezone"])).date(),
-                        leave=leaves.get(key),
-                        grace_minutes=profiles[pid].late_grace_minutes or 0,
-                        has_session=key in connected,
-                    )
-                )
-        summary = summarize(days, comparisons.get(pid))
-        if admin:
-            attach_deductions(summary, days, pid, deductions)
-        rows.append(
-            {
-                "id": str(pid),
-                "name": person.name,
-                "job": person.job_title,
-                "teams": list(teams[pid].values()),
-                "days": days,
-                "comparison": comparisons.get(pid),
-                **summary,
-            }
-        )
-    return rows
-
-
-def employee_cycle_days(db: Session, employee: Employee, dates: list[date]) -> dict:
-    return _review_people(db, employee.company_id, [employee], dates, datetime.now(UTC), None)[0]
+    schedules = _schedules(db, company, people, profiles, teams, dates, pairs, terminal=terminal)
+    return teams, profiles, pairs, schedules

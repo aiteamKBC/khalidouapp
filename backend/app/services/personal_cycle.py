@@ -1,4 +1,4 @@
-"""Single authenticated employee's reporting cycle. No HR fields or pay-run queries."""
+"""Single authenticated employee's reporting cycle. Never return pay-run snapshots or salary inputs."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -13,6 +13,7 @@ from app.services.terminal_attendance import FIRST_PUNCH
 
 DAY_FIELDS = (
     "date",
+    "review",
     "status",
     "start",
     "end",
@@ -83,10 +84,16 @@ def personal_cycle(db: Session, employee: Employee, day: date) -> dict:
         leave = item.get("leave")
         data["leave"] = ("unpaid" if leave == "unpaid" else "paid") if leave else None
         data["first_punch"], data["punch_count"] = punches.get(item["date"], (None, 0))
+        if charge := item.get("deduction"):
+            data["deduction"] = {
+                k: charge[k] for k in ("deduct_days", "amount", "currency", "frozen")
+            }
         days.append(data)
     return {
         "start": first.isoformat(),
         "end": last.isoformat(),
         "days": days,
         "totals": result["totals"],
+        "deduction_amounts": result["deduction_amounts"],
+        "review": result["review"],
     }
