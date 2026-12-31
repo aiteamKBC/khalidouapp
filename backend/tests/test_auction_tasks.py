@@ -26,7 +26,9 @@ from app.models import (
     Employee,
     Task,
     TaskActivity,
+    TaskAttachment,
     TaskAward,
+    TaskComment,
     TaskNotification,
     TeamMember,
     WorkSession,
@@ -458,6 +460,27 @@ def test_other_points_for_the_same_person_leave_the_card_where_it_is(h):
     assert sorted(row.state for row in rows(h, TaskAward)) == ["active", "ended"]
     data(dash(h, "POST", f"{path}/assign", json=body))  # nothing to change
     assert len(rows(h, TaskAward)) == 2
+
+
+@pytest.mark.parametrize("who", ["manager", "holder"])
+@pytest.mark.parametrize("what", ["comment", "file"])
+def test_what_is_added_to_a_task_is_saved_once_and_in_the_answer(h, who, what):
+    task_id = new(h)["id"]
+    send = {"manager": dash, "holder": portal}[who]
+    path, model = f"/tasks/{task_id}", {"comment": TaskComment, "file": TaskAttachment}[what]
+    if what == "comment":
+        response = send(h, "POST", f"{path}/comments", json={"body": "Invented words"})
+    else:
+        file = ("proof.txt", b"Invented bytes", "text/plain")
+        response = send(h, "POST", f"{path}/attachments", files={"file": file})
+    assert 200 <= response.status_code < 300, response.text
+    (row,) = rows(h, model)
+    (shown,) = data(response)["comments" if what == "comment" else "attachments"]
+    assert (str(row.task_id), shown["id"]) == (task_id, str(row.id))
+    if what == "comment":
+        assert row.body == shown["body"] == "Invented words"
+    else:
+        assert send(h, "GET", f"{path}/attachments/{row.id}/file").content == b"Invented bytes"
 
 
 def test_archived_work_leaves_every_list_and_cannot_change(h):

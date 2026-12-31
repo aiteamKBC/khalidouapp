@@ -198,11 +198,14 @@ The end-to-end specs were written with the milestones and run on 29 Dec 2026, on
 | `e2e/chaos/web-demand.spec.ts`: 1 | The project list in the portal's old task form |
 | `e2e/web/task-delivery*.spec.ts`, `e2e/desktop/task-inbox.spec.ts` | Old points and auctions in the dashboard, the portal and the tracker |
 
+The closing checklist of the full run (`scripts/quality_report.py`) asked for five of these tests. It now asks for the same promises about house tasks: nobody reads or changes the work of another house or company, and what is added to a task is saved once.
+
 **Added or rewritten:**
 
 | Test | What |
 |---|---|
 | `backend/tests/test_old_tracker_addresses.py` | Every address an installed tracker still calls, with houses on and off; time, meetings and screenshots go on |
+| `backend/tests/test_auction_tasks.py`: 4 new cases | A comment or file on a house task is saved once and is in the answer |
 | `backend/tests/test_removed_permissions.py` | Rights saved earlier for the old system do no harm |
 | `backend/tests/test_task_attachment_storage.py` | The same four checks, on files of house tasks |
 | `backend/tests/test_auction_tracking.py`, `test_auction_flag_off.py`, `test_metadata.py` | A task that is gone; no task at all while houses are off; the old tables have no model |
