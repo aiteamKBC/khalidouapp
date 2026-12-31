@@ -16,7 +16,6 @@ from app.models import (
     TerminalRosterPerson,
     LeaveRequest,
 )
-from app.services.cycle_review import schedule_context
 from app.services.employee_archive import staff_clause
 from app.services.terminal_attendance import FIRST_PUNCH, wall_now
 from app.services.terminal_roster import require_access
@@ -95,10 +94,7 @@ def personal_report(db: Session, employee: Employee, start: date, end: date):
     }
 
 
-def _records(db, company, people, dates, *, personal):
-    if not people:
-        return []
-    ids = [p.id for p in people]
+def _terminal_data(db, company, ids, dates):
     first, last = dates[0], dates[-1]
     rosters = select(TerminalRoster.id).where(TerminalRoster.company_id == company)
     person = TerminalRosterPerson
@@ -131,7 +127,23 @@ def _records(db, company, people, dates, *, personal):
     by_day = defaultdict(list)
     for pid, when in events:
         by_day[pid, when.date()].append(when)
+    return links, by_day
+
+
+def _office_schedules(db, company, people, dates):
+    from app.services.cycle_review import schedule_context
+
     _, profiles, _, shifts = schedule_context(db, company, people, dates, terminal=True)
+    return profiles, shifts
+
+
+def _records(db, company, people, dates, *, personal):
+    if not people:
+        return []
+    ids = [p.id for p in people]
+    first, last = dates[0], dates[-1]
+    links, by_day = _terminal_data(db, company, ids, dates)
+    profiles, shifts = _office_schedules(db, company, people, dates)
     leave = {}
     for pid, lo, hi, kind in db.execute(
         select(
@@ -154,22 +166,7 @@ def _records(db, company, people, dates, *, personal):
     for employee in people:
         pid = employee.id
         link = links.get(pid)
-        grace = max(0, int(getattr(profiles.get(pid), "late_grace_minutes", 0) or 0))
-        days = []
-        for day in reversed(dates):
-            key = pid, day
-            active = bool(link and (not link.eligible_from or day >= link.eligible_from.date()))
-            days.append(
-                punch_day(
-                    day,
-                    by_day[key],
-                    shifts.get(key),
-                    grace,
-                    leave.get(key),
-                    day >= FIRST_PUNCH.date(),
-                    active,
-                )
-            )
+        days = _punch_days(pid, dates, link, by_day, profiles, shifts, leave)
         row = {"days": days, "totals": punch_summary(days)}
         if not personal:
             row.update(
@@ -180,3 +177,43 @@ def _records(db, company, people, dates, *, personal):
             )
         rows.append(row)
     return rows
+
+
+def _punch_days(pid, dates, link, by_day, profiles, shifts, leave):
+    grace = max(0, int(getattr(profiles.get(pid), "late_grace_minutes", 0) or 0))
+    days = []
+    for day in reversed(dates):
+        key = pid, day
+        active = bool(link and (not link.eligible_from or day >= link.eligible_from.date()))
+        days.append(
+            punch_day(
+                day,
+                by_day[key],
+                shifts.get(key),
+                grace,
+                leave.get(key),
+                day >= FIRST_PUNCH.date(),
+                active,
+            )
+        )
+    return days
+
+
+def attach_arrivals(db, company, people, dates, rows, profiles, schedules, leaves):
+    """Enrich an authorized batch after ledger and deduction calculations are complete."""
+    today = wall_now().date()
+    dates = [day for day in dates if day <= today]
+    if not dates or not rows:
+        return
+    # Reuse the review's bulk schedule unless a tracker used a different local zone.
+    if any(s["timezone"] != "Africa/Cairo" for s in schedules.values()):
+        profiles, schedules = _office_schedules(db, company, people, dates)
+    owned = {str(p.id): p.id for p in people if p.company_id == company}
+    links, by_day = _terminal_data(db, company, list(owned.values()), dates)
+    for row in rows:
+        pid = owned[row["id"]]
+        items = _punch_days(pid, dates, links.get(pid), by_day, profiles, schedules, leaves)
+        by_date = {item["date"]: item for item in items}
+        for day in row["days"]:
+            if observation := by_date.get(day["date"]):
+                day["arrival"] = observation

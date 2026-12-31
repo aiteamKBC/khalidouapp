@@ -257,7 +257,7 @@ function PayrollPage() {
             </Button>
             <Button variant="outline" asChild>
               <Link to="/khaliduo-monitoring" search={{ start: periodStart, end: periodEnd }}>
-                Khaliduo Monitoring
+                Attendance Overview
               </Link>
             </Button>
             <ExportMenu filters={filters} />
