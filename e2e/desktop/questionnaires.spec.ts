@@ -176,7 +176,9 @@ test("after another person signs in, the first one's results are gone from the t
     await window.evaluate(() => void (window as any).khaliduo.logout());
     await expect(window.locator('input[type="email"]')).toBeVisible({ timeout: 60_000 });
   };
+  const hr = await asAdmin("super");
   await enter(day.email);
+  const { deviceId } = await desktop.status();
   await expect(own.getByRole("heading", { name: "Your profile", exact: true })).toBeVisible();
 
   // From here the server gives no results, so anything on the page comes from memory.
@@ -189,6 +191,8 @@ test("after another person signs in, the first one's results are gone from the t
   // The other person sees none of it, and it is not waiting for the first one either.
   for (const next of [other, day]) {
     await leave();
+    // A computer belongs to one person until HR hands it over.
+    await hr.post(`/devices/${deviceId}/reassign`, { employee_id: next.id });
     await enter(next.email);
     await expect(window.locator(".s22-page .k-error")).toBeVisible({ timeout: 60_000 });
     await expect(own).toHaveCount(0);
