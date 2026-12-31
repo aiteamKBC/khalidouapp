@@ -553,9 +553,11 @@ export default function EmployeeWorkspace({
                     <span className="h-1.5 w-1.5 rounded-full bg-ew-ok" aria-hidden="true" />
                     {attendance.status === "active" ? "Shift active" : "No active shift"}
                   </span>
-                  <span className="hidden items-center gap-1 rounded-full border border-ew-line bg-ew-card px-2 py-[3px] text-[11px] text-ew-muted sm:inline-flex">
-                    {attendance.lateMinutes} min late after {attendance.graceMinutes} min grace
-                  </span>
+                  {tab !== "fingerprints" && Number.isFinite(attendance.lateMinutes) && (
+                    <span className="hidden items-center gap-1 rounded-full border border-ew-line bg-ew-card px-2 py-[3px] text-[11px] text-ew-muted sm:inline-flex">
+                      Tracker · {attendance.lateMinutes} min late after {attendance.graceMinutes} min grace
+                    </span>
+                  )}
                   {pendingApprovals > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-ew-warn-2 px-2 py-[3px] text-[11px] font-semibold text-ew-warn">
                       {pendingApprovals} awaiting approval

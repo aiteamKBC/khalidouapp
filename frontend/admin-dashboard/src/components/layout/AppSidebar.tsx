@@ -67,7 +67,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       },
       {
         to: "/khaliduo-monitoring",
-        label: "Khaliduo Monitoring",
+        label: "Attendance Overview",
         icon: CalendarClock,
         permission: permissions.payrollView,
       },

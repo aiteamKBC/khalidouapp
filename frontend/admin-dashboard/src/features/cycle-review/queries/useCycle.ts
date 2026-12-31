@@ -11,12 +11,12 @@ const policy = {
   staleTime: 30000,
   gcTime: 120000,
 };
-export function useCycle(scope: string, range: Range) {
+export function useCycle(scope: string, range: Range, arrivals = false) {
   const result = useInfiniteQuery({
     ...policy,
-    queryKey: ["cycle-review", scope, range, "pages"],
+    queryKey: ["cycle-review", scope, range, "pages", arrivals],
     initialPageParam: null as string | null,
-    queryFn: ({ signal, pageParam }) => loadPage(range, pageParam, signal),
+    queryFn: ({ signal, pageParam }) => loadPage(range, pageParam, signal, arrivals),
     getNextPageParam: (page) => page.next ?? undefined,
   });
   const { isFetching, isError, hasNextPage, fetchNextPage } = result;

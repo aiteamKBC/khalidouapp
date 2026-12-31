@@ -24,6 +24,7 @@ export type Deduction = {
   frozen: boolean;
 };
 export type Day = {
+  arrival?: import("../../terminal-roster/model/arrival").ArrivalDay;
   deduction?: Deduction;
   date: string;
   status: Status;

@@ -477,7 +477,7 @@ function DashboardPage() {
           <>
             {can("payroll.view") && (
               <Button asChild variant="outline">
-                <Link to="/khaliduo-monitoring">Khaliduo Monitoring</Link>
+                <Link to="/khaliduo-monitoring">Attendance Overview</Link>
               </Button>
             )}
             <Button

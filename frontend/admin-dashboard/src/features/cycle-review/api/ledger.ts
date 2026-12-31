@@ -3,10 +3,19 @@ import { listScreenshotPage } from "@/api/screenshots";
 import type { Range, Row } from "../model/ledger";
 
 type Page = { rows: Row[]; next: string | null };
-export async function loadPage(range: Range, after: string | null, signal: AbortSignal) {
+export async function loadPage(
+  range: Range,
+  after: string | null,
+  signal: AbortSignal,
+  arrivals = false,
+) {
   signal.throwIfAborted();
   const page = await apiFetch<Page>(
-    withQuery("/cycle-review", { ...range, after: after ?? undefined }),
+    withQuery("/cycle-review", {
+      ...range,
+      arrivals: arrivals ? "true" : undefined,
+      after: after ?? undefined,
+    }),
     { signal },
     undefined,
     { timeoutMs: 90000 },
