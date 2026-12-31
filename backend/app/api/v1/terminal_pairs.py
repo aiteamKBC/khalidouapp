@@ -1,6 +1,6 @@
 """Private transport for HR stations. The station never receives profile details."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -10,7 +10,7 @@ from pydantic import UUID4, BaseModel, ConfigDict, Field, ValidationError, field
 from app.api.v1.terminal_roster import Admin, Database, Snapshot, private, parse_snapshot
 from app.core.exceptions import ApiError
 from app.core.responses import success_response
-from app.services import terminal_pairs, terminal_attendance
+from app.services import punch_report, terminal_attendance, terminal_pairs
 from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/terminal-pair", tags=["terminal-pair"], dependencies=[Depends(private)])
@@ -118,6 +118,19 @@ def events(db: Database, token: Token, batch: Annotated[Punches, Depends(parse_p
             db, token, batch.request_id, [p.model_dump() for p in batch.events], batch.mode
         )
     )
+
+
+class Report(Strict):
+    start: date
+    end: date
+    page: int = Field(default=1, ge=1, le=20000)
+    search: str = Field(default="", max_length=80)
+    employee_id: UUID | None = None
+
+
+@router.post("/report")
+def daily_report(payload: Report, db: Database, admin: Admin):
+    return success_response(data=punch_report.company_report(db, admin, **payload.model_dump()))
 
 
 class Ledger(Strict):

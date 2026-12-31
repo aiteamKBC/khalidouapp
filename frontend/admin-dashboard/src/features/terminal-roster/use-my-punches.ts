@@ -4,7 +4,7 @@ import { jwtSubjectScopeKey } from "@/lib/private-query-scope";
 import { cairoDate } from "./model/punches";
 import { readMyPunches } from "./my-punch-api";
 
-export function useMyPunches(token: string, employeeId: string) {
+export function useMyPunches(token: string, employeeId: string, enabled = true) {
   const [today, setToday] = useState(cairoDate);
   const [period, setPeriod] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -20,6 +20,7 @@ export function useMyPunches(token: string, employeeId: string) {
   const selected = period ?? today;
   const current = today.startsWith(selected);
   const query = useQuery({
+    enabled,
     queryKey: [
       "employee-portal",
       jwtSubjectScopeKey(token, employeeId),

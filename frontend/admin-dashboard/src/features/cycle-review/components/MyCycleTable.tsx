@@ -21,11 +21,33 @@ function DayBreakdown({ day }: { day: MyDay }) {
     ["Payable", duration(day.payable)],
     ["Approved OT", duration(day.approved)],
     ["Pending OT", duration(day.pending)],
+    ["Recorded OT", duration(day.recorded)],
+    ["Rejected OT", duration(day.rejected)],
+    ["Recorded only", duration(day.recorded_only)],
+    ["Scheduled", duration(day.expected)],
+    ["Shortfall", duration(day.short)],
+    [
+      "Deductions",
+      day.deduction
+        ? day.deduction.deduct_days +
+          "d · " +
+          day.deduction.amount +
+          " " +
+          day.deduction.currency +
+          (day.deduction.frozen ? " · Final" : " · Estimate")
+        : "—",
+    ],
+    ["Review", day.review?.join(" · ") || "—"],
   ];
   return (
     <dl className="grid grid-cols-4 gap-4 px-6 py-4 text-xs lg:grid-cols-8">
       {details.map(([label, value]) => (
-        <div key={label}>
+        <div
+          key={label}
+          className={
+            label === "Review" || label === "Deductions" ? "col-span-4 whitespace-normal" : ""
+          }
+        >
           <dt className="text-ew-ink-2">{label}</dt>
           <dd className="mt-1 font-semibold">{value}</dd>
         </div>

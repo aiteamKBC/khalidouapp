@@ -158,7 +158,7 @@ export function matches(row: Row, filter: Filter) {
   }
 }
 export function includesDay(
-  d: Omit<Day, "review"> & { review?: string[] },
+  d: Omit<Day, "review" | "deduction"> & { review?: string[]; deduction?: object },
   metric?: Detail["metric"],
 ) {
   switch (metric) {

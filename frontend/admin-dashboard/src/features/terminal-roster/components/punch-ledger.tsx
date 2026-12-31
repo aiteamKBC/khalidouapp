@@ -15,16 +15,49 @@ import { permissions } from "@/lib/permissions";
 import { cairoDate, readPunches, regularPeriod, type Punch } from "../model/punches";
 import { useLedger } from "../use-ledger";
 import { SyncHealth } from "./sync-health";
+import { ArrivalReport } from "./arrival-report";
 
-export function PunchLedger({
-  employeeId,
-  onBack,
-  onWorkday,
-}: {
+type LedgerProps = {
   employeeId?: string;
   onBack?: () => void;
   onWorkday?: (day: string) => void;
-}) {
+  dashboard?: boolean;
+};
+
+export function PunchLedger(props: LedgerProps) {
+  const [report, show] = useState(props.dashboard ?? !!props.employeeId);
+  return (
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {props.onBack && (
+          <Button variant="ghost" onClick={props.onBack}>
+            <ArrowLeft /> Fingerprint directory
+          </Button>
+        )}
+        <Button
+          aria-pressed={report}
+          variant={report ? "default" : "outline"}
+          onClick={() => show(true)}
+        >
+          Dashboard
+        </Button>
+        <Button
+          aria-pressed={!report}
+          variant={!report ? "default" : "outline"}
+          onClick={() => show(false)}
+        >
+          Punch log
+        </Button>
+      </div>
+      {report ? (
+        <ArrivalReport key={props.employeeId} employeeId={props.employeeId} />
+      ) : (
+        <Log employeeId={props.employeeId} onWorkday={props.onWorkday} />
+      )}
+    </div>
+  );
+}
+function Log({ employeeId, onWorkday }: LedgerProps) {
   const { can } = useAuth();
   const { query, result, busy, run, error, receipt } = useLedger(employeeId);
   const [search, setSearch] = useState("");
@@ -41,12 +74,6 @@ export function PunchLedger({
     <section className="space-y-4 min-w-0">
       <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="space-y-1">
-          {onBack && (
-            <Button size="sm" variant="ghost" className="pl-0" onClick={onBack}>
-              <ArrowLeft />
-              Fingerprint directory
-            </Button>
-          )}
           <h2 className="text-xl font-semibold flex gap-2 items-center">
             <Fingerprint className="text-primary" />
             Fingerprint attendance
