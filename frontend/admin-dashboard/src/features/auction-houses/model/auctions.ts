@@ -135,6 +135,7 @@ type Attached = { name: string; size: number };
 /** One chosen part. An empty `deadline` is the date already asked for. */
 export type PartPrice = { points: number | null; deadline: string };
 export type Draft<F extends Attached = File> = {
+  crew?: BidDraft["crew"];
   /** What it was written for, so that it is never used for another kind of auction. */
   kind: Kind;
   /** One price for everything: a single task, or the whole of a split one. */
@@ -156,6 +157,7 @@ export type Draft<F extends Attached = File> = {
 export type Terms = Pick<
   AuctionDetail,
   | "kind"
+  | "execution_mode"
   | "units"
   | "least_units"
   | "most_units"
@@ -252,6 +254,9 @@ export function fitDraft<F extends Attached>(draft: Draft<F>, terms: Terms): Dra
   if (draft.kind !== terms.kind || !draft.parts) return null;
   return {
     ...draft,
+    ...(draft.crew && !["team", "either"].includes(terms.execution_mode ?? "")
+      ? { crew: undefined }
+      : {}),
     whole: draft.whole && terms.form.whole_bids,
     parts: Object.fromEntries(
       chosenParts(draft, terms).map((part) => [part.id, draft.parts[part.id]!]),
@@ -452,6 +457,7 @@ export function bidFrom(draft: Draft<Attached>, terms: Terms): BidDraft {
           ? date || asked
           : null;
   return {
+    ...(by === "points" && draft.crew ? { crew: draft.crew } : {}),
     points: by === "points" ? (readPoints(draft.points) ?? 0) : null,
     units: by === "units" ? draft.units : null,
     unit_points: by === "units" ? draft.unit_points : null,

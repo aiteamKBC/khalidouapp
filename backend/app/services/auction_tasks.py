@@ -39,6 +39,7 @@ from app.schemas.auction_houses import (
     MetricScore,
 )
 from app.services import (
+    auction_plans,
     auction_columns,
     auction_bids,
     auction_delivery,
@@ -386,6 +387,7 @@ def _give(
     house: AuctionHouse,
     body: Assignment,
     values: Mapping[str, Any],
+    plan: HouseTaskCreate,
 ) -> None:
     """The first person to hold a new task."""
     check_points(body.points, values)
@@ -393,6 +395,8 @@ def _give(
     award = award_work(
         db, admin, task, house, employee_id=employee.id, points=body.points, reason=reason
     )
+    if plan.crew:
+        auction_plans.attach(db, admin, house, task, award, plan.crew)
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(
         db, admin, task, "assigned",
@@ -430,6 +434,10 @@ def create(
     if house is None:
         raise ApiError("HOUSE_NOT_FOUND", "This house was not found.", 404)
     check_house(house)
+    if body.creation_token and db.scalar(select(Task.id).where(
+        Task.house_id == house.id, Task.creation_token == body.creation_token
+    )):
+        raise ApiError("TASK_ALREADY_CREATED", "This task was already saved. Refresh the board.", 409)
     if body.house_settings:
         auction_settings.save(
             db, admin, level="house", owner_id=house.id, set_values=body.house_settings, clear=[]
@@ -438,6 +446,8 @@ def create(
         company_id=house.company_id,
         house_id=house.id,
         name=body.title,
+        execution_mode=body.execution_mode,
+        creation_token=body.creation_token,
         description=body.description or None,
         status="active",
         stage=HELD if body.assignment else AUCTION,
@@ -455,6 +465,7 @@ def create(
             db, admin, level="task", owner_id=task.id, set_values=body.task_settings, clear=[]
         )
     values = task_values(db, task)
+    auction_plans.check_create(body, values)
     version = auction_routines.begin(db, admin, task, house, body, values)
     if body.assignment is not None:
         refuse_own(admin, body.assignment.employee_id)
@@ -470,7 +481,7 @@ def create(
         link_dependencies(db, task, house, needed_ids)
     log(db, admin, task, "created", {"version": version.number} if version else None)
     if body.assignment is not None:
-        _give(db, admin, task, house, body.assignment, values)
+        _give(db, admin, task, house, body.assignment, values, body)
     elif body.auction is not None:
         auction_rounds.open_round(db, admin, task, house, body.auction, values)
     if version is not None:
@@ -518,6 +529,12 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
         )
     values = task_values(db, task)
     check_direct(values)
+    if task.execution_mode:
+        auction_plans.weight(body.points)
+        if (current and current.lead_job and (current.agreed_points != body.points or current.employee_id != body.employee_id)) or (
+            task.execution_mode == "team" and (not current or current.employee_id != body.employee_id)
+        ):
+            raise ApiError("REPLAN_REQUIRED", "Create a new team agreement before changing the lead or points.", 409)
     check_points(body.points, values)
     details = {"employee_id": str(body.employee_id), "points": number(body.points)}
     if current is not None and current.employee_id == body.employee_id:

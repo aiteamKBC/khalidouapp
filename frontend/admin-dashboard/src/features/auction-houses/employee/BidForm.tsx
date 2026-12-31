@@ -1,3 +1,6 @@
+import { BidCrew, ReviewCrew } from "./TeamBid";
+import { complete, validWeight } from "../model/plan";
+import type { EmployeeClient } from "../model/types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useText } from "../kit/i18n";
 import { FileText } from "../kit/icons";
@@ -24,6 +27,7 @@ import { MyVersions } from "./Versions";
 /** The bid slip: written, then read once more, then sealed. The draft belongs to the caller, so it
  *  survives leaving the page and a failed send. */
 export function BidForm({
+  client,
   lot,
   today: now,
   draft,
@@ -34,6 +38,7 @@ export function BidForm({
   blocked,
   onSend,
 }: {
+  client: EmployeeClient;
   lot: AuctionDetail;
   /** The server's time now. */
   today: number;
@@ -49,6 +54,12 @@ export function BidForm({
   const { t, l, points: worth } = useText();
   const { form, kind } = lot;
   const today = dayOf(now);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const badTeam =
+    draft.crew?.members.some((row) => !names[row.employee_id]) ||
+    ((lot.execution_mode === "team" || !!draft.crew) &&
+      !complete(draft.crew, lot.me.id, lot.keep_percent ?? 1, lot.max_people ?? 20));
+  const badWeight = !!lot.execution_mode && !validWeight(bidTotal(draft, lot));
   const problems = bidProblems(draft, lot, today);
   const first = (Object.keys(problems) as BidField[])[0];
   const [left, setLeft] = useState<Set<BidField>>(new Set());
@@ -96,6 +107,7 @@ export function BidForm({
     event.preventDefault();
     setTried(true);
     if (first) return setWanted(first);
+    if (badTeam || badWeight) return;
     setRefused(null);
     setReviewing(true);
     setWanted("review");
@@ -103,7 +115,7 @@ export function BidForm({
   const send = async () => {
     if (sending || blocked) return;
     // The rules or the day may have changed since the form was read.
-    if (first) return back(first);
+    if (first || badTeam || badWeight) return back(first ?? null);
     setRefused(null);
     const answer = await onSend(draft);
     setRefused(answer);
@@ -121,6 +133,7 @@ export function BidForm({
           <b className="num">{figure(total)}</b>
           <small>{t("points", "نقطة")}</small>
         </p>
+        {draft.crew && <ReviewCrew crew={draft.crew} total={total} names={names} />}
         <BidContents
           lot={lot}
           bid={bidFrom(draft, lot)}
@@ -227,6 +240,19 @@ export function BidForm({
       )}
       {/* An ordinary task has them beside the form, with what the task is about. */}
       {kind !== "single" && <MyVersions versions={lot.my_versions} />}
+      {(lot.execution_mode === "team" || lot.execution_mode === "either") && (
+        <BidCrew onNames={setNames} client={client} lot={lot} draft={draft} set={set} />
+      )}
+      {tried && (badTeam || badWeight) && (
+        <p role="alert" className="crew-bad">
+          {badWeight
+            ? t("Choose 1–100 whole points.", "اختر نقاطا صحيحة من ١ إلى ١٠٠.")
+            : t(
+                "Add your team and check responsibilities and shares.",
+                "أضف فريقك وراجع الأدوار والحصص.",
+              )}
+        </p>
+      )}
       <Pitch writing={writing} />
       {kind === "single" && (
         <>

@@ -77,6 +77,7 @@ def _shares(
         if hidden
         else {
             "person": person(people.get(("employee", award.employee_id))),
+            **({"job": award.lead_job} if award.lead_job and not helping else {}),
             "percent": kept_percent(helpers),
             "points": number(payouts(award, helpers)[award.employee_id]),
         },

@@ -51,20 +51,22 @@ export function scale(
   return { low, high, marks, lanes: Math.max(1, last.length) };
 }
 
-export type Refused = "withdrawn" | "banned" | "left" | "limit";
+export type Refused = "team" | "withdrawn" | "banned" | "left" | "limit";
 export type Choice = { refused: Refused | null; needsChoice: boolean; needsLimit: boolean };
 /** Whether a bid can win, and which written reasons it takes. */
 export function choiceOf(bid: ManagedBid, rules: Comparison["rules"]): Choice {
   const refused: Refused | null =
     bid.state === "withdrawn"
       ? "withdrawn"
-      : bid.set_aside
-        ? "banned"
-        : !bid.still_member
-          ? "left"
-          : bid.at_limit && rules.limit_action === "block"
-            ? "limit"
-            : null;
+      : bid.participants?.some((person) => person.state !== "accepted")
+        ? "team"
+        : bid.set_aside
+          ? "banned"
+          : !bid.still_member
+            ? "left"
+            : bid.at_limit && rules.limit_action === "block"
+              ? "limit"
+              : null;
   return {
     refused,
     needsChoice: !refused && rules.reason_for_non_lowest && !bid.lowest,

@@ -202,7 +202,7 @@ def _own_work() -> ApiError:
     )
 
 
-def _check_room(
+def check_room(
     values: Mapping[str, Any], before: Mapping[UUID, int], after: Mapping[UUID, int]
 ) -> None:
     """The rules may have become stricter since. A change that takes nothing more still passes."""
@@ -335,7 +335,7 @@ def offer(db: Session, employee: Employee, task_id: UUID, offers: Sequence[Share
                 {"employee_id": str(one.employee_id)},
             )
         after[one.employee_id] = max(one.percent, now.percent if now else 0)
-    _check_room(values, before, after)
+    check_room(values, before, after)
 
     for one in offers:
         line = lines.get(one.employee_id)
@@ -379,6 +379,8 @@ def offer(db: Session, employee: Employee, task_id: UUID, offers: Sequence[Share
 def take_back(db: Session, employee: Employee, task_id: UUID, helper_id: UUID) -> None:
     """Also when the rules allow no new offers any more: an open one would block handing in."""
     task, _house, award = _held(db, employee, task_id)
+    if task.execution_mode:
+        raise ApiError("PLAN_LOCKED", "Ask the manager to review pending roles.", 409)
     line = lines_of(db, [award.id])[award.id].get(helper_id)
     if line is None or line.offer is None:
         raise ApiError("SHARE_NOT_FOUND", "There is no open offer to this person.", 404)
@@ -459,7 +461,7 @@ def accept(db: Session, employee: Employee, task_id: UUID, body: AcceptShare) ->
         refuse_unlinked_people(db, house, [employee.id])
     values = task_values(db, task)
     row.answered_at = datetime.now(UTC)
-    if values["helpers.manager_approves"]:
+    if values["helpers.manager_approves"] and not award.lead_job:
         row.state = APPROVAL
     else:
         _settle(db, row, line)
@@ -546,15 +548,23 @@ def decide(
 def set_shares(db: Session, admin: AdminUser, task_id: UUID, body: SetShares) -> None:
     """The whole list as it will be, in force at once, and nothing left open."""
     task, house, award = _managed(db, admin, task_id)
+    if task.execution_mode and not award.lead_job:
+        raise ApiError("SOLO_ONLY", "This task was agreed as solo work.", 409)
     if admin.employee_id in {share.employee_id for share in body.shares}:
         raise _own_work()
     lines = lines_of(db, [award.id])[award.id]
     people = _check_members(db, house, award, body.shares, lines)
     # Compared with nothing: a manager can always make the whole list fit the rules of today.
-    _check_room(
+    check_room(
         task_values(db, task), {}, {share.employee_id: share.percent for share in body.shares}
     )
     wanted = {share.employee_id: share for share in body.shares}
+    if award.lead_job:
+        if handed_in(db, award.id) or not wanted or any(not (v.job or "").strip() for v in wanted.values()):
+            raise ApiError("TEAM_REQUIRED", "Before hand-in, list the team and each role.", 409)
+        for key, line in lines.items():
+            if line.now and (key not in wanted or (wanted[key].percent, wanted[key].job) != (line.now.percent, line.now.job)):
+                raise ApiError("PLAN_LOCKED", "Keep agreed roles and percentages unchanged.", 409)
     kept, affected = set(), set()
     for person_id, line in lines.items():
         share = wanted.get(person_id)
@@ -582,9 +592,9 @@ def set_shares(db: Session, admin: AdminUser, task_id: UUID, body: SetShares) ->
                 employee_id=person_id,
                 percent=wanted[person_id].percent,
                 job=wanted[person_id].job or None,
-                state=ACCEPTED,
+                state=WAITING if award.lead_job else ACCEPTED,
                 reason=body.reason,
-                answered_at=now,
+                answered_at=None if award.lead_job else now,
                 decided_by_admin_id=admin.id,
             )
         )
@@ -599,6 +609,13 @@ def set_shares(db: Session, admin: AdminUser, task_id: UUID, body: SetShares) ->
             ],
         },
     )
+    if award.lead_job:
+        from app.services.auction_task_notices import tell_many
+        tell_many(db, task, kind="house_share_offered", key=f"{award.id}-{now.isoformat()}",
+                  employee_ids=wanted.keys() - kept, title=("New role", "دور جديد"),
+                  message=("Review your role and share in My work.", "راجع دورك وحصتك في مهامي."))
+        db.flush()
+        return
     forces = in_force(db, award.id)
     parts = split(with_bonus(award.agreed_points), award.employee_id, forces)
     tell_changed(db, admin, task, award, forces, parts, affected, changed_by_manager=True)

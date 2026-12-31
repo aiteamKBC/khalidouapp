@@ -1,3 +1,8 @@
+import { VoiceDraft } from "./VoiceDraft";
+import { previewTeam } from "../model/plan";
+import { Modes, SplitEditor } from "../kit/Execution";
+import { complete, validWeight, suggested, type Crew, type Execution } from "../model/plan";
+import { usesPoints } from "../model/auction-terms";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { TaskCard } from "../employee/HouseBoard";
@@ -274,6 +279,11 @@ function Editor({
     empty: [] as string[],
     extra: [] as string[],
   });
+  const [reviewed, review] = useState<boolean | null>(null);
+  const [creationToken] = useState(() => crypto.randomUUID());
+  const [directTeam, setDirectTeam] = useState(false);
+  const [auctionMode, setAuctionMode] = useState<Execution>("either");
+  const [crew, setCrew] = useState<Crew>();
   const [wanted, setWay] = useState<Way>("publish");
   const [attempt, setAttempt] = useState(0);
   /** What the server refused. Editing anything clears it, because the answer may no longer hold. */
@@ -285,6 +295,28 @@ function Editor({
 
   // A house that never gives tasks directly has only one way.
   const way: Way = directAllowed(settings) ? wanted : "publish";
+  const planned = way === "give" || kindOf(draft, settings) === "single";
+  const allowTeam = settings["helpers.allowed"] !== false;
+  const execution: Execution = !allowTeam
+    ? "solo"
+    : way === "publish"
+      ? auctionMode
+      : directTeam
+        ? "team"
+        : "solo";
+  const minKept = Math.max(1, Number(settings["helpers.keep_percent"] ?? 10));
+  const maxHelpers = Math.min(20, Number(settings["helpers.max_people"] ?? 20));
+  const grouped = way === "give" && execution === "team";
+  const weightError =
+    planned &&
+    (way === "give"
+      ? !validWeight(toNumber(draft.points))
+      : (usesPoints(settings, "minimum") && !validWeight(toNumber(draft.min))) ||
+        (usesPoints(settings, "maximum") && !validWeight(toNumber(draft.max))));
+  const crewError =
+    grouped &&
+    (!complete(crew, draft.personId, minKept, maxHelpers) ||
+      crew?.members.some((row) => !members.some((m) => m.id === row.employee_id && !m.is_you)));
   const reasonNeeded = reasonFor !== null && reasonFor === draft.personId;
   const kept: KeptFile[] = shows(settings, "attachments") ? keptNow(copied, next?.files ?? []) : [];
   const repeats = !next && settings["routine.allowed"] !== false && routine.on;
@@ -297,6 +329,9 @@ function Editor({
   };
   const errors: FormErrors = { ...(attempt ? problems() : {}), ...refused.errors };
   const dirty =
+    directTeam ||
+    auctionMode !== "either" ||
+    Boolean(crew) ||
     files.length > 0 ||
     copied.length !== start.files.length ||
     routine.on ||
@@ -337,8 +372,19 @@ function Editor({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy.current) return;
+    if (reviewed === false) {
+      root.current?.querySelector<HTMLInputElement>("[data-review-draft]")?.focus();
+      return;
+    }
     setRefused({ errors: {} });
     if (Object.keys(problems()).length) return setAttempt((n) => n + 1);
+    if (weightError || crewError) {
+      setAttempt((n) => n + 1);
+      requestAnimationFrame(() =>
+        root.current?.querySelector<HTMLElement>(".execution-plan")?.focus(),
+      );
+      return;
+    }
     const waits = next && waitsFor(next);
     if (waits) {
       setRefused({
@@ -362,7 +408,11 @@ function Editor({
           ? { ...plain, new_routine: routineName(routine.name, draft.title) }
           : plain;
       const task = await create.mutateAsync({
-        body,
+        body: {
+          ...body,
+          creation_token: creationToken,
+          ...(planned ? { execution_mode: execution, ...(grouped ? { crew } : {}) } : {}),
+        },
         files: shows(settings, "attachments") ? files : [],
       });
       done.current = true;
@@ -457,6 +507,19 @@ function Editor({
   const need = (field: Parameters<typeof fieldMode>[1], name: string) =>
     fieldMode(settings, field) === "required" ? t(`${name} (required)`, `${name} (إلزامي)`) : name;
   const metrics = metricsIn(settings, rules);
+  const estimate = suggested(
+    Object.fromEntries(
+      metrics
+        .filter(
+          (m) =>
+            m.active &&
+            !/urgency|priority|استعجال|إلحاح/i.test(m.name.en + " " + m.name.ar) &&
+            draft.scores[m.id] !== undefined,
+        )
+        .map((m) => [m.id, draft.scores[m.id]!]),
+    ),
+    draft.checklist.length,
+  );
   const waits = ruleValue(settings, rules, "work.dependencies_block_start") === true;
   const working = create.isPending;
   const doing = files.length
@@ -500,6 +563,38 @@ function Editor({
             onChange={(next) => {
               touched();
               setWay(next);
+            }}
+          />
+        )}
+        {!next && (
+          <VoiceDraft
+            key={house.id}
+            house={house.id}
+            apply={(answer) => {
+              const direct = answer.method === "direct" && directAllowed(settings);
+              const people = previewTeam(
+                answer,
+                members.filter((m) => !m.is_you),
+              );
+              review(false);
+              setWay(direct ? "give" : answer.method === "auction" ? "publish" : way);
+              setDirectTeam(
+                direct && (answer.execution === "team" || answer.participants.length > 0),
+              );
+              setAuctionMode(answer.execution === "unspecified" ? "either" : answer.execution);
+              setCrew(direct ? people.crew : undefined);
+              set({
+                title: answer.title,
+                description: answer.description,
+                checklist: answer.checklist,
+                checkText: "",
+                kind: "single",
+                points: String(answer.points),
+                personId: direct ? people.lead : null,
+                min: "1",
+                max: String(answer.points),
+                deadline: answer.deadline ?? "",
+              });
             }}
           />
         )}
@@ -628,6 +723,82 @@ function Editor({
               <AudienceField {...shared} {...editing} house={house} members={members} />
             </Section>
           </>
+        )}
+
+        {planned && (
+          <section
+            className="execution-plan"
+            tabIndex={-1}
+            aria-label={t("Execution plan", "خطة التنفيذ")}
+          >
+            <div className="crew-head">
+              <strong>{t("Execution · 1–100 points", "التنفيذ · من ١ إلى ١٠٠ نقطة")}</strong>
+              {allowTeam && (
+                <Modes
+                  value={execution}
+                  flexible={way === "publish"}
+                  set={(mode) =>
+                    way === "publish" ? setAuctionMode(mode) : setDirectTeam(mode === "team")
+                  }
+                />
+              )}
+            </div>
+            <small>
+              {way === "give"
+                ? t(
+                    "Set the total for the whole delivery. Choose a lead above.",
+                    "حدد إجمالي نقاط التسليم واختر المسؤول بالأعلى.",
+                  )
+                : t(
+                    "Audience controls who can bid. Execution controls who delivers. The winning bid sets the total.",
+                    "الجمهور يحدد من يستطيع التقدم. طريقة التنفيذ تحدد من يسلم. العرض الفائز يحدد الإجمالي.",
+                  )}
+            </small>
+            {estimate !== null && (
+              <div className="crew-head">
+                <span>
+                  {t(
+                    "Suggested from checklist and effort ratings",
+                    "مقترح من خطوات التسليم ومقاييس الجهد",
+                  )}{" "}
+                  · {estimate}/100
+                </span>
+                {way === "give" && (
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={() => set({ points: String(estimate) })}
+                  >
+                    {t("Use estimate", "استخدم التقدير")}
+                  </button>
+                )}
+              </div>
+            )}
+            {grouped && (
+              <SplitEditor
+                lead={members.find((m) => m.id === draft.personId)?.name}
+                total={toNumber(draft.points) ?? 0}
+                people={members.filter((m) => !m.is_you && m.id !== draft.personId)}
+                max={maxHelpers}
+                keep={minKept}
+                crew={crew}
+                set={setCrew}
+              />
+            )}
+            {attempt > 0 && weightError && (
+              <div role="alert" className="crew-bad">
+                {t("Use whole points from 1 to 100.", "استخدم نقاطا صحيحة من ١ إلى ١٠٠.")}
+              </div>
+            )}
+            {attempt > 0 && crewError && (
+              <div role="alert" className="crew-bad">
+                {t(
+                  "Choose distinct people, enter each responsibility and check the percentages.",
+                  "اختر أشخاصا مختلفين وحدد دور كل شخص وراجع نسب التوزيع.",
+                )}
+              </div>
+            )}
+          </section>
         )}
 
         {shows(settings, "metrics") && (
@@ -785,8 +956,22 @@ function Editor({
             {refused.general}
           </p>
         )}
+        {reviewed !== null && (
+          <label className="row">
+            <input
+              data-review-draft
+              type="checkbox"
+              checked={reviewed}
+              onChange={(event) => review(event.target.checked)}
+            />
+            {t(
+              "I checked the draft, recipients, points and deadline.",
+              "راجعت المسودة والأشخاص والنقاط والموعد.",
+            )}
+          </label>
+        )}
         <div className="row form-end">
-          <Button kind="solid" type="submit" aria-disabled={working}>
+          <Button kind="solid" type="submit" aria-disabled={working || reviewed === false}>
             {!working
               ? way === "publish"
                 ? next
@@ -880,8 +1065,8 @@ function Ways({ value, onChange }: { value: Way; onChange: (way: Way) => void })
       icon: <UserRound size={22} />,
       name: t("Give to a person", "أسندها لشخص"),
       about: t(
-        "One person gets it now, for points you set.",
-        "تُسند فورًا إلى شخص واحد مقابل نقاط تحددها.",
+        "Choose a lead, participants and their shares.",
+        "حدد المسؤول والمشاركين وحصة كل منهم.",
       ),
     },
   ];

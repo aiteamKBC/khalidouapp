@@ -1,3 +1,4 @@
+import { Breakdown } from "../kit/Execution";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bar } from "../kit/hero";
@@ -551,6 +552,7 @@ function BidCard({
         <span className="sr">{points(bid.points)}</span>
       </p>
       <PromisedDate bid={bid} deadline={data.task.deadline} own={data.viewer === "bidder"} />
+      <Breakdown team={bid} total={bid.points} />
       <Proposal text={bid.proposal} />
       <BidLinks bid={bid} taskId={data.task.id} house={data.house} />
       <dl className="bid-record">
@@ -571,25 +573,30 @@ function BidCard({
       {live && (refused || needsLimit) && (
         <p className="limit-note">
           <TriangleAlert size={16} />
-          {refused === "banned"
+          {refused === "team"
             ? t(
-                "Banned from bidding, so this bid is set aside. It counts again if an admin lifts the ban before you award.",
-                "صاحب العرض محظور من التقديم، فالعرض موضوع جانبًا. يعود محسوبًا إذا رفع أحد المسؤولين الحظر قبل الترسية.",
+                "The whole team must accept before bidding closes.",
+                "لا بد من موافقة كل المشاركين قبل إغلاق المزاد.",
               )
-            : refused === "left"
+            : refused === "banned"
               ? t(
-                  "No longer takes part in this house, so this bid cannot be chosen.",
-                  "لم يعد صاحب العرض مشاركًا في هذه الدار، فلا يمكن اختيار عرضه.",
+                  "Banned from bidding, so this bid is set aside. It counts again if an admin lifts the ban before you award.",
+                  "صاحب العرض محظور من التقديم، فالعرض موضوع جانبًا. يعود محسوبًا إذا رفع أحد المسؤولين الحظر قبل الترسية.",
                 )
-              : refused === "limit"
+              : refused === "left"
                 ? t(
-                    "Cannot be chosen until one of these open tasks is finished.",
-                    "لا يمكن اختيار هذا العرض حتى تكتمل إحدى المهام المفتوحة.",
+                    "No longer takes part in this house, so this bid cannot be chosen.",
+                    "لم يعد صاحب العرض مشاركًا في هذه الدار، فلا يمكن اختيار عرضه.",
                   )
-                : t(
-                    "Already at the house limit. You can still choose this bid with a written reason.",
-                    "بلغ صاحب العرض حد الدار. ما زال بإمكانك اختيار العرض مع كتابة السبب.",
-                  )}
+                : refused === "limit"
+                  ? t(
+                      "Cannot be chosen until one of these open tasks is finished.",
+                      "لا يمكن اختيار هذا العرض حتى تكتمل إحدى المهام المفتوحة.",
+                    )
+                  : t(
+                      "Already at the house limit. You can still choose this bid with a written reason.",
+                      "بلغ صاحب العرض حد الدار. ما زال بإمكانك اختيار العرض مع كتابة السبب.",
+                    )}
         </p>
       )}
       {live && !refused && (

@@ -16,6 +16,7 @@ type Props = {
   assessmentsLabel?: string;
   profileLabel?: string;
   /** Spec 023: the Work entry's label; the entry is shown only when it is given. */
+  taskBadge?: import("react").ReactNode;
   workLabel?: string;
   enrolled: boolean;
   activeView: ShellView;
@@ -181,6 +182,7 @@ export function TopBar(props: Props) {
 
           {enrolled ? (
             <div className="app-topbar-person flex flex-none items-center gap-2 border-0 border-l border-solid border-line pl-2.5">
+              {props.taskBadge}
               <span
                 className="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full border border-solid border-plum-2 bg-card text-[11px] font-bold text-ink-2"
                 title={`${employeeName} · ${presenceLabel}`}

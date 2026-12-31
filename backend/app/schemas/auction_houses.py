@@ -217,10 +217,34 @@ class BidPart(Strict):
     proposed_deadline: date | None = None
 
 
+class Participant(Strict):
+    employee_id: UUID
+    percent: int = Field(strict=True, ge=1, le=99)
+    job: str = Field(min_length=1, max_length=500)
+
+
+class Crew(Strict):
+    lead_job: str = Field(min_length=1, max_length=500)
+    members: list[Participant] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def unique_shares(self):
+        if len({p.employee_id for p in self.members}) != len(self.members):
+            raise ValueError("Choose each teammate once.")
+        if sum(p.percent for p in self.members) >= 100:
+            raise ValueError("Leave a share for the lead.")
+        return self
+
+
+class InvitationReply(Strict):
+    accept: bool = Field(strict=True)
+
+
 class SendBid(Strict):
     """Exactly one price: ``points`` for a single or a whole task, ``units`` with ``unit_points``
     for a quantity, or ``parts``, each with its own points and date. The server adds up the total."""
 
+    crew: Crew | None = None
     points: Points | None = None
     units: Units | None = None
     unit_points: Points | None = None
@@ -382,6 +406,9 @@ class HouseTaskCreate(TaskFields):
     """Exactly one of ``assignment`` and ``auction``: given to a person, or published."""
 
     title: str = Field(min_length=1, max_length=255)
+    creation_token: UUID | None = None
+    execution_mode: Literal["solo", "team", "either"] | None = None
+    crew: Crew | None = None
     assignment: Assignment | None = None
     auction: AuctionTerms | None = None
     checklist: list[str] = Field(default_factory=list, max_length=100)
@@ -641,3 +668,31 @@ class NoticesSeen(Strict):
         if sum((self.notice_id is not None, self.task_id is not None, self.all)) != 1:
             raise ValueError("Say which notices were read.")
         return self
+
+
+class TaskDictation(Strict):
+    request_id: UUID
+    text: str = Field(min_length=5, max_length=2000)
+
+
+class SuggestedRole(Strict):
+    name: str = Field(min_length=1, max_length=120)
+    job: str = Field(max_length=500)
+    percent: int | None = Field(default=None, strict=True, ge=1, le=99)
+
+
+class TaskSuggestion(Strict):
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(max_length=1000)
+    checklist: list[Annotated[str, Field(min_length=1, max_length=180)]] = Field(max_length=12)
+    deadline: date | None = None
+    points: int = Field(ge=1, le=100, strict=True)
+    reason: str = Field(min_length=1, max_length=300)
+    method: Literal["direct", "auction", "unspecified"]
+    execution: Literal["solo", "team", "either", "unspecified"]
+    audience: str = Field(default="", max_length=180)
+    reviewer: str = Field(default="", max_length=120)
+    lead: str = Field(default="", max_length=120)
+    lead_job: str = Field(default="", max_length=500)
+    participants: list[SuggestedRole] = Field(default_factory=list, max_length=20)
+    clarify: str = Field(default="", max_length=360)

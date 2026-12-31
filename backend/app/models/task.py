@@ -1,7 +1,7 @@
 from uuid import UUID
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -10,6 +10,8 @@ from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "tasks"
+    __table_args__ = (UniqueConstraint("house_id", "creation_token", name="uq_task_creation"),)
+    creation_token: Mapped[UUID | None] = mapped_column(nullable=True)
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
     house_id: Mapped[UUID] = mapped_column(
         ForeignKey("auction_houses.id"), nullable=False, index=True
@@ -35,6 +37,7 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     estimated_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    execution_mode: Mapped[str | None] = mapped_column(String(8), nullable=True)
     labels: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     priority: Mapped[str] = mapped_column(String(20), nullable=False, default="medium", index=True)
     blocked_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)

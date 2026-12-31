@@ -247,6 +247,15 @@ def hand_in(
         db, task, column_for(values["board.columns"], REVIEW if begun else SUBMITTED, None)
     )
     log(db, employee, task, "handed_in", {"revision": submission.revision})
+    if award.lead_job:
+        from app.services.auction_task_notices import tell_many
+
+        tell_many(
+            db, task, kind="house_share_changed", key=str(submission.id),
+            employee_ids=set(team) - {employee.id},
+            title=("Team work submitted", "تم تسليم مهمة الفريق"),
+            message=(f"“{task.name}” is waiting for review.", f"«{task.name}» بانتظار المراجعة."),
+        )
     step = present(chain)
     if step is not None:
         tell_review_waiting(

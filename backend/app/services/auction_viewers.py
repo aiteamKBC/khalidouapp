@@ -504,6 +504,9 @@ def _bids(
         db.scalars(select(Employee.id).where(Employee.id.in_(bidder_ids), house_members(house)))
     )
     bid_ids = [bid.id for bid in rows]
+    from app.services.auction_plans import teams
+
+    participants = teams(db, [bid.id for bid in rows if bid.lead_job])
     files = _bid_files(db, bid_ids)
     parts = bid_parts(db, bid_ids) if round_.kind == SPLIT else {}
     held = open_counts(db, house.id, except_task=task.id)
@@ -529,6 +532,10 @@ def _bids(
         if round_.state in LIVE_STATES
         else set()
     )
+    aside = aside.union(
+        key for key, members in participants.items()
+        if not members or any(p["state"] != "accepted" for p in members)
+    )
     lowest = min(
         (
             _price(bid)
@@ -542,6 +549,8 @@ def _bids(
             "id": str(bid.id),
             "state": bid.state,
             "person": people.get(("employee", bid.employee_id)),
+            **({"lead_job": bid.lead_job, "participants": participants[bid.id]}
+               if bid.lead_job else {}),
             "points": number(bid.points),
             "units": bid.units,
             "unit_points": number(bid.unit_points),

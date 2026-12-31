@@ -1,3 +1,4 @@
+import { TaskBadge } from "./ui/auctions/TaskBadge";
 import { trackingNowMs, trackingNowDate } from "../electron/services/trackingClock";
 import { observeServerTime } from "../electron/services/trackingClock";
 import {
@@ -1707,6 +1708,10 @@ function App() {
         mode={theme}
         onSkin={changeSkin}
         onMode={changeTheme}
+        taskBadge={auctionHouses && spec022Identity ? <TaskBadge key={spec022Identity} open={()=>{
+          setOpenTask({taskId:null,at:Date.now(),type:"my_task_points"});
+          setActiveView("work");
+        }}/> : undefined}
         employeeName={status.employeeName}
         employeeAvatarUrl={status.employeeAvatarUrl}
         employeeInitials={initials(status.employeeName)}

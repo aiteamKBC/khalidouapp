@@ -1,3 +1,5 @@
+import { TeamReplies } from "./TeamBid";
+import { Breakdown } from "../kit/Execution";
 import type { ReactNode } from "react";
 import { useText } from "../kit/i18n";
 import { ChevronLeft, Gavel, RefreshCw } from "../kit/icons";
@@ -108,6 +110,7 @@ export function AuctionPage({
       writing = at === "bid" || sending;
     const slip = writing ? (
       <BidForm
+        client={client}
         lot={detail}
         today={now}
         draft={(draft && fitDraft(draft, detail)) ?? newDraft(detail)}
@@ -156,7 +159,13 @@ export function AuctionPage({
               onZero={onZero}
               writing={writing}
             />
-            {slip}
+            <div>
+              {detail.invitations?.length ? (
+                <TeamReplies key={detail.task_id} lot={detail} client={client} refresh={onRetry} />
+              ) : null}
+              {detail.bid && <Breakdown team={detail} total={detail.bid.points} />}
+              {!detail.invitations?.some((i) => i.state === "accepted") && slip}
+            </div>
           </div>
         ) : (
           <div

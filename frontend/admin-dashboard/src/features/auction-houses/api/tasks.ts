@@ -124,3 +124,16 @@ export const sharedCalls: SharedTaskCalls = {
   block: (id, reason) => send("POST", at(id, "/block"), { reason }),
   unblock: (id, note) => send("POST", at(id, "/unblock"), note ? { note } : {}),
 };
+
+export const suggestTask = (houseId: string, text: string, request_id: string) =>
+  send<import("../model/plan").Preview>("POST", `/${part(houseId)}/task-draft`, {
+    text,
+    request_id,
+  });
+
+export const readTaskHistory = (
+  filters: import("../model/plan").HistoryFilter,
+  signal: AbortSignal,
+) => get<import("../model/plan").WorkHistory>(withQuery("/task-history", filters), signal);
+export const readTaskBalance = (employeeId: string, signal: AbortSignal) =>
+  get<{ balance: number }>(`/task-balance/${part(employeeId)}`, signal);

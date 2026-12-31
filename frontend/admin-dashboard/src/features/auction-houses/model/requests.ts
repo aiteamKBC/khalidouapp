@@ -66,8 +66,11 @@ export type NewTaskBody = TaskFieldsBody & {
   next_version?: { routine_id: string; number: number; file_ids: string[] };
 };
 /** Exactly one of the two: given to a person, or published. */
-export type CreateTaskBody = NewTaskBody &
-  ({ assignment: AssignBody } | { auction: AuctionTermsBody });
+export type CreateTaskBody = NewTaskBody & {
+  creation_token?: string;
+  execution_mode?: import("./plan").Execution;
+  crew?: import("./plan").Crew;
+} & ({ assignment: AssignBody } | { auction: AuctionTermsBody });
 export type MakeRoutineBody = { name: Name };
 /** Only what changes. `active` false: no new versions. */
 export type RoutineUpdateBody = { name?: Name; active?: boolean };
