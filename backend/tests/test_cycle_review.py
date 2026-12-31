@@ -237,7 +237,7 @@ def test_personal_cycle_is_private_scoped_and_matches_the_admin_days():
         with TestClient(app) as client:
             response = client.get(
                 "/employee-portal/monitoring",
-                params={"day": "2026-12-30", "employee_id": str(b.id)},
+                params={"day": "2026-12-30", "employee_id": str(b.id), "details": "true"},
             )
             assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
             info = response.json()["data"]
@@ -267,8 +267,10 @@ def test_personal_cycle_is_private_scoped_and_matches_the_admin_days():
             app.dependency_overrides[get_current_employee] = lambda: b
             own = client.get("/employee-portal/monitoring?day=2026-12-30").json()["data"]
             assert own["days"][4]["punch_count"] == 1
+            assert set(own) == {"start", "end", "days", "totals"}
+            assert "deductions" not in own["totals"] and all("review" not in d for d in own["days"])
             assert own["days"][4]["first_punch"] == "2026-12-30T09:00:00"
-        earlier = personal_cycle(db, a, date(2026, 8, 25))
+        earlier = personal_cycle(db, a, date(2026, 8, 25), details=True)
         row = cycle_page(db, admin, date(2026, 7, 26), date(2026, 8, 25), selected=[a.id])["rows"][
             0
         ]
@@ -509,7 +511,7 @@ def test_cycle_deductions_are_scoped_frozen_and_exported_as_numbers():
         assert row["totals"]["deductions"] == 1.5
         from app.services.personal_cycle import personal_cycle
 
-        personal = personal_cycle(db, person, first)
+        personal = personal_cycle(db, person, first, details=True)
         assert [
             d["deduction"]["amount"]
             for d in personal["days"]

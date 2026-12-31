@@ -95,9 +95,10 @@ def my_monitoring(
     current_employee: Annotated[Employee, Depends(get_current_employee)],
     db: Annotated[Session, Depends(get_db)],
     day: date,
+    details: bool = False,
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    return success_response(data=personal_cycle(db, current_employee, day))
+    return success_response(data=personal_cycle(db, current_employee, day, details=details))
 
 
 @router.get("/fingerprints/report")
