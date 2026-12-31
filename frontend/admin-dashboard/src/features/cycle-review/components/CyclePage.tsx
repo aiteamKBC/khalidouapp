@@ -31,6 +31,11 @@ import {
 } from "../model/ledger";
 import { LedgerTable } from "./LedgerTable";
 import { DaySheet } from "./DaySheet";
+import { hasHrAuthority, permissions } from "@/lib/permissions";
+import { cairoDate } from "../../terminal-roster/model/punches";
+import { SourcePicker } from "./AttendanceDays";
+import { OverviewTable } from "./OverviewTable";
+import { choices, type Choice, type Mode } from "../model/overview";
 import "./cycle.css";
 
 function currentCycle() {
@@ -44,6 +49,14 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
   const dirty = draft.start !== range.start || draft.end !== range.end;
   const month = range.end.slice(0, 7);
   const regular = reportingMonthBounds(month);
+  const today = cairoDate();
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  const presets: [string, Range][] = [
+    ["Today", { start: today, end: today }],
+    ["Yesterday", { start: yesterday, end: yesterday }],
+    ["Current cycle", currentCycle()],
+    ["Last cycle", reportingMonthBounds(currentCycle().start.slice(0, 7))],
+  ];
   return (
     <form
       className="km-controls"
@@ -52,6 +65,21 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
         if (valid) apply(draft);
       }}
     >
+      <div className="ao-presets" role="group" aria-label="Date presets">
+        {presets.map(([name, value]) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={range.start === value.start && range.end === value.end}
+            onClick={() => {
+              setDraft(value);
+              apply(value);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <label>
         Cycle ending
         <input
@@ -86,17 +114,7 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
       <Button type="submit" variant="outline" disabled={!valid || !dirty}>
         Apply dates
       </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={() => {
-          const previous = reportingMonthBounds(currentCycle().start.slice(0, 7));
-          setDraft(previous);
-          apply(previous);
-        }}
-      >
-        Last completed cycle
-      </Button>
+
       {!valid && <span role="alert">Choose 1–62 days.</span>}
       {dirty && valid && <small>Apply to update the sheet</small>}
     </form>
@@ -106,7 +124,15 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
 export function CyclePage({ initial }: { initial?: Range }) {
   const { user, accessToken, scopedTeamIds, can } = useAuth();
   const [range, setRange] = useState(() => initial ?? currentCycle());
+  const canCombine =
+    !!user &&
+    hasHrAuthority(user) &&
+    user.dataScope === "company" &&
+    can(permissions.devicesManage) &&
+    can(permissions.peopleView);
+  const [mode, switchTo] = useState<Mode>("overview");
   const scope = JSON.stringify([
+    canCombine,
     jwtSubjectScopeKey(accessToken ?? "", user?.id),
     user?.dataScope,
     scopedTeamIds()?.slice().sort(),
@@ -116,6 +142,9 @@ export function CyclePage({ initial }: { initial?: Range }) {
     <TooltipProvider delayDuration={140}>
       <Ledger
         key={scope + range.start + range.end}
+        mode={canCombine ? mode : "tracker"}
+        switchTo={switchTo}
+        canCombine={canCombine}
         {...{ range, scope, setRange }}
         canExport={can("reports.export")}
         canSee={can("screenshots.view")}
@@ -126,6 +155,9 @@ export function CyclePage({ initial }: { initial?: Range }) {
 }
 
 function Ledger({
+  mode,
+  switchTo,
+  canCombine,
   range,
   scope,
   setRange,
@@ -133,6 +165,9 @@ function Ledger({
   canSee,
   canMonitor,
 }: {
+  mode: Mode;
+  switchTo: (mode: Mode) => void;
+  canCombine: boolean;
   range: Range;
   scope: string;
   setRange: (v: Range) => void;
@@ -140,23 +175,41 @@ function Ledger({
   canSee: boolean;
   canMonitor: boolean;
 }) {
-  const query = useCycle(scope, range);
+  const tracker = mode === "tracker";
+  const query = useCycle(scope, range, canCombine);
   const { busy, download } = useExport(range);
   const [detail, open] = useState<Detail>();
   const [team, setTeam] = useState("");
   const [name, setName] = useState("");
+  const [choice, pick] = useState<Choice>("all");
   const [filter, setFilter] = useState<Filter>("all");
   const [calendar, setCalendar] = useState(false);
-  const [hidden, hide] = useState<Set<Metric>>(
-    () => new Set(columns.slice(16).map(([key]) => key)),
-  );
+  const pref = "attendance.columns." + scope;
+  const [hidden, setHidden] = useState<Set<Metric>>(() => {
+    try {
+      const keys = JSON.parse(localStorage.getItem(pref) ?? "null");
+      if (Array.isArray(keys))
+        return new Set(columns.filter(([k]) => keys.includes(k)).map(([k]) => k));
+    } catch {
+      /* Storage can be disabled. */
+    }
+    return new Set(columns.slice(16).map(([key]) => key));
+  });
+  function hide(keys: Set<Metric>) {
+    setHidden(keys);
+    try {
+      localStorage.setItem(pref, JSON.stringify([...keys]));
+    } catch {
+      /* Keep this selection in memory. */
+    }
+  }
   const [sort, order] = useState<{ key: "name" | Metric; dir: number }>({ key: "name", dir: 1 });
   const rows = useMemo(() => {
     const q = name.trim().toLocaleLowerCase();
     return (query.data ?? [])
       .filter(
         (r) =>
-          matches(r, filter) &&
+          (!tracker || matches(r, filter)) &&
           (!team || r.teams.includes(team)) &&
           r.name.toLocaleLowerCase().includes(q),
       )
@@ -167,7 +220,7 @@ function Ledger({
           (k === "name" ? a.name.localeCompare(b.name) : (a.totals[k] ?? -1) - (b.totals[k] ?? -1))
         );
       });
-  }, [query.data, filter, team, name, sort]);
+  }, [query.data, filter, team, name, sort, tracker]);
   const selected = query.data?.find((row) => row.id === detail?.id);
   const sum = (metric: Metric) => rows.reduce((total, row) => total + (row.totals[metric] ?? 0), 0);
   const teams = [...new Set((query.data ?? []).flatMap((r) => r.teams))].sort();
@@ -182,8 +235,18 @@ function Ledger({
   return (
     <div className="studio-page-wide km">
       <PageHeader
-        title="Khaliduo Monitoring"
-        description={range.start + " – " + range.end + " · Employee local time"}
+        title="Attendance Overview"
+        description={
+          range.start +
+          " – " +
+          range.end +
+          " · " +
+          (tracker
+            ? "Employee local time"
+            : mode === "fingerprints"
+              ? "Cairo time"
+              : "Punches in Cairo time · Tracker in employee time")
+        }
         actions={
           <>
             <Button
@@ -194,7 +257,7 @@ function Ledger({
             >
               <RefreshCw className={query.isFetching ? "animate-spin" : ""} size={16} />
             </Button>
-            {canExport && (
+            {canExport && tracker && (
               <Button
                 variant="outline"
                 disabled={!ready || busy || !rows.length}
@@ -212,6 +275,15 @@ function Ledger({
           </>
         }
       />
+      {canCombine && (
+        <SourcePicker
+          value={mode}
+          select={(value) => {
+            pick("all");
+            switchTo(value);
+          }}
+        />
+      )}
       <Period range={range} apply={setRange} />
       {query.isPending ? (
         <div className="km-message" role="status">
@@ -232,31 +304,33 @@ function Ledger({
               available when the sheet is complete.
             </p>
           ) : (
-            <section className="km-stats" aria-label="Filtered totals">
-              {(
-                [
-                  ["Employees", rows.length, "all"],
-                  ["Absent days", sum("absent"), "absent"],
-                  ["Late arrivals", sum("late_days"), "late"],
-                  ["Worked", duration(sum("worked")), null],
-                  ["Shift OT", duration(sum("extra")), "overtime"],
-                  ["Rest days worked", sum("rest_days"), "rest"],
-                  ["Needs review", rows.filter((r) => r.review.length).length, "review"],
-                ] as const
-              ).map(([label, value, key]) => (
-                <button
-                  key={label}
-                  disabled={!key}
-                  aria-pressed={key === filter}
-                  onClick={() => key && setFilter(filter === key ? "all" : key)}
-                >
-                  <span>{label}</span>
-                  <strong>{value}</strong>
-                </button>
-              ))}
-            </section>
+            tracker && (
+              <section className="km-stats" aria-label="Filtered totals">
+                {(
+                  [
+                    ["Employees", rows.length, "all"],
+                    ["Absent days", sum("absent"), "absent"],
+                    ["Late arrivals", sum("late_days"), "late"],
+                    ["Worked", duration(sum("worked")), null],
+                    ["Shift OT", duration(sum("extra")), "overtime"],
+                    ["Rest days worked", sum("rest_days"), "rest"],
+                    ["Needs review", rows.filter((r) => r.review.length).length, "review"],
+                  ] as const
+                ).map(([label, value, key]) => (
+                  <button
+                    key={label}
+                    disabled={!key}
+                    aria-pressed={key === filter}
+                    onClick={() => key && setFilter(filter === key ? "all" : key)}
+                  >
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </button>
+                ))}
+              </section>
+            )
           )}
-          {unresolved && (
+          {tracker && unresolved && (
             <p role="status" className="km-warning">
               Some days need verification. Totals include available evidence only. Check the ? days
               before approval.
@@ -280,60 +354,93 @@ function Ledger({
                   <option key={t}>{t}</option>
                 ))}
               </select>
-              <select
-                aria-label="Attendance filter"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value as Filter)}
-              >
-                {Object.entries(filters).map(([value, title]) => (
-                  <option key={value} value={value}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-              <span className="mr-auto text-xs text-muted-foreground">
-                {rows.length} of {query.data.length}
-              </span>
-              <details className="km-choose">
-                <summary>
-                  <Columns3 size={15} />
-                  Columns
-                </summary>
-                <div>
-                  <button onClick={() => hide(new Set())}>Show all</button>
-                  <button onClick={() => hide(new Set(columns.slice(16).map(([k]) => k)))}>
-                    Reset
-                  </button>
-                  {columns.map(([k, label]) => (
-                    <ColumnHelp key={k} note={columnNotes[k]} side="left">
-                      <label>
-                        <input
-                          type="checkbox"
-                          aria-description={columnNotes[k][1]}
-                          checked={!hidden.has(k)}
-                          onChange={() => {
-                            const next = new Set(hidden);
-                            if (!next.delete(k)) next.add(k);
-                            hide(next);
-                          }}
-                        />
-                        {label}
-                      </label>
-                    </ColumnHelp>
-                  ))}
-                </div>
-              </details>
-              <Button
-                variant={calendar ? "default" : "outline"}
-                aria-expanded={calendar}
-                onClick={() => setCalendar(!calendar)}
-              >
-                {calendar ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-                {calendar ? "Hide days" : "Show days"}
-              </Button>
+              {!tracker && (
+                <select
+                  aria-label="Attendance filter"
+                  value={choice}
+                  onChange={(e) => pick(e.target.value as Choice)}
+                >
+                  {(Object.keys(choices) as Choice[])
+                    .filter((k) => mode === "overview" || ["all", "punched", "arrival"].includes(k))
+                    .map((k) => (
+                      <option key={k} value={k}>
+                        {choices[k]}
+                      </option>
+                    ))}
+                </select>
+              )}
+              {tracker && (
+                <>
+                  <select
+                    aria-label="Attendance filter"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value as Filter)}
+                  >
+                    {Object.entries(filters).map(([value, title]) => (
+                      <option key={value} value={value}>
+                        {title}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mr-auto text-xs text-muted-foreground">
+                    {rows.length} of {query.data.length}
+                  </span>
+                  <details className="km-choose">
+                    <summary>
+                      <Columns3 size={15} />
+                      Columns
+                    </summary>
+                    <div>
+                      <button onClick={() => hide(new Set())}>Show all</button>
+                      <button onClick={() => hide(new Set(columns.slice(16).map(([k]) => k)))}>
+                        Reset
+                      </button>
+                      {columns.map(([k, label]) => (
+                        <ColumnHelp key={k} note={columnNotes[k]} side="left">
+                          <label>
+                            <input
+                              type="checkbox"
+                              aria-description={columnNotes[k][1]}
+                              checked={!hidden.has(k)}
+                              onChange={() => {
+                                const next = new Set(hidden);
+                                if (!next.delete(k)) next.add(k);
+                                hide(next);
+                              }}
+                            />
+                            {label}
+                          </label>
+                        </ColumnHelp>
+                      ))}
+                    </div>
+                  </details>
+                  <Button
+                    variant={calendar ? "default" : "outline"}
+                    aria-expanded={calendar}
+                    onClick={() => setCalendar(!calendar)}
+                  >
+                    {calendar ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+                    {calendar ? "Hide days" : "Show days"}
+                  </Button>
+                </>
+              )}
             </div>
             {rows.length ? (
-              <LedgerTable {...{ rows, calendar, hidden, sort, sortBy, open }} />
+              tracker ? (
+                <LedgerTable {...{ rows, calendar, hidden, sort, sortBy, open }} />
+              ) : (
+                <OverviewTable
+                  key={mode}
+                  rows={rows}
+                  complete={!query.hasNextPage}
+                  choice={choice}
+                  pick={pick}
+                  today={cairoDate()}
+                  single={range.start === range.end}
+                  terminal={mode === "fingerprints"}
+                  open={open}
+                />
+              )
             ) : query.hasNextPage ? (
               <p className="km-message" role="status">
                 Checking the remaining employees…
@@ -354,12 +461,22 @@ function Ledger({
               </div>
             )}
           </section>
-          <p className="km-note">
-            Deductions show automatic lateness penalties only. Approved payroll amounts stay fixed.
-            Hours are shown as h:mm. Shift OT combines work before and after shifts. Each worked
-            rest date counts once. All OT includes rest days. Only approved time enters payable
-            hours. Punctuality includes grace and excludes flexible or unverified arrivals.
-          </p>
+          {tracker ? (
+            <p className="km-note">
+              Deductions show automatic lateness penalties only. Approved payroll amounts stay
+              fixed. Hours are shown as h:mm. Shift OT combines work before and after shifts. Each
+              worked rest date counts once. All OT includes rest days. Only approved time enters
+              payable hours. Punctuality includes grace and excludes flexible or unverified
+              arrivals.
+            </p>
+          ) : (
+            <p className="km-note">
+              Fingerprint history starts 30 Dec 2026. Missing punches do not prove absence or
+              checkout.{" "}
+              {mode === "overview" &&
+                "Present, absent and worked come from the tracker. Check flags a gap over 30 minutes, a missing source or one punch on a past day. These checks do not affect pay."}
+            </p>
+          )}
           {detail && selected && (
             <DaySheet
               key={detail.id}

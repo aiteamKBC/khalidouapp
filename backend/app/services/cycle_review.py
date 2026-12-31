@@ -344,7 +344,12 @@ def cycle_page(
     *,
     after: UUID | None = None,
     selected: list[UUID] | None = None,
+    arrivals: bool = False,
 ) -> dict:
+    if arrivals:
+        from app.services.terminal_roster import require_access
+
+        require_access(admin)
     if first.year < 1900 or last.year > 2200 or last < first or (last - first).days > 61:
         raise ApiError("INVALID_RANGE", "Choose a period of 1 to 62 days.", 400)
     dates = [first + timedelta(days=i) for i in range((last - first).days + 1)]
@@ -381,11 +386,15 @@ def cycle_page(
     result: dict[str, Any] = {"rows": [], "next": str(people[PAGE - 1].id) if len(people) > PAGE else None}
     if not people:
         return result
-    result["rows"] = _review_people(db, company, people[:PAGE], dates, now, admin)
+    result["rows"] = _review_people(
+        db, company, people[:PAGE], dates, now, admin, arrivals=arrivals
+    )
     return result
 
 
-def _review_people(db, company, people, dates, now, admin: AdminUser | None, *, details=True):
+def _review_people(
+    db, company, people, dates, now, admin: AdminUser | None, *, details=True, arrivals=False
+):
     """Only admin reports compare payroll. Self-service uses the same deduction rules."""
     first, last = dates[0], dates[-1]
     rows = []
@@ -438,14 +447,25 @@ def _review_people(db, company, people, dates, now, admin: AdminUser | None, *, 
                 **summary,
             }
         )
+    if arrivals:
+        from app.services.punch_report import attach_arrivals
+
+        attach_arrivals(db, company, people, dates, rows, profiles, schedules, leaves)
     return rows
 
 
 def employee_cycle_days(
-    db: Session, employee: Employee, dates: list[date], *, details=False
+    db: Session, employee: Employee, dates: list[date], *, details=False, arrivals=False
 ) -> dict:
     return _review_people(
-        db, employee.company_id, [employee], dates, datetime.now(UTC), None, details=details
+        db,
+        employee.company_id,
+        [employee],
+        dates,
+        datetime.now(UTC),
+        None,
+        details=details,
+        arrivals=arrivals,
     )[0]
 
 

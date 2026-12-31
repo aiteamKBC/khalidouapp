@@ -5,6 +5,7 @@ import { columns, durations, duration, formatDeductions, includesDay } from "../
 import { dateText, type Count, type PersonalCycle } from "../model/personal";
 import { usePersonalCycle } from "../queries/usePersonalCycle";
 import { MyCycleTable } from "./MyCycleTable";
+import { AttendanceDays, TodayComparison } from "./AttendanceDays";
 
 const button =
   "inline-flex items-center justify-center rounded-md px-2.5 py-2 text-xs font-semibold hover:bg-ew-bg-2 disabled:opacity-50 focus-visible:outline";
@@ -102,15 +103,24 @@ function CycleResults({ data, onPunch }: { data: PersonalCycle; onPunch: Props["
   );
 }
 
-export function MyMonitoring({ token, employeeId, today, onPunch }: Props) {
+export function MyMonitoring({
+  token,
+  employeeId,
+  today,
+  onPunch,
+  mode,
+  picked,
+  choose,
+}: Props & { mode: "overview" | "tracker"; picked?: string; choose: (v?: string) => void }) {
   const current = reportingMonth(today);
-  const [picked, choose] = useState<string>();
   const month = picked ?? current;
-  const query = usePersonalCycle(token, employeeId, month);
+  const query = usePersonalCycle(token, employeeId, month, month === current);
   const data = query.data;
+  const now = data?.days.find((d) => d.date === today);
+  const overview = mode === "overview";
   return (
     <section
-      aria-label="My monitoring"
+      aria-label={overview ? "My attendance overview" : "My monitoring"}
       aria-busy={query.isFetching}
       className="mt-4 min-w-0 overflow-hidden rounded-xl border border-ew-line bg-ew-card text-ew-ink"
     >
@@ -120,7 +130,9 @@ export function MyMonitoring({ token, employeeId, today, onPunch }: Props) {
             <CalendarDays size={24} aria-hidden />
           </div>
           <div>
-            <h2 className="text-lg font-bold">My monitoring</h2>
+            <h2 className="text-lg font-bold">
+              {overview ? "My attendance overview" : "My monitoring"}
+            </h2>
             <p className="text-sm text-ew-ink-2">
               {data ? dateText(data.start) + " – " + dateText(data.end) : "Attendance cycle"}
             </p>
@@ -171,7 +183,15 @@ export function MyMonitoring({ token, employeeId, today, onPunch }: Props) {
           Loading your attendance…
         </p>
       )}
-      {data && <CycleResults key={month} data={data} onPunch={onPunch} />}
+      {data &&
+        (overview ? (
+          <>
+            {now && <TodayComparison day={now} />}
+            <AttendanceDays key={month} days={data.days} today={today} onDay={onPunch} personal />
+          </>
+        ) : (
+          <CycleResults key={month} data={data} onPunch={onPunch} />
+        ))}
     </section>
   );
 }
