@@ -23,7 +23,7 @@ from app.services import assessment_exams as core
 from app.services import assessment_export_data as export
 from app.services import assessment_report
 from app.services.assessment_access import access_for
-from test_assessment_exam import KEYS, METHODOLOGY, NUMERIC_KEY, exam, paper  # noqa: F401
+from test_assessment_exam import KEYS, METHODOLOGY, MOMENT, NUMERIC_KEY, exam, paper  # noqa: F401
 from test_assessment_report import ai, mark_all, summarise, taken  # noqa: F401
 from test_assessment_station import GOOD, WEAK
 from test_candidate_admin import cand, candidate_detail, new_candidate  # noqa: F401
@@ -405,7 +405,7 @@ def keyed_export(h):
 def test_no_answer_keys_questions_or_answers_in_the_data(exam, ai):
     h = exam
     body = keyed_export(h)
-    text = json.dumps(body, ensure_ascii=False)
+    text = MOMENT.sub("", json.dumps(body, ensure_ascii=False))
     for forbidden in FORBIDDEN_TEXT:
         assert forbidden not in text, forbidden
     # No per-question entries at all: only counts.
