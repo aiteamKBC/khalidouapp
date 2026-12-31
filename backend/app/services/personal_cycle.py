@@ -13,7 +13,6 @@ from app.services.terminal_attendance import FIRST_PUNCH
 
 DAY_FIELDS = (
     "date",
-    "review",
     "status",
     "start",
     "end",
@@ -70,12 +69,12 @@ def _first_punches(db, employee, first, last):
     }
 
 
-def personal_cycle(db: Session, employee: Employee, day: date) -> dict:
+def personal_cycle(db: Session, employee: Employee, day: date, *, details: bool = False) -> dict:
     if not 1901 <= day.year <= 2199:
         raise ApiError("INVALID_RANGE", "Choose a valid reporting month.", 400)
     first, last = reporting_month_bounds(day)
     dates = [first + timedelta(days=i) for i in range((last - first).days + 1)]
-    result = employee_cycle_days(db, employee, dates)
+    result = employee_cycle_days(db, employee, dates, details=details)
     punches = _first_punches(db, employee, first, last)
     days = []
     for item in result["days"]:
@@ -84,7 +83,9 @@ def personal_cycle(db: Session, employee: Employee, day: date) -> dict:
         leave = item.get("leave")
         data["leave"] = ("unpaid" if leave == "unpaid" else "paid") if leave else None
         data["first_punch"], data["punch_count"] = punches.get(item["date"], (None, 0))
-        if charge := item.get("deduction"):
+        if details:
+            data["review"] = item["review"]
+        if details and (charge := item.get("deduction")):
             data["deduction"] = {
                 k: charge[k] for k in ("deduct_days", "amount", "currency", "frozen")
             }
@@ -94,6 +95,9 @@ def personal_cycle(db: Session, employee: Employee, day: date) -> dict:
         "end": last.isoformat(),
         "days": days,
         "totals": result["totals"],
-        "deduction_amounts": result["deduction_amounts"],
-        "review": result["review"],
+        **(
+            {"deduction_amounts": result["deduction_amounts"], "review": result["review"]}
+            if details
+            else {}
+        ),
     }

@@ -385,7 +385,7 @@ def cycle_page(
     return result
 
 
-def _review_people(db, company, people, dates, now, admin: AdminUser | None):
+def _review_people(db, company, people, dates, now, admin: AdminUser | None, *, details=True):
     """Only admin reports compare payroll. Self-service uses the same deduction rules."""
     first, last = dates[0], dates[-1]
     rows = []
@@ -393,7 +393,9 @@ def _review_people(db, company, people, dates, now, admin: AdminUser | None):
     teams, profiles, pairs, schedules = schedule_context(db, company, people, dates, admin)
     stored, leaves, connected = _projections(db, company, profiles, pairs, dates, schedules, now)
     comparisons = _comparisons(db, company, ids, first, last) if admin else {}
-    deductions = cycle_deductions(db, company, people, pairs, stored, first, last)
+    deductions = (
+        cycle_deductions(db, company, people, pairs, stored, first, last) if details else {}
+    )
     for person in people:
         pid = person.id
         days = []
@@ -423,7 +425,8 @@ def _review_people(db, company, people, dates, now, admin: AdminUser | None):
                     )
                 )
         summary = summarize(days, comparisons.get(pid))
-        attach_deductions(summary, days, pid, deductions)
+        if details:
+            attach_deductions(summary, days, pid, deductions)
         rows.append(
             {
                 "id": str(pid),
@@ -438,8 +441,12 @@ def _review_people(db, company, people, dates, now, admin: AdminUser | None):
     return rows
 
 
-def employee_cycle_days(db: Session, employee: Employee, dates: list[date]) -> dict:
-    return _review_people(db, employee.company_id, [employee], dates, datetime.now(UTC), None)[0]
+def employee_cycle_days(
+    db: Session, employee: Employee, dates: list[date], *, details=False
+) -> dict:
+    return _review_people(
+        db, employee.company_id, [employee], dates, datetime.now(UTC), None, details=details
+    )[0]
 
 
 def schedule_context(db, company, people, dates, admin=None, *, terminal=False):
