@@ -235,6 +235,13 @@ test("a bid is rebuilt from its own fields and its files are bounded", () => {
   const bid = { points: 12.5, units: null, unit_points: null, take_fewer: null, parts: null, proposed_deadline: "2027-01-05", deadline_reason: "Exams", proposal: "I did two of these", link: null };
   const file = { name: "..\\..\\work.pdf", type: "application/pdf", bytes: new Uint8Array([1]) };
   const input = { taskId: task, bid, files: [file] };
+  const member = { employee_id: item, percent: 25, job: "Testing" };
+  const crew = { lead_job: "Design", members: [{...member, state: "accepted"}] };
+  assert.equal(checkAuctionBid({...input,bid:{...bid,crew}}),null);
+  assert.deepEqual(checkAuctionBid({...input, bid: {...bid,points:12,crew}})?.bid.crew, {lead_job:"Design", members:[member]});
+  assert.equal(checkAuctionBid({...input,bid:{...bid,points:12,crew:{...crew,members:[{...member,percent:120}]}}}),null);
+  assert.equal(checkAuctionCall({method:"GET",path:"/task-history?offset=0&employee_id="+item}),null);
+  assert.ok(checkAuctionCall({method:"GET",path:"/task-history?offset=25"}));
   assert.deepEqual(checkAuctionBid({ ...input, bid: { ...bid, employee_id: item } }), { taskId: task, bid, files: [{ ...file, name: "work.pdf" }] });
   assert.deepEqual(checkAuctionBid({ ...input, files: [] })?.files, []);
   assert.equal(checkAuctionBid({ ...input, files: Array(MAX_BID_FILES).fill(file) })?.files.length, MAX_BID_FILES);

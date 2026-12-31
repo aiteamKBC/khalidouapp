@@ -519,6 +519,7 @@ function Screens({
         <div data-view="sub" hidden={view !== "work"}>
           {sub.kind === "points" ? (
             <PointsPage
+              openTask={(id) => showWork(id)}
               client={client}
               mine={mine}
               standing={strikes}

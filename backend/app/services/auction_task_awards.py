@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.domain.auction_houses.board import OPEN_WORK
-from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward
+from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward, Team
 from app.schemas.auction_houses import Assignment, AssignRest
 from app.services.auction_accounts import refuse_unlinked_people
 from app.services.auction_scope import house_members
@@ -189,7 +189,14 @@ def award(
         old.ended_by_admin_id = admin.id
     # Before the insert: one person can have only one active award on a task.
     db.flush()
+    # Single-team houses own their work. Never guess a team from a multi-team employee.
+    team_label = None
+    if task.execution_mode and not house.everyone and len(house.team_links) == 1:
+        team_label = db.scalar(select(Team.name).where(
+            Team.company_id == house.company_id, Team.id == house.team_links[0].team_id
+        ))
     row = TaskAward(
+        team_label=team_label,
         company_id=task.company_id,
         house_id=house.id,
         task_id=task.id,

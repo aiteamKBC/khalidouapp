@@ -46,6 +46,7 @@ export function markRead(list: HouseNotices, read: Read): HouseNotices {
 }
 /** News about the reader's own strikes and lost work opens My points, with or without a task. */
 export const opensPoints = (type?: string) =>
+  type === "my_task_points" ||
   type === "house_strike" ||
   type === "house_ban" ||
   type === "house_ban_lifted" ||

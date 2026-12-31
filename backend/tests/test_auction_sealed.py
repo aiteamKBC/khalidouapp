@@ -232,8 +232,12 @@ WALK = [
     ("PUT", "/focus", {"json": {"task_id": None}}, PORTAL_ONLY),
     ("GET", "/notices", None, AGENT_ONLY),
     ("GET", "/place/{task_id}", None, None),
+    ("GET", "/task-balance", None, None),
+    ("GET", "/task-history", None, None),
     ("GET", "/auctions", None, None),
     ("GET", "/auctions/{task_id}", None, None),
+    ("GET", "/auctions/{task_id}/teammates", None, None),
+    ("POST", "/auctions/{task_id}/invitations/{invitation_id}", {"json":{"accept":True}}, None),
     ("GET", "/auctions/{task_id}/attachments/{attachment_id}/file", None, None),
     ("GET", "/auctions/{task_id}/bid/files/{file_id}", None, None),
     ("GET", "/tasks/{task_id}", None, None),
@@ -315,7 +319,7 @@ def addresses(world, path):
         yield path.format(
             task_id=world.task_id, item_id=world.item_id, attachment_id=world.brief_id,
             file_id=file_id, employee_id=SOME_ID, ticket_id=SOME_ID, submission_id=SOME_ID,
-            shot_id=SOME_ID, house_id=world.h.house, column_id="c2",
+            shot_id=SOME_ID, invitation_id=SOME_ID, house_id=world.h.house, column_id="c2",
         )  # fmt: skip
 
 
@@ -552,6 +556,8 @@ REQUESTS = [
 ]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.
 DASHBOARD = [
+    ("GET", "/task-balance/{employee_id}", None),
+    ("GET", "/task-history", None),
     ("GET", "/status", None),
     ("GET", "", None),
     ("POST", "", None),
@@ -571,6 +577,7 @@ DASHBOARD = [
     ("GET", "/{house_id}/board", None),
     ("GET", "/{house_id}/columns/{column_id}", None),
     ("GET", "/{house_id}/form", None),
+    ("POST", "/{house_id}/task-draft", None),
     ("POST", "/{house_id}/tasks", None),
     ("GET", "/{house_id}/routines", None),
     ("GET", "/routines/{routine_id}", None),

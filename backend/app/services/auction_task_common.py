@@ -183,7 +183,8 @@ def permissions(
             "attach": in_hand and files,
             "track": live and task.stage in SELECTABLE,
             "hand_in": holder and in_hand,
-            "share": holder and in_hand and not handed_in and values["helpers.allowed"],
+            "share": holder and in_hand and not handed_in and values["helpers.allowed"]
+            and task.execution_mode is None,
             "edit_shares": False,
             "skip_step": False,
             "edit": False,
@@ -210,6 +211,7 @@ def permissions(
         "hand_in": False,
         "share": False,
         "edit_shares": unfinished
+        and task.execution_mode != "solo"
         and task.assignee_employee_id is not None
         and not own_work
         and not veiled,

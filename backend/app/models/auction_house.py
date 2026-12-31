@@ -131,6 +131,8 @@ class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Who holds a house task and for how many points. ``bid_id`` and ``choice_reason`` belong to an award made from a bid."""
 
     __tablename__ = "task_awards"
+    team_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    lead_job: Mapped[str | None] = mapped_column(String(500), nullable=True)
     __table_args__ = (
         CheckConstraint("agreed_points > 0", name="ck_task_award_points"),
         CheckConstraint("source IN ('direct','bid')", name="ck_task_award_source"),

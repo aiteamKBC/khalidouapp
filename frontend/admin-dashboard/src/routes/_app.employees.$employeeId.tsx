@@ -1,3 +1,7 @@
+import {TaskJournal} from "@/features/auction-houses/components/TaskJournal";
+import {useTaskBalance} from "@/features/auction-houses/queries/tasks";
+import {useAuctionStatus} from "@/features/auction-houses/queries/houses";
+import {showsAuctionHouses} from "@/features/auction-houses/model/access";
 import { reportingPeriod, reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -103,6 +107,7 @@ const PROFILE_TABS = [
   "schedule",
   "attendance",
   "fingerprints",
+  "task-history",
   "requests",
   "payroll",
   "sessions",
@@ -121,6 +126,8 @@ export const Route = createFileRoute("/_app/employees/$employeeId")({
 function EmployeeDetailPage() {
   const { employeeId } = Route.useParams();
   const { can, scopedTeamIds, user: currentUser } = useAuth();
+  const canSeeTasks=showsAuctionHouses(useAuctionStatus(Boolean(currentUser)).data);
+  const taskBalance=useTaskBalance(employeeId,canSeeTasks);
   const queryClient = useQueryClient();
   const assessmentAccess = useAssessmentAccess();
   const { tab: firstTab } = Route.useSearch();
@@ -272,6 +279,7 @@ function EmployeeDetailPage() {
         description={`Employee profile · ${e.code} · ${e.jobTitle || "No job title"}`}
         actions={
           <div className="flex items-center gap-2">
+            {canSeeTasks && taskBalance.data && <Button size="sm" variant="outline" onClick={()=>setActiveTab("task-history")}>{taskBalance.data.balance} task pts</Button>}
             <StatusBadge status={e.archived ? "archived" : employeeDisplayStatus(e)} />
             {!e.archived && (
               <Button asChild variant="outline" size="sm">
@@ -346,6 +354,7 @@ function EmployeeDetailPage() {
           <TabsTrigger value="application-history">App & site history</TabsTrigger>
           <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
           <TabsTrigger value="devices">Devices</TabsTrigger>
+          {canSeeTasks&&<TabsTrigger value="task-history">Task history</TabsTrigger>}
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="history">Change history</TabsTrigger>
           {showAssessments && <TabsTrigger value="assessments">Assessments</TabsTrigger>}
@@ -553,6 +562,7 @@ function EmployeeDetailPage() {
           />
         </TabsContent>
 
+        {canSeeTasks && activeTab==="task-history" && <TabsContent value="task-history"><TaskJournal key={employeeId} employee={employeeId}/></TabsContent>}
         {canSeeTerminal && activeTab === "fingerprints" && (
           <TabsContent value="fingerprints">
             <PunchLedger

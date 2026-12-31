@@ -1,3 +1,5 @@
+import { TaskJournal } from "./TaskJournal";
+import { useText } from "../kit/i18n";
 import { useQuietRefresh } from "../employee/useQuietRefresh";
 import { calm } from "../kit/hero";
 import type { PageSearch } from "../model/access";
@@ -18,6 +20,7 @@ export function StatisticsPage({ search, onSearch }: Props) {
 }
 
 function Opened({ search, onSearch }: Props) {
+  const { t } = useText();
   const calls = usePerformanceCalls();
   const { refresh, ...asked } = useAsked(calls.statistics, true, {
     period: search.period ?? null,
@@ -46,13 +49,24 @@ function Opened({ search, onSearch }: Props) {
     );
   };
   return (
-    <Statistics
-      {...asked}
-      exportable
-      who={who}
-      onWho={pick}
-      person={person}
-      top={<PerformanceTop here="statistics" search={search} />}
-    />
+    <>
+      <Statistics
+        {...asked}
+        exportable
+        who={who}
+        onWho={pick}
+        person={person}
+        top={<PerformanceTop here="statistics" search={search} />}
+      />
+      {data && (
+        <TaskJournal
+          key={[data.house_id, data.period, who].join("/")}
+          ar={t("en", "ar") === "ar"}
+          house={data.house_id ?? undefined}
+          employee={who ?? undefined}
+          period={data.period}
+        />
+      )}
+    </>
   );
 }

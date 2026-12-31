@@ -33,9 +33,11 @@ from app.schemas.auction_houses import (
     FailTask,
     HouseTaskCreate,
     HouseTaskUpdate,
+    TaskDictation,
     MoveTask,
     UnblockTask,
 )
+from app.services import auction_dictation
 from app.services import auction_columns, auction_failure, auction_task_form, auction_tasks
 from app.services import auction_task_parts as parts
 from app.services.auction_files import written_files
@@ -230,6 +232,11 @@ def column(
     return success_response(
         auction_columns.for_manager(db, admin, house_id, column_id, wanted, start)
     )
+
+
+@router.post("/{house_id}/task-draft")
+def suggest_task(house_id: UUID, body: TaskDictation, db: Database, admin: LinkedAdmin):
+    return success_response(auction_dictation.suggest(db, admin, house_id, body))
 
 
 @router.get("/{house_id}/form")

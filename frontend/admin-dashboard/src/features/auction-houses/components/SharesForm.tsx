@@ -116,12 +116,17 @@ export function SharesForm({
       }}
     >
       <p>
-        {t(
-          "The new shares count at once, without an answer from the helpers. Everyone affected is told their exact points.",
-          "تسري الحصص الجديدة فورًا دون انتظار رد المساعدين، ويصل إلى كل من يتأثر بها إشعار بنقاطه بدقة.",
-        )}
+        {task.shares.owner?.job
+          ? t(
+              "Keep accepted roles and shares unchanged. Include all pending helpers you want to invite again. New roles require acceptance.",
+              "احتفظ بالأدوار والحصص المقبولة. ضيف أصحاب العروض المعلقة اللي عايز تدعوهم تاني. الأدوار الجديدة محتاجة موافقة.",
+            )
+          : t(
+              "The new shares count at once, without an answer from the helpers. Everyone affected is told their exact points.",
+              "تسري الحصص الجديدة فورًا دون انتظار رد المساعدين، ويصل إلى كل من يتأثر بها إشعار بنقاطه بدقة.",
+            )}
       </p>
-      {pending.length > 0 && (
+      {!task.shares.owner?.job && pending.length > 0 && (
         <p className="limit-note">
           {t(
             `Not settled yet: ${pending.map((one) => one.person.name).join(", ")}. Saving ends these offers. To give someone a share now, tick their name below.`,

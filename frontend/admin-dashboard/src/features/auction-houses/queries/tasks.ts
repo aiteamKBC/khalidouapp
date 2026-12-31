@@ -286,3 +286,34 @@ export function useSharedCalls(lang: "en" | "ar"): SharedTaskCalls {
     };
   }, [lang]);
 }
+
+export function useTaskSuggestion(houseId: string) {
+  return useMutation({
+    mutationFn: ({ text, requestId }: { text: string; requestId: string }) =>
+      api.suggestTask(houseId, text, requestId),
+    retry: false,
+    gcTime: 0,
+    networkMode: "always",
+  });
+}
+
+export function useTaskHistory(filters: import("../model/plan").HistoryFilter, enabled = true) {
+  const keys = useHouseKeys();
+  return useQuery({
+    queryKey: [...keys.root, "task-history", filters],
+    queryFn: ({ signal }) => api.readTaskHistory(filters, signal),
+    enabled,
+    staleTime: 15000,
+    retry: false,
+  });
+}
+export function useTaskBalance(employeeId: string, enabled: boolean) {
+  const keys = useHouseKeys();
+  return useQuery({
+    queryKey: [...keys.root, "task-balance", employeeId],
+    queryFn: ({ signal }) => api.readTaskBalance(employeeId, signal),
+    enabled,
+    staleTime: 60000,
+    retry: false,
+  });
+}

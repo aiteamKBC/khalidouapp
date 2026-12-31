@@ -39,7 +39,7 @@ from app.models import (
     Team,
 )
 from app.schemas.auction_houses import AuctionTerms, AwardBid
-from app.services import auction_bans, auction_settings
+from app.services import auction_bans, auction_plans, auction_settings
 from app.services.auction_accounts import refuse_unlinked_people, unlinked_managers
 from app.services.auction_lot_terms import limits, offer_units, offered, write_terms
 from app.services.auction_lots import ancestors, was_cut
@@ -173,6 +173,11 @@ def open_round(
     units, least and most of a lot cut from it, whose lot row is already written. ``lots``: how
     many the notice speaks for.
     """
+    if task.execution_mode:
+        if bulk or terms.parts or terms.bulk:
+            raise ApiError("SINGLE_TASK_REQUIRED", "A shared outcome needs a single task.", 422)
+        auction_plans.weight(terms.min_points)
+        auction_plans.weight(terms.max_points)
     if after is not None:
         chosen, negotiable = after.audience, after.negotiable
     else:
@@ -556,6 +561,16 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
     aside = auction_bans.set_aside(db, standing, values)
     if bid.id in aside:
         raise refuse_banned()
+    if task.execution_mode in ("team", "either"):
+        from app.models.house_auction import BidParticipant
+
+        pending = set(db.scalars(select(BidParticipant.bid_id).where(
+            BidParticipant.bid_id.in_([one.id for one in standing]),
+            BidParticipant.state != "accepted",
+        )))
+        if bid.id in pending:
+            raise ApiError("TEAM_UNCONFIRMED", "All teammates must accept before award.", 409)
+        aside = aside.union(pending)
     lower_exists = _lower_exists(
         db, round_, bid, [one for one in standing if one.id not in aside]
     )
@@ -576,7 +591,7 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
     end_round(db, admin, round_, now)
     if bid.proposed_deadline is not None:
         task.deadline = bid.proposed_deadline
-    give(
+    agreed = give(
         db, admin, task, house,
         employee_id=winner.id,
         points=bid.points,
@@ -584,6 +599,8 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         bid_id=bid.id,
         choice_reason=choice_reason,
     )
+    if task.execution_mode:
+        auction_plans.award_team(db, admin, house, task, round_, bid, agreed, values)
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(
         db, admin, task, "awarded",

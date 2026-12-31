@@ -23,7 +23,7 @@ export type ShareLine<P extends MaybeHidden = number> = {
 /** `points` everywhere is exact to the cent and is what would be posted without a bonus. */
 export type Shares<P extends MaybeHidden = number> = {
   total: P;
-  owner: { person: Person; percent: number; points: P } | null;
+  owner: { job?: string; person: Person; percent: number; points: P } | null;
   /** For a helper in a house that hides the others: only their own line, and `hidden` is true. */
   helpers: ShareLine<P>[];
   hidden: boolean;

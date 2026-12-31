@@ -94,6 +94,7 @@ export function Pennons({
             <strong className="num">{one.percent}%</strong>
             <span>{one.state === "declined" ? t("Declined", "مرفوضة") : worthOf(one.points)}</span>
           </div>
+          {one.owner && shares.owner?.job && <small dir="auto">{shares.owner.job}</small>}
           {one.change ? (
             <span className="pennon-change num" data-state={one.change.state}>
               <ArrowRight size={13} className="flip" />

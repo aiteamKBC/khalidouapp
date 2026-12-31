@@ -115,7 +115,7 @@ def _run_by(accounts: Collection[AdminUser]) -> ColumnElement[bool]:
     )
 
 
-def _bid_readers(
+def bid_readers(
     db: Session, house: AuctionHouse, *, unlinked_only: bool = False
 ) -> set[UUID]:
     """The employees behind the accounts that can read this house's bids. ``unlinked_only``: those
@@ -195,7 +195,7 @@ def audience(db: Session, house: AuctionHouse, round_: TaskAuction) -> ColumnEle
             select(TaskBidReader.employee_id).where(TaskBidReader.task_id == round_.task_id)
         ),
     )
-    readers = _bid_readers(db, house, unlinked_only=round_.managers_may_bid)
+    readers = bid_readers(db, house, unlinked_only=round_.managers_may_bid)
     if readers:
         scope = and_(scope, Employee.id.not_in(readers))
     if round_.audience == "people":

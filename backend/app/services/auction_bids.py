@@ -34,6 +34,7 @@ from app.models import (
 from app.schemas.auction_houses import SendBid
 from app.services import (
     auction_houses,
+    auction_plans,
     auction_request_common,
     auction_reviews,
     auction_settings,
@@ -355,6 +356,9 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
     ).all()
     return {
         **lot,
+        **({"min_points": lot["min_points"] or 1, "max_points": lot["max_points"] or 100}
+           if task.execution_mode else {}),
+        **auction_plans.for_employee(db, task, round_, employee, mine, values),
         "description": task.description,
         "start_date": iso(task.start_date),
         "estimated_minutes": task.estimated_minutes,
@@ -372,6 +376,7 @@ def detail(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
         ],
         "form": {
             **price_form(round_, values),
+            **({"points_step": 1} if task.execution_mode else {}),
             "deadline": values["bid_form.deadline"] if lot["negotiable"] else "off",
             "text": values["bid_form.text"],
             "link": values["bid_form.link"],
@@ -560,7 +565,9 @@ def send(
     ]
     _lock(db, employee, task_id, house.id)
     round_, task, _house, _values = _check_bid(db, employee, task_id, body, len(uploads))
-    _save_bid(db, employee, round_, body, stored)
+    auction_plans.validate_bid(db, task, _house, round_, body.points, employee, body.crew, _values)
+    bid = _save_bid(db, employee, round_, body, stored)
+    auction_plans.submit(db, task, _house, bid, employee, body.crew)
 
 
 def _save_bid(
@@ -569,7 +576,7 @@ def _save_bid(
     round_: TaskAuction,
     body: SendBid,
     stored: Sequence[StoredFile],
-) -> None:
+) -> HouseBid:
     lines = body.parts or []
     dated = body.proposed_deadline or any(line.proposed_deadline for line in lines)
     bid = HouseBid(
@@ -622,6 +629,21 @@ def _save_bid(
         raise ApiError(
             "BID_NOT_SAVED", "Your bid was not sent. Please try again.", 503
         ) from None
+    return bid
+
+
+def invitees(db: Session, employee: Employee, task_id: UUID, search: str):
+    rnd, task, house = _get(db, employee, task_id, invited(db, employee))
+    if task.execution_mode not in ("team", "either"):
+        raise ApiError("TEAM_NOT_ALLOWED", "No team bids on this task.", 409)
+    return auction_plans.options(db, rnd, house, employee, search)
+
+
+def respond(db: Session, employee: Employee, task_id: UUID, invitation_id: UUID, accept: bool):
+    _, _, house = _get(db, employee, task_id, invited(db, employee))
+    _lock(db, employee, task_id, house.id)
+    rnd, task, house = _get(db, employee, task_id, invited(db, employee))
+    auction_plans.reply(db, employee, task, house, rnd, invitation_id, accept)
 
 
 def withdraw(db: Session, employee: Employee, task_id: UUID) -> None:
