@@ -70,7 +70,7 @@ The company-wide switch still takes precedence.
 
 * Review the separate workday report and obtain release sign-off. Test against
   the current upstream revision. Take a restorable database backup. Apply
-  Alembic through 20270111_000109 in order, then the API, then the web build.
+  Alembic through 20270112_000110 in order, then the API, then the web build.
   No workday transfer or restricted approval is activated by a migration.
 * Run installed-device and release validation before distributing 2.0.32.
   Verify a pilot's configuration acknowledgement, offline behaviour, stale
