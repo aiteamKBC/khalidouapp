@@ -36,13 +36,16 @@ namespace Khaliduo.HR
         private DateTime nextReview;
         private int reviewFailures;
 
-        internal StationSync(StationClient client, StationState state, StationStore store, Action<StationNotice> report)
+        internal StationSync(StationClient client, StationState state, StationStore store, Action<StationNotice> report,
+            Func<Terminal,string> link = null)
         {
+            this.link = link ?? TerminalLink.Hint;
             api = client; this.state = state; this.store = store; notify = report;
         }
 
         private void Report(string heading, string text)
         {
+            if (state.Approved && api.StationLabel != null) text = api.StationLabel + " · " + text;
             if (lastText == heading + text && DateTime.UtcNow - lastReport < TimeSpan.FromSeconds(50)) return;
             lastText = heading + text;
             lastReport = DateTime.UtcNow;
@@ -164,7 +167,7 @@ namespace Khaliduo.HR
                 reportedMode = source;
                 if (state.Pending.Count != 0) return;
             }
-            if (reportedMode != mode || DateTime.UtcNow >= nextCheck)
+            if (reportedMode != mode || (api.Lease == null && DateTime.UtcNow >= nextCheck))
             {
                 if (!await api.Check(state, mode, stop)) throw new StationRejected();
                 reportedMode = mode;
@@ -182,6 +185,8 @@ namespace Khaliduo.HR
             {
                 timeout.CancelAfter(4000);
                 try { await api.UploadReview(state, timeout.Token); }
+                catch (LostReader) { throw; }
+                catch (StationRejected) { throw; }
                 catch (Exception)
                 {
                     stop.ThrowIfCancellationRequested();
@@ -224,6 +229,7 @@ namespace Khaliduo.HR
                 ShowStatus();
             }
             catch (StationRejected) { throw; }
+            catch (LostReader) { throw; }
             catch (IOException) { throw; }
             catch (Exception error)
             {
@@ -238,43 +244,93 @@ namespace Khaliduo.HR
             }
         }
 
-        private async Task<string> Restore(CancellationToken stop)
+        // Only acquire a lease after the paired terminal is locally reachable.
+        // The original primary can upgrade in place without another approval.
+        private readonly Func<Terminal,string> link;
+        private async Task<bool> Available(Terminal terminal, CancellationToken stop)
         {
-            string proof = AttendanceRecovery.Proof(state);
-            var permission = new AttendanceRecovery(proof, state.Tag, AttendanceRecovery.Permit());
-            if (!permission.Enabled) return null;
-            int retries = 0;
-            while (true)
+            if (state.LinkHint == null) return true;
+            string found = await Task.Run(() => link(terminal), stop);
+            return TerminalLink.Matches(state.LinkHint, found);
+        }
+
+        private void BeginTurn()
+        {
+            // A snapshot queued by a previous reader may predate a directory edit.
+            // Always read a fresh one before uploading any retained punches.
+            state.DirectoryDigest = null;
+            state.DirectoryBatch = null;
+            state.BatchId = null;
+            if (!api.NeedsReview) state.Review12 = null;
+            state.Pending.RemoveAll(p => receipts.Has(state.Token, p));
+            store.Save(state);
+            reportedMode = mode = "reconciling";
+            nextCheck = DateTime.UtcNow.AddMinutes(2);
+            clock = 0;
+            reviewing = false;
+            Report(api.Lease.Backup ? "Backup active" : "Computer approved", "Checking the saved MB20 and recovering missed punches.");
+        }
+
+        private async Task ReadTurn(Terminal terminal, CancellationToken stop)
+        {
+            BeginTurn();
+            if (!api.Lease.Valid) throw new LostReader();
+            using (var reader = StationProcess.Open(terminal, state, api.Lease.Proof,
+                       api.NeedsReview && state.Review12 == null))
             {
-                bool busy = false;
-                stop.ThrowIfCancellationRequested();
-                try
-                {
-                    if (!await api.Check(state, "reconciling", stop, receipts)) throw new StationRejected();
-                    reportedMode = "reconciling";
-                    nextCheck = DateTime.UtcNow.AddMinutes(2);
-                    bool acknowledged = state.Review12 != null && !api.NeedsReview;
-                    if (acknowledged) state.Review12 = null;
-                    if (state.Pending.RemoveAll(p => receipts.Has(state.Token,p)) > 0 || acknowledged)
-                        store.Save(state);
-                    return proof;
-                }
-                catch (StationRejected) { throw; }
-                catch (IOException) { throw; }
-                catch (Exception error)
+                reader.Guard(api.HasTurn);
+                bool freshDirectory = false;
+                while (true)
                 {
                     stop.ThrowIfCancellationRequested();
-                    Report("Waiting for server", "Saved punches are safe. Reconnecting automatically.");
-                    busy = error is StationBusy;
+                    if (!api.Lease.Valid) throw new LostReader();
+                    if (api.Lease.Renew)
+                    {
+                        if (DateTime.UtcNow < throttledUntil) throw new StationBusy();
+                        if (!await Available(terminal, stop) || !api.Lease.Valid ||
+                            !await api.Claim(state, mode, receipts, stop)) throw new LostReader();
+                        reportedMode = mode;
+                    }
+                    Reading update;
+                    try { update = await reader.Read(stop); }
+                    catch (Exception)
+                    {
+                        stop.ThrowIfCancellationRequested();
+                        throw new TerminalUnavailable();
+                    }
+                    if (!api.Lease.Valid) throw new LostReader();
+                    if (update != null)
+                    {
+                        if (update.Failed)
+                        {
+                            if (update.Mode == "changed") throw new WrongTerminal();
+                            throw new TerminalUnavailable();
+                        }
+                        if (update.People != null)
+                        {
+                            // First read follows SDK serial verification. Pin the original
+                            // primary locally when upgrading from a pre-lease version.
+                            if (state.LinkHint == null)
+                                state.LinkHint = await Task.Run(() => link(terminal), stop);
+                            freshDirectory = true;
+                        }
+                        Accept(update);
+                    }
+                    stop.ThrowIfCancellationRequested();
+                    if (freshDirectory) await SendWhenDue(stop);
                 }
-                var delay = Math.Min(300, 10 << Math.Min(retries, 5));
-                if (busy) delay = Math.Max(delay,60);
-                retries = Math.Min(5, retries + 1);
-                while (delay-- > 0)
-                {
-                    await Task.Delay(1000,stop);
-                    if (Interlocked.Exchange(ref wake,0) == 1 && !busy) break;
-                }
+            }
+        }
+
+        private sealed class TerminalUnavailable : Exception { }
+        private sealed class WrongTerminal : Exception { }
+
+        private async Task Wait(int seconds, CancellationToken stop)
+        {
+            while (seconds-- > 0)
+            {
+                await Task.Delay(1000, stop);
+                if (Interlocked.Exchange(ref wake, 0) == 1 && DateTime.UtcNow >= throttledUntil) return;
             }
         }
 
@@ -283,70 +339,77 @@ namespace Khaliduo.HR
             try
             {
                 if (!state.Approved) await WaitForApproval(stop);
-                // Previously queued rows must obey the same new cut-off.
                 if (state.Pending.RemoveAll(p => String.CompareOrdinal(p.occurred_at,
                     Punch.First.ToString(Punch.Format,System.Globalization.CultureInfo.InvariantCulture))<0)>0)
                     store.Save(state);
-                string proof = await Restore(stop);
-                Report("Computer approved", "Connecting to the saved MB20…");
-                var retry = new RetrySchedule();
-                var nextRead = DateTime.MinValue;
-                StationProcess reader = null;
-                try
+
+                int unavailable = 0;
+                while (!stop.IsCancellationRequested)
                 {
-                    while (!stop.IsCancellationRequested)
+                    int delay = 60;
+                    try
                     {
-                        if (Interlocked.Exchange(ref wake, 0) == 1)
+                        if (!await Available(terminal, stop))
                         {
-                            // Only the worker schedules attempts. Resume never opens a second session.
-                            if (reader == null) nextRead = DateTime.UtcNow.AddSeconds(3);
-                            if (failures != 0 && DateTime.UtcNow >= throttledUntil)
-                                nextSend = DateTime.UtcNow.AddSeconds(3);
+                            clock = 0;
+                            Report("Waiting for office network", "The saved MB20 is out of reach. Retrying automatically.");
                         }
-                        Reading update = null;
-                        if (reader != null || DateTime.UtcNow >= nextRead)
+                        else if (!await api.Claim(state, "reconciling", receipts, stop))
                         {
-                            try
-                            {
-                                if (reader == null)
-                                {
-                                    reader = StationProcess.Open(terminal, state, proof,
-                                        api.NeedsReview && state.Review12 == null);
-                                }
-                                update = await reader.Read(stop);
-                            }
-                            catch (Exception)
-                            {
-                                stop.ThrowIfCancellationRequested();
-                                update = new Reading { Failed = true, Mode = "offline" };
-                            }
-                            if (update != null && update.Failed)
-                            {
-                                if (reader != null) reader.Dispose();
-                                reader = null;
-                                reviewing = false;
-                                mode = "offline";
-                                clock = 0;
-                                if (update.Mode == "changed")
-                                {
-                                    Report("Different MB20", "Sync stopped. Reconnect the original terminal and restart Khaliduo HR.");
-                                    return;
-                                }
-                                nextRead = DateTime.UtcNow.Add(retry.Next(false));
-                                ShowStatus();
-                            }
-                            else if (update != null)
-                            {
-                                if (update.Clock > 0 && update.Events != null) retry.Next(true);
-                                Accept(update);
-                            }
+                            unavailable = 0;
+                            clock = 0;
+                            Report("On standby", "Another PC has the turn. This PC will check again automatically.");
                         }
-                        else await Task.Delay(1000, stop);
-                        stop.ThrowIfCancellationRequested();
-                        await SendWhenDue(stop);
+                        else
+                        {
+                            unavailable = 0;
+                            await ReadTurn(terminal, stop);
+                        }
                     }
+                    catch (StationRejected) { throw; }
+                    catch (WrongTerminal)
+                    {
+                        Report("Different MB20", "Sync stopped. Reconnect the original terminal and restart Khaliduo HR.");
+                        return;
+                    }
+                    catch (TerminalUnavailable)
+                    {
+                        clock = 0;
+                        Report("Reconnecting", "MB20 unavailable. Another approved PC can take over.");
+                    }
+                    catch (LostReader)
+                    {
+                        clock = 0;
+                        Report("On standby", "This PC stopped reading. Waiting for the next turn.");
+                    }
+                    catch (WrongPilot)
+                    {
+                        Report("Sync paused", "The backup requires the signed HR build for this MB20. Check the primary pairing.");
+                        return;
+                    }
+                    catch (IOException) { throw; }
+                    catch (Exception error)
+                    {
+                        stop.ThrowIfCancellationRequested();
+                        unavailable = Math.Min(4, unavailable + 1);
+                        delay = Math.Min(300, 15 << unavailable);
+                        if (error is StationBusy)
+                        {
+                            delay = Math.Max(delay, 60);
+                            throttledUntil = DateTime.UtcNow.AddSeconds(delay);
+                        }
+                        clock = 0;
+                        Report("Waiting for server", "Saved punches are safe. Retrying automatically.");
+                    }
+                    finally
+                    {
+                        // ReadTurn disposes the isolated SDK process before releasing ownership.
+                        // Framework compiler targets C# 5. This runs only on the worker,
+                        // with no UI context and a 2.5s cap on the release request.
+                        api.Release(state).GetAwaiter().GetResult();
+                    }
+                    await Wait(delay, stop);
                 }
-                finally { if (reader != null) reader.Dispose(); }
             }
             catch (StationRejected)
             {

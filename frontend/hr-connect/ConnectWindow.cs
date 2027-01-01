@@ -537,10 +537,14 @@ namespace Khaliduo.HR
                 var saved = storage.Load();
                 if (saved == null)
                 {
+                    var hintBefore = await Task.Run(() => TerminalLink.Hint(terminal), stop);
+                    if (hintBefore == null) throw new System.IO.IOException();
                     var tag = await Task.Run(() => StationProcess.Identify(terminal), stop);
                     stop.ThrowIfCancellationRequested();
                     hint.Text = "Requesting a device number…";
                     saved = await station.Start(tag, stop);
+                    saved.LinkHint = await Task.Run(() => TerminalLink.Hint(terminal), stop);
+                    if (!TerminalLink.Matches(hintBefore, saved.LinkHint)) throw new System.IO.IOException();
                     stop.ThrowIfCancellationRequested();
                     profile.Save(terminal, true, true);
                     storage.Save(saved);
@@ -623,7 +627,7 @@ namespace Khaliduo.HR
             bool waiting = update.Number != null;
             bool warning = update.Heading == "Sync paused" || update.Heading == "Check terminal time" ||
                 update.Heading == "Checking for missed punches" || update.Heading == "Live events only" ||
-                update.Heading == "Waiting for server" ||
+                update.Heading == "Waiting for server" || update.Heading == "Waiting for office network" ||
                 update.Heading == "Different MB20" || update.Heading == "Reconnecting" || update.Heading == "Upload delayed";
             Label("Heading").Text = waiting ? "Approve this computer" : update.Heading;
             Label("Intro").Text = waiting ? "Ask your admin to open Fingerprints and enter the number below on their own computer." :
@@ -635,7 +639,7 @@ namespace Khaliduo.HR
             Get<Border>("NumberBox").Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
             Status(waiting ? "Waiting for approval" : update.Heading,
                 waiting ? "No uploads before approval." : update.Clock == 0 ? "Khaliduo HR" : "Last terminal time",
-                waiting ? "#BCAEDD" : warning ? "#FFB48A" : "#78F0BD",
+                waiting || update.Heading == "On standby" ? "#BCAEDD" : warning ? "#FFB48A" : "#78F0BD",
                 update.Clock == 0 ? "" : new DateTime(update.Clock).ToString("HH:mm:ss", CultureInfo.InvariantCulture));
         }
 

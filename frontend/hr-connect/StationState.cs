@@ -31,6 +31,8 @@ namespace Khaliduo.HR
     {
         public string Token { get; set; }
         public string Tag { get; set; }
+        // Local-only. Prevent a roaming laptop contacting an unrelated host at the same IP.
+        public string LinkHint { get; set; }
         public string Number { get; set; }
         public long Expires { get; set; }
         public long Through { get; set; }

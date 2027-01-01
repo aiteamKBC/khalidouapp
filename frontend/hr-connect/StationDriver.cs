@@ -85,6 +85,9 @@ namespace Khaliduo.HR
             var parent = new Thread(new ThreadStart(() => {
                 try { Console.ReadLine(); } catch (IOException) { }
                 Interlocked.Exchange(ref parentGone, 1);
+                // A blocked COM call can keep the forms timer from running.
+                Thread.Sleep(2000);
+                Environment.Exit(8);
             })) { IsBackground = true };
             parent.Start();
             using (var shutdown = new Forms.Timer { Interval = 250 })

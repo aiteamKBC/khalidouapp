@@ -13,6 +13,7 @@ namespace Khaliduo.HR
     internal sealed class StationProcess : IDisposable
     {
         private readonly Process child;
+        private Timer watchdog;
         private Task<string> line;
         private DateTime deadline;
         private readonly Stopwatch reviewing = new Stopwatch();
@@ -41,6 +42,19 @@ namespace Khaliduo.HR
         {
             if (!state.Approved) throw new InvalidOperationException();
             return new StationProcess(device, state, proof, review);
+        }
+
+        // Independent of slow HTTP, disk writes and SDK callbacks. Only the
+        // isolated worker for this turn can be stopped by this timer.
+        internal void Guard(Func<bool> valid)
+        {
+            watchdog = new Timer(_ =>
+            {
+                if (valid()) return;
+                try { if (!child.HasExited) child.Kill(); }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
+            }, null, 0, 1000);
         }
 
         internal static string Identify(Terminal device)
@@ -86,6 +100,7 @@ namespace Khaliduo.HR
 
         public void Dispose()
         {
+            if (watchdog != null) watchdog.Dispose();
             try
             {
                 child.StandardInput.Close();

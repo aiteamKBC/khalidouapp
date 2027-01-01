@@ -65,6 +65,7 @@ namespace Khaliduo.HR
                 RosterTransfer();
                 StationChecks(args[0]);
                 StationLifecycle(args[0]);
+                FailoverChecks(args[0]);
                 Views(args[0]);
                 Console.WriteLine("HR checks passed: " + passed);
                 return 0;
@@ -566,6 +567,9 @@ namespace Khaliduo.HR
 
         private sealed class StationTransport : HttpMessageHandler
         {
+            internal int Claims, Releases, Fenced;
+            internal bool Standby, Conflict, WrongScope;
+            internal string Owner = Guid.NewGuid().ToString();
             internal int Calls;
             internal bool Offline, Rejected, BadReceipt, Approved;
             internal bool Throttled;
@@ -597,6 +601,28 @@ namespace Khaliduo.HR
                 Check(req.Headers.GetValues("X-Khaliduo-Station").Single()==Secret,"station approval bound to token");
                 if(Rejected) return new HttpResponseMessage(HttpStatusCode.Forbidden) {
                     Content=new StringContent("{\"error\":{\"code\":\"PAIR_INVALID\"}}") };
+                if (uri.AbsolutePath.EndsWith("/lease"))
+                {
+                    if (body.Contains("\"release\":true"))
+                    {
+                        Check(body.Contains(Owner), "release includes session ID");
+                        Releases++;
+                        return Ok(new { granted=false, backup=false });
+                    }
+                    Claims++;
+                    if (Standby) return Ok(new {granted=false,backup=true,station_ref="abcdf123"});
+                    if (WrongScope) return Ok(new {granted=true,backup=true,lease_id=Owner,seconds=105,
+                        needs_directory=true,receipts=new string[0],backup_proof=new string('a',64)});
+                    return Ok(new {granted=true,backup=false,lease_id=Owner,seconds=105,
+                        needs_directory=true,receipts=new string[0]});
+                }
+                if (req.Headers.Contains("X-Khaliduo-Reader"))
+                {
+                    Check(req.Headers.GetValues("X-Khaliduo-Reader").Single() == Owner, "session fence");
+                    Fenced++;
+                    if (Conflict) return new HttpResponseMessage(HttpStatusCode.Conflict) {
+                        Content=new StringContent("{\"error\":{\"code\":\"LEASE_LOST\"}}") };
+                }
                 if(uri.AbsolutePath.EndsWith("/status") && body.Contains("include_receipts") && RequestReview)
                     return Ok(new {approved=Approved, needs_directory=false, receipts=new string[0], check_mb20_build12=true});
                 if(uri.AbsolutePath.EndsWith("/status") && body.Contains("include_receipts"))
@@ -675,6 +701,22 @@ namespace Khaliduo.HR
             const string testPermit="6cb64fbfe2066a46aa6a1ddd1f9c80c774cb995074014d6fd78d7b6499752f51";
             var counter = new AttendanceRecovery(proof,testStation.Tag,testPermit);
             Check(counter.Enabled,"scoped permit");
+            var other = new StationState { Token=new string('d',64),Tag=testStation.Tag };
+            var grant = new System.Collections.Generic.Dictionary<string,object>{
+                {"backup",true},{"granted",true},{"needs_directory",true},{"seconds",105},
+                {"lease_id",Guid.NewGuid().ToString()},{"receipts",new System.Collections.ArrayList()},
+                {"backup_proof",proof}
+            };
+            var leased = new ReaderLease();
+            Check(leased.Parse(grant,null,other,new StationReceipts(),testPermit) &&
+                leased.Proof==proof && leased.Valid && leased.Backup,"backup obtains scoped recovery on same MB20");
+            var renewed = new ReaderLease();
+            grant.Remove("backup_proof");
+            Check(renewed.Parse(grant,leased,other,new StationReceipts(),null) && renewed.Proof==proof,
+                "renewal preserves scope without another proof");
+            grant["lease_id"] = Guid.NewGuid().ToString();
+            try { new ReaderLease().Parse(grant,renewed,other,new StationReceipts(),null); throw new Exception("session changed"); }
+            catch (LostReader) { Check(true,"unrelated renewal stopped"); }
             Check(!new AttendanceRecovery(proof,testStation.Tag,null).Enabled,"no generic recovery");
             Check(!new AttendanceRecovery(proof,new string('c',64),testPermit).Enabled,"different device");
             Check(!new AttendanceRecovery(proof,testStation.Tag,
@@ -946,7 +988,7 @@ namespace Khaliduo.HR
                         synced = true;
                         timeout.Cancel();
                     }
-                });
+                }, _ => "fixture-link");
                 try {Task.Run(()=>sync.Run(Terminal.FactoryDefaults(),timeout.Token)).GetAwaiter().GetResult();}
                 catch(OperationCanceledException) { }
                 var restored=store.Load();
@@ -954,11 +996,67 @@ namespace Khaliduo.HR
                     restored.Pending.Count==0 && restored.DirectoryBatch==null, "desktop approval through worker and durable receipt");
                 transport.Rejected=true;
                 bool ended=false;
-                var restarted=new StationSync(api,restored,store,n=>{if(n.Ended)ended=true;});
+                Check(transport.Claims==1 && transport.Releases==1 && transport.Fenced>=2, "release after worker exit");
+                var restarted=new StationSync(api,restored,store,n=>{if(n.Ended)ended=true;}, _ => "fixture-link");
                 using(var stop=new CancellationTokenSource(TimeSpan.FromSeconds(8)))
                     Task.Run(()=>restarted.Run(Terminal.FactoryDefaults(),stop.Token)).GetAwaiter().GetResult();
                 Check(ended && store.Load()==null,"revocation after login clears the station");
             }
+        }
+
+        private static void FailoverChecks(string dir)
+        {
+            Check(!ReaderLease.Safe(85, 10) && !ReaderLease.Safe(10, 85) &&
+                !ReaderLease.Safe(1,-1) && ReaderLease.Safe(84,84), "stop before server TTL despite clock changes");
+            Check(!TerminalLink.Matches(null,null) && !TerminalLink.Matches("office","other") &&
+                TerminalLink.Matches("office","office"), "roaming guard");
+            var transport = new StationTransport { Approved = true, Standby = true };
+            var state = new StationState { Tag=StationDriver.Tag(new ExampleHistory()), Token=transport.Secret, LinkHint="office" };
+            state.Pending.Add(Punch.Create("007",Punch.First,0));
+            var store = new StationStore(Path.Combine(dir, "standby-"+Guid.NewGuid().ToString("N")));
+            store.Save(state);
+            using (var api = new StationClient(transport))
+            {
+                foreach (string hint in new[]{"other","office"})
+                {
+                    using (var stop = new CancellationTokenSource(4000))
+                    {
+                        string heading = null;
+                        var service = new StationSync(api,state,store,n=>{ heading=n.Heading; stop.Cancel(); }, _=>hint);
+                        try { Task.Run(()=>service.Run(Terminal.FactoryDefaults(),stop.Token)).GetAwaiter().GetResult(); }
+                        catch (OperationCanceledException) { }
+                        Check(heading==(hint=="office"?"On standby":"Waiting for office network"),"standby status");
+                        Check(transport.Calls==(hint=="office"?1:0) && store.Load().Pending.Count==1,
+                              "no out-of-office request, upload, or lost queue");
+                    }
+                }
+                transport.Standby = false;
+                Check(api.StationLabel=="Backup abcdf123", "admin can identify the intended backup");
+                var receipts = new StationReceipts();
+                var none = CancellationToken.None;
+                Check(api.Claim(state,"checked",receipts,none).GetAwaiter().GetResult(),"claim granted");
+                Check(api.Claim(state,"checked",receipts,none).GetAwaiter().GetResult(),"same owner can renew");
+                transport.Conflict = true;
+                var sync = new StationSync(api,state,store,_=>{});
+                try { sync.Flush(none).GetAwaiter().GetResult(); throw new Exception("accepted expired lease"); }
+                catch (LostReader) { Check(store.Load().Pending.Count==1,"late upload keeps encrypted queue"); }
+                api.Release(state).GetAwaiter().GetResult();
+                Check(api.Lease==null && transport.Releases==1,"forget lease on release");
+                transport.WrongScope = true;
+                try { api.Claim(state,"checked",receipts,none).GetAwaiter().GetResult(); throw new Exception("wrong pilot"); }
+                catch (WrongPilot) { api.Release(state).GetAwaiter().GetResult(); }
+                Check(transport.Releases==2 && store.Load().Pending.Count==1,"wrong pilot releases without dropping queue");
+                using (var worker = StationProcess.Open(Terminal.FactoryDefaults(), state, "test-stall", true))
+                using (var guard = new CancellationTokenSource(6000))
+                {
+                    worker.Guard(()=>false);
+                    Reading update;
+                    do { guard.Token.ThrowIfCancellationRequested(); update = worker.Read(guard.Token).GetAwaiter().GetResult(); }
+                    while (update==null || !update.Failed);
+                    Check(update.Failed,"independent guard stops expired SDK process");
+                }
+            }
+            store.Clear();
         }
 
         private sealed class Capture : HttpMessageHandler

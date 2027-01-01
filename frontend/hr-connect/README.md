@@ -1,4 +1,4 @@
-# Khaliduo HR 1.0.1 · Build 12
+# Khaliduo HR 1.0.1 · Build 13
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
@@ -57,6 +57,30 @@ terminal, an unsupported protocol or invalid key are separate setup issues.
 The direct adapter allows four standalone TCP operations (connect, read clock,
 read device name and exit). Never disable the device, clear records, set the
 clock or advance another reader's record marker.
+
+## Office failover
+
+Deploy the matching API and migration first. Install the scoped signed build
+on the original primary, leaving its approval intact. Once it obtains a turn,
+open **Fingerprints > Terminal > Add a backup PC**. On a trusted office PC
+with the installed vendor driver, connect the same MB20 and use **Get device
+number**. Approve the number as a backup. Up to three backups are supported.
+Remove just one backup to revoke its credential. Disconnect all revokes the
+primary and every backup, including the original recovery pairing.
+
+One reader renews every 50 seconds. Its local cutoff is 85 seconds from
+request start. The server expires the turn after 105 seconds. A standby
+checks every 60 seconds when it can resolve the same terminal on the local
+network. An abrupt outage may take up to 165 seconds plus connection and
+catch-up time. A returning primary requests a handoff. The active reader
+closes the SDK session before releasing its turn. A backup needs the same
+embedded pilot permit and a scoped proof from the current grant.
+
+The local link hint stays encrypted on the PC. It works on a directly attached
+IPv4 LAN, including wired and wireless clients on the same link. It cannot
+route traffic from another office. The MB20 serial is verified independently.
+With every PC offline, readings remain on the MB20 until recovery runs.
+Do not clear the device log. No new servers or polling service are needed.
 
 ## Approve the HR computer once
 
@@ -141,8 +165,8 @@ The device count is bounded at 200,000 records and an individual recovery at
 20,000 eligible records. A count check cannot detect in-place edits with an
 unchanged total. The status reports the last check separately from new uploads.
 
-Approval checks run every 12 seconds while pending. After approval an idle
-station checks in every two minutes while its state is unchanged.
+Approval checks run every 12 seconds while pending. After approval, lease
+renewal doubles as the unchanged status heartbeat.
 The app update check is independent. Directory updates and punches are sent
 over HTTPS. A Windows DPAPI checkpoint keeps the cursor and at most 20,000
 pending events. Each upload carries at most 200 punches. Retry delays grow
@@ -166,7 +190,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.12. Product version and optional
+The signed Windows file version is 1.0.1.13. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
