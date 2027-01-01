@@ -334,10 +334,12 @@ def tell_closed(
     values: Mapping[str, Any],
 ) -> None:
     house_en, house_ar = named(house)
+    any_bid = db.scalar(select(HouseBid.id).where(
+        HouseBid.auction_id == round_.id, HouseBid.state == "sent").limit(1))
     tell_round(
         db, task, house, round_, actor, values["notifications.auction_closed"],
         kind="house_auction_closed",
-        title=("Auction closed", "أُغلق المزاد"),
+        title=("Auction closed", "أُغلق المزاد") if any_bid else ("No bids received", "انتهى المزاد بدون عروض"),
         to_bidders=None,
         to_managers=(
             f"Bidding on “{task.name}” in {house_en} has closed. Open it to decide.",

@@ -33,6 +33,7 @@ class Piece:
     units: int | None = None
     deadline: date | None = None
     handed_in: date | None = None  # the first time, on the company's calendar
+    late_minute: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ def days_between(first: datetime | None, last: datetime | None) -> Decimal | Non
 def late_days(pieces: Iterable[Piece]) -> int | None:
     """The worst piece counts. None: there was no deadline, or nothing was handed in."""
     late = [
-        max(0, (piece.handed_in - piece.deadline).days)
+        max(int(piece.late_minute), (piece.handed_in - piece.deadline).days)
         for piece in pieces
         if piece.handed_in is not None and piece.deadline is not None
     ]

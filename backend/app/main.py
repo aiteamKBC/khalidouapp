@@ -124,6 +124,9 @@ def _run_auction_rounds() -> None:
 
     with get_sessionmaker()() as db:
         run_due(db)
+        from app.services.auction_scheduled_work import run
+
+        run(db)
 
 
 def _prepare_briefs() -> None:

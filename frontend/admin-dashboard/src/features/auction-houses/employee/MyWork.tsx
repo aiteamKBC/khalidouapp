@@ -20,6 +20,8 @@ import type {
 import { emptyHandIn, type HandIn } from "../model/handing-in";
 import { countsAfter, type ColumnPlace } from "../model/column-page";
 import { cardFrom, columnOf, groupByHouse, isOwnMove, replaceCard } from "../model/work";
+import { cairoMinute } from "../model/workday";
+import "../kit/workday.css";
 import { ColumnScreen } from "./ColumnScreen";
 import { HouseBoard, TaskCard } from "./HouseBoard";
 import { TaskBody } from "./TaskBody";
@@ -537,6 +539,7 @@ export function MyWork({
             {tabs}
           </Bar>
           {above}
+          {every && <MineToday cards={every.cards} houseId={houseId} open={show} />}
           {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && (
             <Now
               work={every}
@@ -921,5 +924,54 @@ function PanelLoading() {
       <Skeleton style={{ height: 40 }} />
       <Skeleton style={{ height: 40 }} />
     </div>
+  );
+}
+
+function MineToday({
+  cards,
+  houseId,
+  open,
+}: {
+  cards: Card[];
+  houseId: string;
+  open: (x: Card) => void;
+}) {
+  const { t } = useText();
+  const now = cairoMinute(new Date());
+  const day = now.slice(0, 10);
+  const due = cards.filter(
+    (c) =>
+      (!houseId || houseId === c.house_id) &&
+      isOwnMove(c.meaning) &&
+      (c.blocked || c.open_tickets > 0 || (c.deadline && c.deadline <= day)),
+  );
+  if (!due.length) return null;
+  return (
+    <details className="kh-agenda">
+      <summary className="kh-head">
+        <strong>
+          {t("My day", "مطلوب مني اليوم")} · {due.length}
+        </strong>
+        <span>{t("Deadlines, blockers and tickets", "مواعيد التسليم والعوائق والملاحظات")}</span>
+        <b>⌄</b>
+      </summary>
+      <div className="kh-body">
+        {due.map((c) => {
+          const late = Boolean(c.deadline && c.deadline + "T" + (c.deadline_time || "23:59") < now);
+          return (
+            <button type="button" key={c.id} className="kh-line" onClick={() => open(c)}>
+              <b dir="auto">{c.title}</b>
+              <span>
+                {c.blocked ? t("Blocked", "متوقفة") : c.open_tickets ? t("Ticket", "ملاحظة") : ""}
+              </span>
+              <span dir="ltr">
+                {c.deadline} {c.deadline_time}
+              </span>
+              <span data-late={late}>{late ? t("Overdue", "متأخرة") : t("Open", "فتح")} ↗</span>
+            </button>
+          );
+        })}
+      </div>
+    </details>
   );
 }

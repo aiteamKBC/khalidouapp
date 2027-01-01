@@ -8,6 +8,7 @@ import type { HouseCard } from "../model/types";
 import { useBoard, useHouses } from "../queries/houses";
 import { useRefreshAuction } from "../queries/tasks";
 import { PageFailed, LanguageButton, useAuction } from "./AuctionLayout";
+import { Workday } from "./Workday";
 import { ManagerBoard } from "./ManagerBoard";
 import { RequestsLink } from "./RequestsPage";
 import { ReviewsLink } from "./ReviewsPage";
@@ -76,6 +77,7 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
         )}
         <LanguageButton />
       </Bar>
+      {board.data && house && <Workday key={houseId} id={houseId} show={show} />}
       {board.data && house ? (
         cards.length ? (
           <ManagerBoard

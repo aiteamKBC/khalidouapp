@@ -360,6 +360,7 @@ export function PersonField({
                 )
               ) : (
                 <>
+                  {member.away && <strong>{t("On leave today · ", "في إجازة اليوم · ")}</strong>}
                   {(member.workload?.open ?? member.open_tasks) === 0
                     ? t("No open tasks", "لا مهام مفتوحة")
                     : count(

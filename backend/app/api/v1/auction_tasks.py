@@ -36,9 +36,10 @@ from app.schemas.auction_houses import (
     TaskDictation,
     TaskBatchCreate,
     MoveTask,
+    AskExtension, CommentEdit, ResolveExtension, WorkQuestion,
     UnblockTask,
 )
-from app.services import auction_dictation
+from app.services import auction_planning, auction_dictation, auction_deadlines, auction_conversation
 from app.services import auction_columns, auction_failure, auction_task_form, auction_tasks
 from app.services import auction_task_parts as parts
 from app.services.auction_files import written_files
@@ -123,11 +124,23 @@ def _task_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
         parts.remove_item(db, actor, task_id, item_id)
         return _saved(db, actor, task_id)
 
+    @router.patch("/tasks/{task_id}/comments/{comment_id}")
+    def edit_comment(task_id: UUID, comment_id: UUID, body: CommentEdit, db: Database,
+                     actor: Annotated[Any, Depends(dependency)]):
+        auction_conversation.edit(db, actor, task_id, comment_id, body)
+        return _saved(db, actor, task_id)
+
+    @router.get("/tasks/{task_id}/comments/{comment_id}/history")
+    def comment_history(task_id: UUID, comment_id: UUID, db: Database,
+                        actor: Annotated[Any, Depends(dependency)]):
+        return success_response(auction_conversation.history(db, actor, task_id, comment_id))
+
     @router.post("/tasks/{task_id}/comments")
     def comment(
         task_id: UUID, body: CommentAdd, db: Database, actor: Annotated[Any, Depends(dependency)]
     ):
-        parts.add_comment(db, actor, task_id, body.body, for_worker=body.for_worker)
+        parts.add_comment(db, actor, task_id, body.body, for_worker=body.for_worker,
+                          mention=body.mention, reply_to=body.reply_to)
         return _saved(db, actor, task_id)
 
     @router.post("/tasks/{task_id}/attachments")
@@ -160,7 +173,7 @@ def _task_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
     def block(
         task_id: UUID, body: BlockTask, db: Database, actor: Annotated[Any, Depends(dependency)]
     ):
-        parts.block(db, actor, task_id, body.reason)
+        parts.block(db, actor, task_id, body.reason, body.waiting_on)
         return _saved(db, actor, task_id)
 
     @router.post("/tasks/{task_id}/unblock")
@@ -175,6 +188,12 @@ def _task_routes(router: APIRouter, dependency: Callable[..., Any]) -> None:
 
 router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependencies=ENABLED)
 _task_routes(router, linked_admin)
+
+
+@router.post("/tasks/{task_id}/extension")
+def decide_extension(task_id: UUID, body: ResolveExtension, db: Database, admin: LinkedAdmin):
+    auction_deadlines.extension(db, admin, task_id, body)
+    return _saved(db, admin, task_id)
 
 
 @router.patch("/tasks/{task_id}")
@@ -233,6 +252,18 @@ def column(
     return success_response(
         auction_columns.for_manager(db, admin, house_id, column_id, wanted, start)
     )
+
+
+@router.get("/{house_id}/workday")
+def workday(house_id: UUID, db: Database, admin: LinkedAdmin,
+            view: Literal["today", "late", "review", "blocked", "decide", "capacity", "week"] = "today",
+            offset: Start = 0):
+    return success_response(auction_planning.plan(db, admin, house_id, view, offset))
+
+
+@router.post("/{house_id}/work-question")
+def work_question(house_id: UUID, body: WorkQuestion, db: Database, admin: LinkedAdmin):
+    return success_response(auction_dictation.suggest(db, admin, house_id, body))
 
 
 @router.post("/{house_id}/task-draft")
@@ -298,6 +329,12 @@ def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
         return success_response(
             auction_tasks.column(db, employee, house_id, column_id, wanted, start)
         )
+
+    @enabled.post("/tasks/{task_id}/extension")
+    def ask_extension(task_id: UUID, body: AskExtension, db: Database,
+                      employee: Annotated[Employee, Depends(dependency)]):
+        auction_deadlines.extension(db, employee, task_id, body)
+        return _saved(db, employee, task_id)
 
     @enabled.post("/tasks/{task_id}/move")
     def move(
