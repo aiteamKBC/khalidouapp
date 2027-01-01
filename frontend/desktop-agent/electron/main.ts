@@ -2850,6 +2850,16 @@ async function refreshWorkedTodayTotalOnce() {
     const acceptedActiveSeconds = currentSessionId
       ? summary.session_counters?.[currentSessionId]
       : localTrackingSessionId ? undefined : runtimeStatus.activeSeconds;
+    if (summary.today_timeline.workday_display) {
+      runtimeStatus.todayTimeline = {
+        ...summary.today_timeline,
+        workday_display: {
+          ...summary.today_timeline.workday_display,
+          checkpoint: acceptedActiveSeconds ?? runtimeStatus.activeSeconds,
+          started: runtimeStatus.sessionStartedAt,
+        },
+      };
+    }
     const reconciled = reconcileWorkedToday({
       trackedTodaySeconds,
       activeSeconds: runtimeStatus.activeSeconds,

@@ -363,6 +363,7 @@ export type AgentPeriodSummary = {
 };
 
 export type AgentWorkdayTimeline = {
+  workday_display?: import("./workdayDisplay.js").WorkdayDisplay;
   date: string;
   timezone: string;
   first_started_at: string | null;
