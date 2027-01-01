@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { SyncHealth } from "./sync-health";
+import { BackupComputers } from "./backup-computers";
 import {
   Dialog,
   DialogContent,
@@ -94,7 +95,7 @@ function ReviewPage() {
     <div className="space-y-5" aria-busy={busy}>
       <PageHeader
         title="Fingerprints"
-        description="Connect one HR computer and link MB20 registrations to employee profiles. Punches are for review only."
+        description="Connect approved HR computers and link MB20 registrations to employee profiles. Punches are for review only."
         actions={
           <Button variant="outline" disabled={busy} onClick={() => void run(filter)}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
@@ -323,7 +324,7 @@ function ReviewPage() {
                     <div className="flex items-center gap-3">
                       <Fingerprint className="text-primary" size={28} />
                       <div>
-                        <h2 className="font-semibold">HR computer approved</h2>
+                        <h2 className="font-semibold">Primary HR computer approved</h2>
                         <SyncHealth status={station} failed={!!error} />
                       </div>
                     </div>
@@ -332,9 +333,15 @@ function ReviewPage() {
                       disabled={busy}
                       onClick={() => setDisconnect(station.id)}
                     >
-                      Disconnect
+                      {station.backups?.length ? "Disconnect all" : "Disconnect"}
                     </Button>
                   </div>
+                  <BackupComputers
+                    key={station.id}
+                    station={station}
+                    busy={busy}
+                    submit={(command) => run(filter, command)}
+                  />
                   {!station.directory_at && (
                     <p className="text-sm text-muted-foreground">
                       Keep Khaliduo HR running. Names will appear here after the first upload.
@@ -348,10 +355,11 @@ function ReviewPage() {
                     }}
                   >
                     <DialogContent>
-                      <DialogTitle>Disconnect this HR computer?</DialogTitle>
+                      <DialogTitle>Disconnect all approved HR computers?</DialogTitle>
                       <DialogDescription>
-                        New uploads will stop. Existing names, profile links and punches will
-                        remain. A new device number will be needed to reconnect.
+                        The primary and all backups will stop uploading. Existing names, profile
+                        links and punches will remain. A new device number will be needed to
+                        reconnect.
                       </DialogDescription>
                       <DialogFooter>
                         <Button

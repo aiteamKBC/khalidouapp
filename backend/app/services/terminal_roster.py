@@ -20,6 +20,7 @@ from app.models import (
     TerminalRosterPerson,
 )
 from app.models.terminal_roster import TerminalProfileLabel
+from app.services.terminal_leases import current_mode, overview
 from app.services.terminal_attendance import attach_open_events, wall_now
 from app.services.audit import record_audit_log
 from app.services.permissions import has_capability, has_company_data_scope, has_hr_authority
@@ -162,7 +163,8 @@ def review(db: Session, admin: AdminUser, tab: str, page: int, search: str) -> d
         "imported_at": roster.imported_at.isoformat() if imported else None,
         "connection": {
             "id": str(pair.id),
-            "mode": pair.mode,
+            **overview(db, pair),
+            "mode": current_mode(pair),
             "last_seen": pair.last_seen.isoformat() if pair.last_seen else None,
             "last_delivery_at": pair.last_delivery_at.isoformat()
             if pair.last_delivery_at
