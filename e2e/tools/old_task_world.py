@@ -55,7 +55,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from e2e_port_config import port_layout  # noqa: E402
 
 URL = os.environ.get("KHALIDUO_TIME_TEST_DATABASE_URL")
-BEFORE_DROP = "20270107_000105"  # the fixture inserts the current bid and award models
+BEFORE_DROP = "20270111_000109"  # Seed current models while legacy project tables still exist.
 CAIRO = ZoneInfo("Africa/Cairo")
 VERSION = "2.0.24"
 

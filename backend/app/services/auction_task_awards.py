@@ -64,8 +64,10 @@ def check_house(house: AuctionHouse) -> None:
         )
 
 
-def refuse_own(admin: AdminUser, employee_id: UUID) -> None:
-    """Nobody gives work to themselves, a company admin included."""
+def refuse_own(db, admin: AdminUser, house, employee_id: UUID) -> None:
+    from app.services.work_permissions import allowed
+    if admin.employee_id == employee_id and allowed(db, admin, house, "assign_self"):
+        return
     if admin.employee_id is not None and admin.employee_id == employee_id:
         raise ApiError(
             "OWN_ASSIGNMENT",

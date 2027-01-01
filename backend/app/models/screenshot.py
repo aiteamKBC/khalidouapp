@@ -25,6 +25,7 @@ class Screenshot(UUIDPrimaryKeyMixin, Base):
         ),
     )
 
+    capture_revision: Mapped[str | None] = mapped_column(String(36))
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
     employee_id: Mapped[UUID] = mapped_column(
         ForeignKey("employees.id"), nullable=False, index=True

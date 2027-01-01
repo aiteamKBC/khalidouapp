@@ -141,6 +141,8 @@ export type ReviewItem = {
 /** Work whose turn is this reader's, oldest first; `returned` work after it. */
 export type ReviewQueue = { waiting: number; points_pending: MaybeHidden; items: ReviewItem[] };
 export type ReviewDetail = ReviewItem & {
+  awaiting_test?: boolean;
+  test_result?: { reviewer: string; note: string };
   description: string | null;
   deadline: string | null;
   metrics: { id: string; name: Name; score: number }[];

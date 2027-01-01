@@ -18,4 +18,4 @@ export type TaskNoticeFeed = {
   unavailable?: boolean;
 };
 export type EmployeePortalSection =
-  "screenshots" | "fingerprints";
+  "screenshots" | "fingerprints" | "work-tests" | "work-requests";

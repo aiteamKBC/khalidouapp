@@ -827,6 +827,7 @@ export type Member = Person & {
   open_tasks: number;
   at_limit: boolean;
   is_you: boolean;
+  can_assign_self?: boolean;
   banned: boolean;
 };
 export type TaskForm = {

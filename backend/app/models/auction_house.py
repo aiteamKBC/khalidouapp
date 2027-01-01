@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy import false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -31,6 +32,8 @@ class AuctionHouse(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("status IN ('active','archived')", name="ck_auction_house_status"),
     )
 
+    restricted_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    test_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     # One language is enough; readers fall back to the other one.
     name_en: Mapped[str | None] = mapped_column(String(120), nullable=True)

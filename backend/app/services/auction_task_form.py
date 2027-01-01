@@ -45,6 +45,8 @@ def form(
         key: {"open": n, "sized": sized, "weight": (weight or 0) / 100}
         for key, n, sized, weight in db.execute(commitments(house, task_id))
     }
+    from app.services.work_permissions import allowed
+    self_assignment = allowed(db, admin, house, "assign_self")
     out = banned(db, member_ids)
     limit = values["work.max_open_tasks"]
     # A task cannot depend on itself or on anything that already waits for it.
@@ -73,6 +75,7 @@ def form(
                 "away": member_id in off,
                 "at_limit": limit is not None and counts.get(member_id, 0) >= limit,
                 "is_you": member_id == admin.employee_id,
+                **({"can_assign_self": True} if self_assignment and member_id == admin.employee_id else {}),
                 "banned": member_id in out,
             }
             for member_id in member_ids

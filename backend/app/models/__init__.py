@@ -231,3 +231,5 @@ from app.models.job_description import (  # noqa: E402
     JobDescriptionRequest,
     JobDescriptionVersion,
 )
+
+from app.models import work_flow as work_flow

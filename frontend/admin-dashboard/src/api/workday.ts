@@ -22,6 +22,7 @@ export type BackendWorkdayTimeline = {
   approved_leave?: boolean;
   leave_seconds?: number;
   intervals: Array<{
+    source?: string;
     type: "worked" | "idle" | "locked" | "sleeping" | "untracked" | "break" | "manual";
     started_at: string;
     ended_at?: string | null;
@@ -65,6 +66,7 @@ export function mapWorkdayTimeline(row: BackendWorkdayTimeline): WorkdayTimeline
       startedAt: interval.started_at,
       endedAt: interval.ended_at ?? undefined,
       durationSeconds: interval.duration_seconds,
+      source: interval.source,
       sessionId: interval.session_id ?? undefined,
       taskId: interval.task_id ?? undefined,
       projectName: interval.project_name ?? undefined,

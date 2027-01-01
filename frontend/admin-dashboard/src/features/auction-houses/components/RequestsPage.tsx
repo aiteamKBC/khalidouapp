@@ -1,3 +1,4 @@
+import { ManagerPanel } from "../flow/Managers";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Changes, RequestTerms } from "../employee/RequestTerms";
@@ -100,6 +101,7 @@ export function RequestsPage({ taskId }: { taskId?: string }) {
       >
         <LanguageButton />
       </Bar>
+      <ManagerPanel />
       <div className="request-filter">
         <Choice
           label={t("Requests to show", "الطلبات المعروضة")}

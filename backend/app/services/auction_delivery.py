@@ -260,7 +260,13 @@ def hand_in(
             message=(f"“{task.name}” is waiting for review.", f"«{task.name}» بانتظار المراجعة."),
         )
     step = present(chain)
-    if step is not None:
+    if submission.test_required:
+        from app.services.work_permissions import recipients
+        from app.services.auction_task_notices import tell_many
+        tell_many(db,task,kind="house_work_testing",key=str(submission.id),
+            title=("Choose a tester","اختيار مختبر"),message=(task.name,task.name),
+            admin_ids=recipients(db,house,"triage"))
+    if step is not None and not (submission.test_required and is_last(step)):
         tell_review_waiting(
             db, task, house, employee,
             submission=submission, step=step, crew=team,
@@ -278,22 +284,23 @@ def _save(
     body: HandIn,
     stored: Sequence[StoredFile],
 ) -> TaskSubmission:
-    last = db.scalar(
-        select(TaskSubmission.revision)
+    last = db.execute(
+        select(TaskSubmission.revision, TaskSubmission.test_required)
         .where(TaskSubmission.award_id == award.id)
         .order_by(TaskSubmission.revision.desc())
         .limit(1)
-    )
+    ).first()
     submission = TaskSubmission(
         company_id=task.company_id,
         house_id=house.id,
         task_id=task.id,
         award_id=award.id,
         employee_id=employee.id,
-        revision=(last or 0) + 1,
+        revision=(last.revision if last else 0) + 1,
         note=body.note or None,
         creativity=body.creativity or None,
         state=IN_REVIEW,
+        test_required=house.test_required or bool(last and last.test_required),
         submitted_at=datetime.now(UTC),
     )
     with saving_text(db):
@@ -459,6 +466,13 @@ def history(
     files = _files(db, [row.id for row in rows])
 
     turn = now is not None and may_act(now, viewer, team, manages=manages)
+    if now and is_last(now) and isinstance(viewer, AdminUser):
+        from app.services.work_permissions import allowed
+        access = db.get(AuctionHouse, task.house_id)
+        if access and access.restricted_review:
+            turn = manages and allowed(db, viewer, access, "approve") and (
+                viewer.employee_id not in team or allowed(db, viewer, access, "approve_self")
+            )
     mine = {
         ticket.id
         for ticket in tickets

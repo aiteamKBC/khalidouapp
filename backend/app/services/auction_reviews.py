@@ -50,6 +50,7 @@ from app.services.auction_delivery import (
     waiting_admins,
 )
 from app.services.auction_scope import managed_house
+from app.services.work_permissions import allowed_sql, manages_sql
 from app.services.auction_task_common import Actor, lock_task, log, number, task_values
 from app.services.auction_task_notices import tell_accepted, tell_review_waiting, tell_ticket
 from app.services.auction_tickets import IN_REVIEW, RETURNED
@@ -119,7 +120,7 @@ def _named(actor: Actor) -> ColumnElement[bool]:
         and_(
             TaskAcceptanceStep.employee_id.is_(None),
             TaskAcceptanceStep.admin_user_id.is_(None),
-            managed_house(actor),
+            manages_sql(actor, "approve"),
         ),
     )
 
@@ -129,7 +130,7 @@ def _own_work(actor: Actor) -> ColumnElement[bool]:
     person_id = actor.id if isinstance(actor, Employee) else actor.employee_id
     if person_id is None:
         return false()
-    return or_(
+    own = or_(
         TaskAward.employee_id == person_id,
         exists()
         .where(
@@ -139,6 +140,13 @@ def _own_work(actor: Actor) -> ColumnElement[bool]:
         )
         .correlate(TaskAward),
     )
+
+
+    if isinstance(actor, Employee):
+        return own
+    return and_(own, ~and_(AuctionHouse.restricted_review.is_(True),
+        TaskAcceptanceStep.employee_id.is_(None), TaskAcceptanceStep.admin_user_id.is_(None),
+        manages_sql(actor,"approve"), allowed_sql(actor,"approve_self")))
 
 
 def my_turn(actor: Actor) -> ColumnElement[bool]:
@@ -306,6 +314,8 @@ def _post(
     db: Session, admin: AdminUser, turn: Turn, body: AcceptWork, values: Mapping[str, Any]
 ) -> dict[str, Any]:
     task, house, award, now = turn.task, turn.house, turn.award, datetime.now(UTC)
+    from app.services.work_inbox import ensure_passed, finish
+    ensure_passed(db, turn.submission)
     helpers = auction_shares.in_force(db, award.id)
     posted = auction_points.post(
         db, admin, task, house, award,
@@ -321,7 +331,8 @@ def _post(
     total = exact.with_bonus(award.agreed_points, body.bonus_percent)
     log(
         db, admin, task, "accepted",
-        {"total": number(total), "bonus_percent": body.bonus_percent},
+        {"total": number(total), "bonus_percent": body.bonus_percent,
+         **({"self_approved":True} if admin.employee_id in crew(db, award) else {})},
     )
     tell_accepted(
         db, task, house, admin,
@@ -331,6 +342,7 @@ def _post(
         total=total,
         roles=values["notifications.accepted"],
     )
+    finish(db, task)
     auction_lots.finish_ancestors(db, task)
     return posted
 

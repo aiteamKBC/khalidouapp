@@ -4,12 +4,12 @@ import test from "node:test";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("the tracker version is 2.0.31 in package.json and the lock file", () => {
+test("the tracker version is 2.0.32 in package.json and the lock file", () => {
   const pkg = JSON.parse(read("../package.json"));
   const lock = JSON.parse(read("../package-lock.json"));
-  assert.equal(pkg.version, "2.0.31");
-  assert.equal(lock.version, "2.0.31");
-  assert.equal(lock.packages[""].version, "2.0.31");
+  assert.equal(pkg.version, "2.0.32");
+  assert.equal(lock.version, "2.0.32");
+  assert.equal(lock.packages[""].version, "2.0.32");
 });
 
 test("every idle prompt goes through the exam hold; idle rules are not changed", () => {

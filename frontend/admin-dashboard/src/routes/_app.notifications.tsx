@@ -34,6 +34,13 @@ function NotificationsPage() {
 
   const openNotice = (notice: Notice) => {
     if (!notice.readAt) readOne.mutate(notice.id);
+    if (notice.type === "house_work_request" || notice.type === "house_work_testing") {
+      void navigate({
+        to: "/auction-houses/requests",
+        hash: notice.type === "house_work_request" ? "requests" : "submissions",
+      });
+      return;
+    }
     const target = noticeTarget(notice);
     if (!target) return;
     if (target.opens === "strikes") {

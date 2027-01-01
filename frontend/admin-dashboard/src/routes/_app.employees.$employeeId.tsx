@@ -658,7 +658,7 @@ function EmployeeDetailPage() {
                           row.continuedFromPreviousDay,
                           row.continuedSessionStartedAt,
                         )}{" "}
-                        – {formatClock(row.actualLastActivityAt, row.timezone)}
+                        – {formatClock(row.actualLastActivityAt, row.timezone, row.date)}
                         <span
                           className={`block text-xs ${
                             row.isRunning
@@ -666,7 +666,7 @@ function EmployeeDetailPage() {
                               : "text-muted-foreground"
                           }`}
                         >
-                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone)}
+                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
                         </span>
                       </TableCell>
                       <TableCell>{formatSeconds(row.normalWorkedSeconds)}</TableCell>

@@ -113,6 +113,9 @@ export function context(overrides: Record<string, unknown> = {}) {
     localTrackingSessionId: null,
     enrollmentGeneration: 0,
     screenshotCaptureGeneration: 0,
+    captureConfigRequest: 0,
+    captureLeaseUntil: Number.MAX_SAFE_INTEGER,
+    lastAppliedConfig: 0,
     // Physical presence and sign-out lifecycle state are tracked independently of
     // employee work intent (see D5/D6). Seed them so extracted functions that read
     // these module globals resolve them in the sandbox instead of ReferenceError-ing.
@@ -280,7 +283,8 @@ export function context(overrides: Record<string, unknown> = {}) {
     setTimer: c.setTimeout,
     clearTimer: c.clearTimeout,
   });
-  functions(c, "currentStorageHealth");
+  functions(c, "currentStorageHealth", "resetCapturePolicy", "applyCaptureConfig");
+  if (!overrides.invalidateInFlightScreenshotCaptures) functions(c, "invalidateInFlightScreenshotCaptures");
   if (!overrides.stageCapturedScreenshot) {
     c.stageCapturedScreenshot = (directory: string, metadata: Record<string, unknown>, _image: Buffer, owner: unknown) => {
       const filePath = path.join(directory, `${metadata.screenshotId}.jpg`);

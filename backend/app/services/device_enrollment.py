@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import ApiError
 from app.core.security import create_device_token, hash_token
+from app.services.capture_policy import configure
 from app.models import Device, DeviceSignInAttempt, DeviceToken, Employee, TrackingSettings
 from app.schemas.agent import AgentDeviceInfo
 from app.services.device_location import refresh_device_location
@@ -154,6 +155,7 @@ def enroll_employee_device(
             409,
         )
     else:
+        device.capture_ack = None
         device.employee_id = employee.id
         device.device_name = device_info.device_name
         device.operating_system = device_info.operating_system
@@ -193,7 +195,7 @@ def enroll_employee_device(
         },
         "device_token": token,
         "token_type": "bearer",
-        "settings": serialize_tracking_settings(settings_row),
+        "settings": configure(serialize_tracking_settings(settings_row), employee),
     }
 
 

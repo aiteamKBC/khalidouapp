@@ -31,6 +31,7 @@ from app.models import (
 from app.services.employee_archive import current_employee_clause
 from app.services.activity_timeline import (
     build_workday_timelines,
+    company_workday_rules,
     local_today,
     session_observation_bounds,
 )
@@ -38,6 +39,7 @@ from app.services.attendance import (
     accountable_idle_seconds,
     cached_daily_attendance,
     calculate_daily_attendance,
+    calculate_daily_attendance_bulk,
 )
 from app.services.schedules import (
     profile_schedule_audits_by_employee,
@@ -450,14 +452,22 @@ def timesheet_rows(
         item["deducted_seconds"] = int(corrected.get("deducted_seconds", 0))
         item["active_seconds"] = max(0, int(corrected["worked_seconds"]) - item["deducted_seconds"])
         item["idle_seconds"] = item["_observed_idle_seconds"] = int(corrected["idle_seconds"])
+    from app.domain.timekeeping.workday_preview import policy_for
+
+    rules = company_workday_rules(db, company_id) if employee_ids else []
+    policy_keys = {
+        key for key in result_by_key if rules and (
+            policy_for(rules, key[1]) or policy_for(rules, key[1] - timedelta(days=1))
+        )
+    }
     profiles_by_employee_id: dict[UUID, EmployeeWorkProfile] = {}
-    if employee_ids and refresh_current_attendance:
+    if employee_ids and (refresh_current_attendance or policy_keys):
         employees_by_id = {
             employee.id: employee
             for employee in db.scalars(
                 select(Employee)
                 .options(
-                    selectinload(Employee.work_profile).load_only(
+                    selectinload(Employee.work_profile) if policy_keys else selectinload(Employee.work_profile).load_only(
                         EmployeeWorkProfile.id,
                         EmployeeWorkProfile.employee_id,
                         EmployeeWorkProfile.shift_start,
@@ -497,6 +507,24 @@ def timesheet_rows(
             employees_by_id[employee.id] = employee
             profiles_by_employee_id[employee.id] = profile
 
+    # Read only once for all potentially carried dates. Do not let session
+    # counters put carried seconds back onto the calendar day.
+    projections = calculate_daily_attendance_bulk(
+        db, company_id=company_id, persist=False, now=calculation_now,
+        requests=[(employees_by_id[eid], day) for eid, day in policy_keys
+                  if eid in profiles_by_employee_id],
+        profiles=profiles_by_employee_id, device_id=device_id,
+        timezone_overrides={key: str(result_by_key[key]["timezone"]) for key in policy_keys},
+        existing_by_key=stored_attendance_by_key,
+    ) if policy_keys else {}
+    moved_windows = {}
+    for (eid, day), (projected, _) in projections.items():
+        sc = (projected.calculation_sources or {}).get("workday_allocation", {})
+        if sc.get("incoming"):
+            moved_windows[eid, day + timedelta(days=1)] = sc["incoming"]
+        if sc.get("outgoing"):
+            moved_windows[eid, day] = sc["outgoing"]
+
     profile_audits_by_employee = (
         profile_schedule_audits_by_employee(db, list(employees_by_id.values()))
         if stored_attendance_by_key and employees_by_id
@@ -514,6 +542,9 @@ def timesheet_rows(
         attendance = stored_attendance_by_key.get((row_employee_id, work_date))
         reuse_current = (row_employee_id, work_date) == reused_key
         timeline = current_projection.timeline if reuse_current else None
+        if (row_employee_id, work_date) in projections:
+            attendance, timeline = projections[row_employee_id, work_date]
+            reuse_current = True
         employee = employees_by_id.get(row_employee_id)
         profile = profiles_by_employee_id.get(row_employee_id)
         is_explicit_weekly_off = bool(
@@ -643,7 +674,11 @@ def timesheet_rows(
             # The latest device signal may be idle liveness, not employee
             # activity. Once attendance has been calculated, its bounded work
             # evidence is authoritative for the displayed end.
-            resolved_end = clipped_attendance_end
+            allocation = calculation_sources.get("workday_allocation")
+            resolved_end = _utc(attendance_end) if allocation and attendance_end else clipped_attendance_end
+            if allocation:
+                item["_carry"] = allocation
+                is_running = bool(calculation_sources.get("is_running"))
             item["_attendance_end_at"] = resolved_end
             item["end_time"] = (
                 None
@@ -664,13 +699,13 @@ def timesheet_rows(
             # the counter untouched until the next recalculation (D7).
             worked_evidence_seconds = (
                 int(correction_timelines[(row_employee_id, work_date)]["worked_seconds"])
-                if (row_employee_id, work_date) in correction_timelines
+                if not allocation and (row_employee_id, work_date) in correction_timelines
                 else int(timeline["worked_seconds"])
                 if timeline is not None
                 else int(calculation_sources.get("worked_seconds", 0))
             )
             if (
-                (row_employee_id, work_date) in correction_timelines
+                allocation or (row_employee_id, work_date) in correction_timelines
                 or calculation_sources.get("attendance_bounds_corrected", False)
                 or calculation_sources.get("attendance_excluded_intervals")
             ):
@@ -782,7 +817,7 @@ def timesheet_rows(
                 Screenshot.company_id == company_id,
                 Screenshot.employee_id.in_(employee_ids),
                 Screenshot.captured_at >= start,
-                Screenshot.captured_at < end,
+                Screenshot.captured_at < (end + timedelta(days=1) if moved_windows else end),
                 Screenshot.deleted_at.is_(None),
             )
         )
@@ -794,6 +829,10 @@ def timesheet_rows(
                 captured_at,
                 timezone_by_employee.get(screenshot_employee_id),
             )
+            windows = moved_windows.get((screenshot_employee_id, normalized_date), ())
+            if any(datetime.fromisoformat(first) <= _utc(captured_at) < datetime.fromisoformat(last)
+                   for first, last in windows):
+                normalized_date -= timedelta(days=1)
             if normalized_date < start_day or normalized_date > end_day:
                 continue
             key = (screenshot_employee_id, normalized_date)
@@ -808,6 +847,7 @@ def timesheet_rows(
         screenshot_count = screenshot_counts.get((row_employee_id, work_date), 0)
         day_start, day_end = _workday_bounds(work_date, str(item["timezone"]))
         workday_capacity_seconds = max(0, int((day_end - day_start).total_seconds()))
+        workday_capacity_seconds += int(item.get("_carry", {}).get("received_seconds", 0))
         active_seconds = min(
             workday_capacity_seconds,
             max(0, int(item["active_seconds"])),

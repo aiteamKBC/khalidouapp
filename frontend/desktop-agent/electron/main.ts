@@ -580,6 +580,25 @@ let screenshotWindowEndsAt: number | null = null;
 // aborts if it changes across an await, so a Pause that lands mid-capture — even
 // a full pause→resume cycle within one await — cannot yield a new image.
 let screenshotCaptureGeneration = 0;
+let captureLeaseUntil = 0;
+let captureConfigRequest = 0;
+let lastAppliedConfig = 0;
+
+function resetCapturePolicy() {
+  invalidateInFlightScreenshotCaptures();
+  trackingConfig = { ...trackingConfig, screenshot_enabled: false, capture_revision: null };
+  captureLeaseUntil = 0;
+}
+
+function applyCaptureConfig(config: TrackingConfig, serial: number) {
+  if (serial < lastAppliedConfig) return;
+  lastAppliedConfig = serial;
+  if (!config.screenshot_enabled || trackingConfig.capture_revision !== config.capture_revision) {
+    invalidateInFlightScreenshotCaptures();
+  }
+  trackingConfig = config;
+  captureLeaseUntil = Date.now() + 180_000;
+}
 // Spec 013 (R09): server-driven screenshot pause during the survey / wellbeing check-in.
 const capturePause = createCapturePauseMonitor({
   fetchState: () => (runtimeStatus.enrolled ? getCapturePause() : Promise.resolve(null)),
@@ -850,7 +869,7 @@ const FINALIZATION_ORDER_SENTINEL = "9999-12-31T23:59:59.999Z";
 // bound, a hung predecessor or stalled sync could keep the app from ever quitting.
 const SHUTDOWN_FINALIZATION_DEADLINE_MS = 15_000;
 let trackingConfig: TrackingConfig = {
-  screenshot_enabled: true,
+  screenshot_enabled: false,
   screenshot_interval_minutes: 10,
   screenshots_per_interval: 1,
   idle_threshold_minutes: IDLE_THRESHOLD_MINUTES,
@@ -1211,6 +1230,7 @@ function resetForDeviceReenrollment() {
   runtimeStatus.meetings = [];
   clearEnrollmentIdentity();
   enrollmentGeneration += 1;
+  resetCapturePolicy();
   configureAutoStart(false);
   trackingPausedByUser = false;
   unpaidPauseActive = false;
@@ -1278,6 +1298,7 @@ async function activateEnrolledDevice(identity: StoredIdentity) {
     return;
   }
   enrollmentGeneration += 1;
+  resetCapturePolicy();
   const activationGeneration = enrollmentGeneration;
   isSigningOut = false;
   runtimeStatus.enrolled = true;
@@ -2850,6 +2871,16 @@ async function refreshWorkedTodayTotalOnce() {
     const acceptedActiveSeconds = currentSessionId
       ? summary.session_counters?.[currentSessionId]
       : localTrackingSessionId ? undefined : runtimeStatus.activeSeconds;
+    if (summary.today_timeline.workday_display) {
+      runtimeStatus.todayTimeline = {
+        ...summary.today_timeline,
+        workday_display: {
+          ...summary.today_timeline.workday_display,
+          checkpoint: acceptedActiveSeconds ?? runtimeStatus.activeSeconds,
+          started: runtimeStatus.sessionStartedAt,
+        },
+      };
+    }
     const reconciled = reconcileWorkedToday({
       trackedTodaySeconds,
       activeSeconds: runtimeStatus.activeSeconds,
@@ -4997,7 +5028,7 @@ function screenshotCaptureBlockReason(): string | null {
   // though enrollment is briefly still true while final delivery drains (D6).
   if (isSigningOut) return "signing_out";
   if (!runtimeStatus.enrolled) return "device_not_enrolled";
-  if (!trackingConfig.screenshot_enabled) return "capture_disabled";
+  if (!trackingConfig.screenshot_enabled || Date.now() >= captureLeaseUntil) return "capture_disabled";
   if (freshSessionStartPromptActive) return "work_start_not_confirmed";
   // The employee's manual unpaid Pause blocks capture. Sign-out/stop and paid
   // pauses also set trackingPaused, but screenshot monitoring is an independent
@@ -5036,12 +5067,14 @@ async function refreshTrackingConfig() {
     const previousPolicy = JSON.stringify(runtimeStatus.requestPolicy);
     const previousEmployeeName = runtimeStatus.employeeName;
     const previousEmployeeEmail = runtimeStatus.employeeEmail;
-    const rawConfig = await getAgentConfig();
+    const serial = ++captureConfigRequest;
+    const rawConfig = await getAgentConfig(trackingConfig.capture_revision);
     // A config/employee response that returns after logout / re-enrollment must
     // not repopulate the signed-out or newer identity's policy and profile (D4).
     if (enrollmentGeneration !== requestGeneration || !runtimeStatus.enrolled) {
       return;
     }
+    if (serial < lastAppliedConfig) return;
     const nextConfig = normalizeTrackingConfig(rawConfig);
     if (rawConfig.employee) {
       runtimeStatus.employeeName = rawConfig.employee.name;
@@ -5061,7 +5094,7 @@ async function refreshTrackingConfig() {
       nextConfig.screenshots_per_interval !==
         trackingConfig.screenshots_per_interval;
 
-    trackingConfig = nextConfig;
+    applyCaptureConfig(nextConfig, serial);
     lastMetadataRefreshAt = trackingNowMs();
 
     if (screenshotScheduleChanged) {
@@ -5240,6 +5273,7 @@ async function captureAndUploadScreenshot() {
     const size = protectedThumbnail.getSize();
     const metadata: ScreenshotMetadata = {
       owner: captureContext.owner,
+      captureRevision: trackingConfig.capture_revision,
       screenshotId,
       sessionId: uploadSessionId,
       localSessionId: captureLocalSessionId,
@@ -5843,11 +5877,12 @@ async function startTrackingAutomatically() {
     const recoveredLocalSessions = await promotePendingLocalTrackingSessions({
       activeLocalOnly: true,
     });
-    const rawConfig = await getAgentConfig();
+    const serial = ++captureConfigRequest;
+    const rawConfig = await getAgentConfig(trackingConfig.capture_revision);
     if (startupLostOwnership()) {
       return;
     }
-    trackingConfig = normalizeTrackingConfig(rawConfig);
+    applyCaptureConfig(normalizeTrackingConfig(rawConfig), serial);
     if (rawConfig.employee) {
       runtimeStatus.employeeName = rawConfig.employee.name;
       runtimeStatus.employeeEmail = rawConfig.employee.email;
@@ -6445,6 +6480,7 @@ async function logoutDevice() {
     inputIntegrityMonitor.stop();
     clearEnrollmentIdentity();
     enrollmentGeneration += 1;
+    resetCapturePolicy();
     configureAutoStart(false);
     trackingPausedByUser = false;
     unpaidPauseActive = false;
@@ -6827,7 +6863,7 @@ function runtimeStatusPayload() {
           }
         : null,
     screenshotMonitoringEnabled:
-      runtimeStatus.enrolled && trackingConfig.screenshot_enabled,
+      runtimeStatus.enrolled && trackingConfig.screenshot_enabled && Date.now() < captureLeaseUntil,
     screenshotCaptureActive: screenshotBlockReason === null,
     powerSource: onAcPower ? "ac" : "battery",
     privacyNotice,
@@ -8453,7 +8489,10 @@ async function openEmployeePortal(section?: string) {
     if (!context || !syncContextIsCurrent(context)) throw new Error("The employee account changed while opening the portal.");
     const portalUrl = new URL(employeePortalUrl());
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section && ["screenshots", "fingerprints", "assessments"].includes(section)) {
+    if (section === "work-tests" || section === "work-requests") {
+      portalUrl.searchParams.set("view", "house-work");
+      portalUrl.searchParams.set("inbox", section === "work-tests" ? "test" : "request");
+    } else if (section && ["screenshots", "fingerprints", "assessments"].includes(section)) {
       portalUrl.searchParams.set("view", section);
     }
     await shell.openExternal(portalUrl.toString());

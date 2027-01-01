@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.models import (
+    AdminUser,
     AuctionHouse,
     Employee,
     Screenshot,
@@ -134,7 +135,24 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
     task, award, submission = turn.task, turn.award, turn.submission
     values = task_values(db, task)
     veiled = bool(auction_viewers.veiled(db, actor, [task.id]))
-    shares = auction_share_views.shares(db, task, award, viewer=None)
+    from app.models.work_flow import WorkCheck
+    test = None
+    if submission.test_required:
+        test = db.execute(
+            select(WorkCheck.note, Employee.name)
+            .join(Employee, Employee.id == WorkCheck.employee_id)
+            .where(
+                WorkCheck.submission_id == submission.id,
+                WorkCheck.house_id == task.house_id,
+                WorkCheck.company_id == actor.company_id,
+                Employee.company_id == actor.company_id,
+                WorkCheck.state == "passed",
+            )
+            .limit(1)
+        ).first()
+    passed = not submission.test_required or test is not None
+    limited = turn.house.restricted_review and isinstance(actor, Employee)
+    shares = [] if limited else auction_share_views.shares(db, task, award, viewer=None)
     workers = _workers(db, award)
     past = history(db, task, award, workers, viewer=actor, manages=turn.manages)
     tickets = auction_tickets.of_award(db, award.id)
@@ -159,20 +177,23 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
             open_tickets=sum(ticket.state != auction_tickets.CLOSED for ticket in tickets),
             veiled=veiled,
         ),
+        **({"awaiting_test": True} if not passed else {}),
+        **({"test_result": {"reviewer": test.name, "note": test.note}}
+           if test and isinstance(actor, AdminUser) and turn.manages and not veiled else {}),
         "description": task.description,
         "deadline": task.deadline.isoformat() if task.deadline else None,
         "metrics": metric_scores(db, task, values),
         "checklist": [{"title": title, "completed": completed} for title, completed in steps],
         "attachments": [file_view(file) for file in files],
-        "submissions": past.submissions,
+        "submissions": past.submissions[:1] if limited else past.submissions,
         "chain": past.chain,
         "tickets": past.tickets,
         "shares": auction_share_views.without_points(shares) if veiled else shares,
-        "time": _time(db, task, workers, past.people) if values["acceptance.show_time"] else None,
+        "time": _time(db, task, workers, past.people) if not limited and values["acceptance.show_time"] else None,
         "screenshots": db.scalar(
             select(func.count()).select_from(Screenshot).where(*_shots(db, task, award, workers))
         )
-        if _sees_shots(actor, values)
+        if not limited and _sees_shots(actor, values)
         else None,
         "bonus": {
             "max_percent": values["bonus.max_percent"],
@@ -182,7 +203,7 @@ def review(db: Session, actor: Actor, task_id: UUID) -> dict[str, Any]:
         else None,
         "creativity": values["creativity.mode"],
         "can": {
-            "accept": submission.state == IN_REVIEW
+            "accept": submission.state == IN_REVIEW and (passed or not is_last(turn.step))
             and not veiled
             and not blocking_tickets(tickets, turn.step, actor),
             "open_ticket": values["tickets.enabled"],
@@ -257,7 +278,7 @@ def _shown_shots(
     db: Session, actor: Actor, task_id: UUID
 ) -> tuple[Turn, list[UUID], list[ColumnElement[bool]]]:
     turn = get_turn(db, actor, task_id)
-    if not _sees_shots(actor, task_values(db, turn.task)):
+    if (turn.house.restricted_review and isinstance(actor, Employee)) or not _sees_shots(actor, task_values(db, turn.task)):
         raise _no_picture()
     workers = _workers(db, turn.award)
     return turn, workers, _shots(db, turn.task, turn.award, workers)
@@ -357,7 +378,10 @@ def _delivered(
 def delivered_file(
     db: Session, actor: Actor, task_id: UUID, submission_id: UUID, file_id: UUID
 ) -> tuple[Path, TaskSubmissionFile]:
-    return _delivered(db, get_turn(db, actor, task_id).award.id, submission_id, file_id)
+    turn = get_turn(db, actor, task_id)
+    if turn.house.restricted_review and isinstance(actor, Employee) and submission_id != turn.submission.id:
+        raise _file_missing()
+    return _delivered(db, turn.award.id, submission_id, file_id)
 
 
 def own_delivered_file(

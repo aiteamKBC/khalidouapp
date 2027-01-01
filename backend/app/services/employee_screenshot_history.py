@@ -1,4 +1,6 @@
-from datetime import date
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
+from app.services.workday_policy import capture_range_filter
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,8 +19,12 @@ def employee_screenshot_page(
         Screenshot.company_id == employee.company_id,
         Screenshot.employee_id == employee.id,
         Screenshot.deleted_at.is_(None),
-        Screenshot.captured_at >= start,
-        Screenshot.captured_at < end,
+        capture_range_filter(
+            db, employee.company_id, start.astimezone(ZoneInfo(zone)).date(),
+            end.astimezone(ZoneInfo(zone)).date() - timedelta(days=1),
+            [(employee.id, zone)],
+            (Screenshot.captured_at >= start) & (Screenshot.captured_at < end),
+        ),
     )
     total = db.scalar(select(func.count()).select_from(Screenshot).where(*scope)) or 0
     rows = db.scalars(

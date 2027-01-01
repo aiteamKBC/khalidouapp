@@ -33,6 +33,9 @@ violates any rule below, even when its screen appears correct.
    A terminal event records that work boundary. The row's storage end may include
    later, already accepted idle/health evidence within that same day; projections
    stop at the terminal event and never pay that non-working tail.
+   A prospective company rule may assign proven slices to a previous earning
+   date in the read projection only. The same slice must disappear from the
+   following day. Keep the session, event, capture and counter keys unchanged.
 8. A next-day idle/lock/sleep heartbeat closes yesterday but does not start
    today. Only fresh active evidence starts today's session.
 9. Idle-only device liveness is not attendance, sign-in, sign-out, or work.
