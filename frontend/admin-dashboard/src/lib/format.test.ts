@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { csvCell, formatAttendanceStart, formatDurationSeconds, formatSessionStatus } from "./format.ts";
+import { csvCell, trackingGap, formatClock, formatAttendanceStart, formatDurationSeconds, formatSessionStatus } from "./format.ts";
 
 test("a historical recovery never replaces today's attendance start", () => {
   assert.equal(formatAttendanceStart(
@@ -43,4 +43,15 @@ test("csvCell preserves genuine numbers, negatives, and dates (W10)", () => {
   assert.equal(csvCell("2026-09-14"), "2026-09-14");
   assert.equal(csvCell("Acme, Inc"), '"Acme, Inc"');
   assert.equal(csvCell(null), "");
+});
+
+test("after-midnight labels preserve the work date and show gaps only between slices", () => {
+  const start = "2027-01-25T21:50:00Z";
+  const end = "2027-01-25T22:18:00Z";
+  const zone = "Africa/Cairo";
+  const date = "2027-01-25";
+  assert.equal(formatClock(end, zone, date), "12:18 AM (+1 day)");
+  assert.equal(trackingGap(start, end, zone, date), "No tracking 11:50 PM – 12:18 AM (+1 day)");
+  assert.equal(trackingGap(end, end, zone, date), "");
+  assert.equal(trackingGap(end, start, zone, date), "");
 });

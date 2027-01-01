@@ -1,4 +1,21 @@
-# Work after midnight · comparison only
+# Work after midnight
+
+The default remains calendar days. In Tracking settings, schedule a future
+first work date. The suggested cutoff is 05:00 and the longest permitted
+gap is 30 minutes. A scheduled overnight end and the next shift start take
+precedence. Only work intervals move. Idle, absence and the gap itself are
+never granted as work. Flexible schedules stay on their calendar day.
+A zero cutoff disables carry. The rule for the earlier date controls each
+boundary. A later policy can stop future carry without rewriting old dates.
+
+The raw ledger, capture timestamps and desktop recovery remain on calendar
+dates. A query on an earning date also considers adjacent evidence. The
+agent display follows the server while the continuation is current. On a
+disconnected client, wait for a fresh projection before interpreting the
+counter across a boundary. Review partial approvals and manual corrections
+before closing payroll. Do not backfill or silently recalculate closed runs.
+
+## Original comparison notes
 
 No production setting, migration or accounting change is active on this branch. A session still closes at local midnight under rule 7. The preview is distinct from a release and makes no adjustment to an employee record.
 

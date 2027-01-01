@@ -929,11 +929,11 @@ function DailyAttendanceTab({
         />
         <AttendanceMetric
           label="Last activity"
-          value={formatClock(row.actualLastActivityAt, row.timezone)}
+          value={formatClock(row.actualLastActivityAt, row.timezone, row.date)}
         />
         <AttendanceMetric
           label="Session"
-          value={formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone)}
+          value={formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
         />
         <AttendanceMetric label="Normal worked" value={duration(row.normalWorkedSeconds)} />
         <AttendanceMetric

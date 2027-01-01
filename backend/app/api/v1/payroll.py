@@ -35,7 +35,6 @@ from app.models import (
     PayrollAdjustment,
     PayrollEntry,
     PayrollRun,
-    OvertimeRecord,
     WorkScheduleOverride,
     TimeAdjustmentRequest,
     Team,
@@ -555,28 +554,8 @@ def update_payroll_entry(
             if run.period_start is not None and run.period_end is not None
             else payroll_period_bounds(run.month)
         )
-        overtime_rows = db.scalars(
-            select(OvertimeRecord).where(
-                OvertimeRecord.company_id == current_admin.company_id,
-                OvertimeRecord.employee_id == entry.employee_id,
-                OvertimeRecord.work_date.between(first, last),
-            )
-        ).all()
-        affected_dates = set()
-        for overtime in overtime_rows:
-            affected_dates.add(overtime.work_date)
-            if entry.overtime_decision == "paid":
-                overtime.status = "approved"
-                overtime.approved_seconds = overtime.recorded_extra_seconds
-            elif entry.overtime_decision == "rejected":
-                overtime.status = "rejected"
-                overtime.approved_seconds = 0
-            else:
-                overtime.status = (
-                    "pending" if overtime.overtime_enabled_snapshot else "recorded_not_counted"
-                )
-                overtime.approved_seconds = 0
-            db.add(overtime)
+        from app.services.workday_policy import review_overtime
+        affected_dates = review_overtime(db, entry.employee, first, last, entry.overtime_decision)
         entry.approved_overtime_seconds = (
             entry.recorded_overtime_seconds if entry.overtime_decision == "paid" else 0
         )

@@ -246,15 +246,14 @@ export function EmployeeAttendanceHistoryDialog({
                 />
                 <MiniMetric
                   label="Last activity"
-                  value={formatClock(dayDetail.data.actualLastActivityAt, dayDetail.data.timezone)}
+                  value={formatClock(dayDetail.data.actualLastActivityAt, dayDetail.data.timezone, dayDetail.data.date)}
                 />
                 <MiniMetric
                   label="Session"
                   value={formatSessionStatus(
                     dayDetail.data.isRunning,
                     dayDetail.data.actualSignOutAt,
-                    dayDetail.data.timezone,
-                  )}
+                    dayDetail.data.timezone, dayDetail.data.date)}
                 />
                 <MiniMetric
                   label="Normal"
@@ -386,13 +385,13 @@ function AttendanceDayRow({
             row.continuedFromPreviousDay,
             row.continuedSessionStartedAt,
           )}{" "}
-          · Last activity {formatClock(row.actualLastActivityAt, row.timezone)}
+          · Last activity {formatClock(row.actualLastActivityAt, row.timezone, row.date)}
           <span
             className={`block text-[10px] ${
               row.isRunning ? "font-semibold text-emerald-700" : "text-muted-foreground"
             }`}
           >
-            {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone)}
+            {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
           </span>
         </TableCell>
         <TableCell>{formatDuration(row.normalWorkedSeconds)}</TableCell>

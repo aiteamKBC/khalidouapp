@@ -2,6 +2,7 @@ import { apiFetch } from "./client";
 import type { TrackingSettings } from "@/types";
 
 type BackendTrackingSettings = {
+  workday_rule?: TrackingSettings["workdayRule"];
   screenshot_enabled: boolean;
   screenshot_interval_minutes: number;
   screenshots_per_interval: number;
@@ -13,6 +14,7 @@ type BackendTrackingSettings = {
 
 function mapSettings(settings: BackendTrackingSettings): TrackingSettings {
   return {
+    workdayRule: settings.workday_rule,
     screenshotsEnabled: settings.screenshot_enabled,
     screenshotIntervalMinutes:
       settings.screenshot_interval_minutes as TrackingSettings["screenshotIntervalMinutes"],
@@ -33,6 +35,7 @@ export async function updateTrackingSettings(next: TrackingSettings): Promise<Tr
     await apiFetch<BackendTrackingSettings>("/settings/tracking", {
       method: "PATCH",
       body: JSON.stringify({
+        workday_rule: next.pendingRule,
         screenshot_enabled: next.screenshotsEnabled,
         screenshot_interval_minutes: next.screenshotIntervalMinutes,
         screenshots_per_interval: next.screenshotsPerInterval,

@@ -53,12 +53,13 @@ function TrackingSettingsPage() {
 
   const mut = useMutation({
     mutationFn: (next: TrackingSettings) => updateTrackingSettings(next),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      setForm(saved);
       toast.success("Settings saved");
       setDirty(false);
       qc.invalidateQueries({ queryKey: ["tracking-settings"] });
     },
-    onError: () => toast.error("Failed to save settings"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to save settings"),
   });
 
   if (!form) {
@@ -98,6 +99,9 @@ function TrackingSettingsPage() {
   };
 
   const invalid =
+    Boolean(form.pendingRule && (!form.pendingRule.effective_from || !form.pendingRule.cutoff ||
+      form.pendingRule.cutoff > "12:59" || !Number.isInteger(form.pendingRule.gap_minutes) ||
+      form.pendingRule.gap_minutes < 0 || form.pendingRule.gap_minutes > 120)) ||
     form.idleThresholdMinutes < 1 ||
     form.idleThresholdMinutes > 120 ||
     form.offlineThresholdMinutes < 1 ||
@@ -122,6 +126,41 @@ function TrackingSettingsPage() {
         </div>
       )}
 
+      <Card>
+        <CardHeader><CardTitle>Work after midnight</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {form.workdayRule
+              ? 'Latest rule from ' + form.workdayRule.effective_from + ' · ' + form.workdayRule.cutoff + ' · maximum gap ' + form.workdayRule.gap_minutes + ' min'
+              : "Calendar days until a rule is scheduled."}
+          </p>
+          {canEdit && !form.pendingRule && (
+            <Button variant="outline" type="button" onClick={() => update("pendingRule", {
+              cutoff: form.workdayRule?.cutoff ?? "05:00",
+              gap_minutes: form.workdayRule?.gap_minutes ?? 30,
+              effective_from: "",
+            })}>Schedule a change</Button>
+          )}
+          {canEdit && form.pendingRule && (
+            <fieldset className="grid gap-3 sm:grid-cols-3" disabled={mut.isPending}>
+              <Label>First work date
+                <Input type="date" value={form.pendingRule.effective_from}
+                  onChange={event => update("pendingRule", {...form.pendingRule!, effective_from:event.target.value})} />
+              </Label>
+              <Label>Work day changes at
+                <Input type="time" max="12:59" value={form.pendingRule.cutoff}
+                  onChange={event => update("pendingRule", {...form.pendingRule!, cutoff:event.target.value})} />
+              </Label>
+              <Label>Maximum gap (minutes)
+                <Input type="number" min={0} max={120} value={form.pendingRule.gap_minutes}
+                  onChange={event => update("pendingRule", {...form.pendingRule!, gap_minutes:Number(event.target.value)})} />
+              </Label>
+              <p className="text-xs text-muted-foreground sm:col-span-3">Choose a future date. Only continued work moves to the previous day. Use 00:00 to stop carrying time. Fixed shifts exclude idle before arrival.</p>
+              <Button type="button" variant="outline" onClick={() => update("pendingRule", undefined)}>Cancel rule</Button>
+            </fieldset>
+          )}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Screenshots</CardTitle>

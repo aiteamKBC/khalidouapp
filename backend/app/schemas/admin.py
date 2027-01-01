@@ -115,7 +115,14 @@ class DeviceReassignRequest(BaseModel):
     employee_id: UUID
 
 
+class WorkdayRuleInput(BaseModel):
+    effective_from: date
+    cutoff: str = Field(default="05:00", pattern=r"^(0[0-9]|1[0-2]):[0-5][0-9]$")
+    gap_minutes: int = Field(default=30, ge=0, le=120)
+
+
 class TrackingSettingsUpdate(BaseModel):
+    workday_rule: WorkdayRuleInput | None = None
     screenshot_enabled: bool | None = None
     screenshot_interval_minutes: int | None = Field(default=None, ge=1, le=240)
     screenshots_per_interval: int | None = Field(default=None, ge=1, le=2)

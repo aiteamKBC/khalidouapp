@@ -1,4 +1,4 @@
-"""Compare work-day policies without changing midnight, sessions or payroll.
+"""Allocate evidenced intervals without changing midnight or session ownership.
 
 Projection uses half-open UTC intervals. Only evidenced work can bridge midnight.
 """
@@ -57,13 +57,7 @@ def carry_window(
     )
     if not last:
         return []
-    boundary = datetime.combine(day, policy.cutoff, timezone_or_utc(zone)).astimezone(UTC)
-    if policy.max_gap is not None:
-        if night_shift_ends and normalize_utc(night_shift_ends) > lower:
-            boundary = normalize_utc(night_shift_ends)
-        if new_shift:
-            boundary = min(boundary, normalize_utc(new_shift))
-    boundary = min(upper, boundary)
+    boundary = carry_limit(day, zone, policy, new_shift, night_shift_ends)
     result = []
     for item in sorted(current, key=lambda w: w.start):
         start, end = max(item.start, lower), min(item.end, boundary)
@@ -96,3 +90,27 @@ def split_seconds(recorded: int, approved: int, moved: int) -> tuple[int, int, b
     approved = max(0, min(approved, recorded))
     minimum = max(0, approved - (recorded - take))
     return take, minimum, minimum < min(approved, take)
+
+
+def policy_for(rules, day):
+    """Use the policy active on the work date, including its continuation."""
+    key = day.isoformat()
+    for rule in reversed(rules):
+        if rule["effective_from"] <= key:
+            return CarryPolicy(
+                cutoff=time.fromisoformat(rule["cutoff"]),
+                max_gap=timedelta(minutes=rule["gap_minutes"]),
+            )
+    return None
+
+
+def carry_limit(day, zone, policy, new_shift=None, night_shift_ends=None):
+    lower, upper = workday_bounds(day, zone)
+    boundary = datetime.combine(day, policy.cutoff, timezone_or_utc(zone)).astimezone(UTC)
+    if policy.max_gap is not None:
+        if night_shift_ends and normalize_utc(night_shift_ends) > lower:
+            boundary = normalize_utc(night_shift_ends)
+        if new_shift:
+            boundary = min(boundary, normalize_utc(new_shift))
+    boundary = min(upper, boundary)
+    return boundary

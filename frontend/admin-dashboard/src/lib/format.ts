@@ -24,27 +24,31 @@ export function formatRelative(iso?: string): string {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
-export function formatClock(value?: string | null, timezone?: string | null): string {
+export function formatClock(value?: string | null, timezone?: string | null, workDate?: string): string {
   if (!value) return "—";
   if (isTimeOfDay(value)) return formatTimeOfDay(value);
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
+  const nextDay = workDate && new Intl.DateTimeFormat("sv-SE", {
+    timeZone: timezone || undefined, day: "2-digit", month: "2-digit", year: "numeric",
+  }).format(date) > workDate;
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
     timeZone: timezone || undefined,
-  }).format(date);
+  }).format(date) + (nextDay ? " (+1 day)" : "");
 }
 
 export function formatSessionStatus(
   isRunning: boolean,
   signedOutAt?: string | null,
   timezone?: string | null,
+  workDate?: string,
 ): string {
   if (isRunning) return "Still running - no sign-out yet";
   if (!signedOutAt) return "No sign-out recorded";
-  return `Signed out ${formatClock(signedOutAt, timezone)}`;
+  return `Signed out ${formatClock(signedOutAt, timezone, workDate)}`;
 }
 
 export function formatAttendanceStart(
@@ -174,4 +178,10 @@ export function formatDisplayDate(date: Date): string {
 export function isoDateToDisplay(value?: string | null): string {
   const date = parseIsoDate(value);
   return date ? formatDisplayDate(date) : "";
+}
+
+export function trackingGap(end: string | undefined | null, start: string, zone: string, date: string) {
+  return end && Date.parse(end) < Date.parse(start)
+    ? "No tracking " + formatClock(end, zone, date) + " – " + formatClock(start, zone, date)
+    : "";
 }

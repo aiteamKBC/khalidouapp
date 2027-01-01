@@ -487,6 +487,12 @@ def agent_period_summary(context: DeviceAuthContext, db: Session) -> dict:
         timeline=timeline,
         timezone_name=device_timezone,
     )
+    from app.services.workday_policy import device_day_display
+    display = device_day_display(
+        db, employee, context.device, device_timezone, today, calculation_now, timeline, attendance_row, profile
+    )
+    if display:
+        timeline = {**timeline, "workday_display": display}
     week_rows = rows_between(week_start, week_end)
     return {
         "employee": {

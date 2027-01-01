@@ -12,6 +12,14 @@ from app.schemas.admin import TrackingSettingsUpdate
 from app.services.audit import record_audit_log
 from app.services.device_enrollment import serialize_tracking_settings
 from app.services.permissions import require_capability
+from app.services.workday_policy import plan_change
+
+
+def _tracking_response(settings):
+    data = serialize_tracking_settings(settings)
+    if settings.workday_rules:
+        data["workday_rule"] = settings.workday_rules[-1]
+    return data
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -23,7 +31,7 @@ def get_tracking_settings(
 ):
     require_capability(current_admin, "settings.view")
     return success_response(
-        data=serialize_tracking_settings(get_company_settings(db, current_admin.company_id))
+        data=_tracking_response(get_company_settings(db, current_admin.company_id))
     )
 
 
@@ -36,7 +44,9 @@ def update_tracking_settings(
 ):
     require_capability(current_admin, "settings.manage")
     settings = get_company_settings(db, current_admin.company_id)
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    if payload.workday_rule:
+        settings = plan_change(db, current_admin.company_id, payload.workday_rule)
+    for key, value in payload.model_dump(exclude_unset=True, exclude={"workday_rule"}).items():
         setattr(settings, key, value)
     db.add(settings)
     db.commit()
@@ -47,8 +57,8 @@ def update_tracking_settings(
         "updated",
         "tracking_settings",
         entity_name="Company tracking settings",
-        details=payload.model_dump(exclude_unset=True),
+        details=payload.model_dump(mode="json", exclude_unset=True),
         request=request,
     )
     db.commit()
-    return success_response(data=serialize_tracking_settings(settings))
+    return success_response(data=_tracking_response(settings))

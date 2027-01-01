@@ -359,7 +359,7 @@ function AttendancePage() {
                           row.continuedFromPreviousDay,
                           row.continuedSessionStartedAt,
                         )}{" "}
-                        · Last activity {formatClock(row.actualLastActivityAt, row.timezone)}
+                        · Last activity {formatClock(row.actualLastActivityAt, row.timezone, row.date)}
                         <span
                           className={`block text-[10px] ${
                             row.isRunning
@@ -367,7 +367,7 @@ function AttendancePage() {
                               : "text-muted-foreground"
                           }`}
                         >
-                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone)}
+                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
                         </span>
                       </TableCell>
                       <TableCell>{duration(row.normalWorkedSeconds)}</TableCell>
@@ -582,7 +582,7 @@ function AttendancePage() {
                           <StatusBadge status={row.status} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
-                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone)}
+                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -694,15 +694,14 @@ function AttendancePage() {
                 />
                 <Small
                   label="Last activity"
-                  value={formatClock(detail.data.actualLastActivityAt, detail.data.timezone)}
+                  value={formatClock(detail.data.actualLastActivityAt, detail.data.timezone, detail.data.date)}
                 />
                 <Small
                   label="Session"
                   value={formatSessionStatus(
                     detail.data.isRunning,
                     detail.data.actualSignOutAt,
-                    detail.data.timezone,
-                  )}
+                    detail.data.timezone, detail.data.date)}
                 />
                 <Small label="Paid breaks" value={duration(detail.data.paidBreakSeconds)} />
                 <Small label="Unpaid breaks" value={duration(detail.data.unpaidBreakSeconds)} />

@@ -71,9 +71,17 @@ def _company_tracking_settings(db: Session, company_id: UUID) -> tuple[int | Non
             select(
                 TrackingSettings.idle_threshold_minutes,
                 TrackingSettings.offline_threshold_minutes,
+                TrackingSettings.workday_rules,
             ).where(TrackingSettings.company_id == company_id)
         ).first()
-    return cache[company_id] if cache[company_id] is not None else (None, None)
+    row = cache[company_id]
+    return tuple(row[:2]) if row is not None else (None, None)
+
+
+def company_workday_rules(db: Session, company_id: UUID) -> list[dict]:
+    _company_tracking_settings(db, company_id)
+    row = db.info["_tracking_settings_cache"][company_id]
+    return row.workday_rules or [] if row is not None else []
 
 
 def session_observation_bounds(
@@ -402,10 +410,12 @@ def _timeline_transitions(
                 flags["idle"] = False
             elif event_type in {"screen_locked", "screen_unlocked"}:
                 flags["locked"] = event_type == "screen_locked"
-                if event_type == "screen_unlocked": flags["idle"] = False
+                if event_type == "screen_unlocked":
+                    flags["idle"] = False
             elif event_type in {"system_suspended", "system_resumed"}:
                 flags["sleeping"] = event_type == "system_suspended"
-                if event_type == "system_resumed": flags["idle"] = False
+                if event_type == "system_resumed":
+                    flags["idle"] = False
             flags["offline"] = False
             state_at = last_explicit_at = at
             last_explicit_type = event_type
@@ -512,7 +522,8 @@ def _timeline_transitions(
         # local intent and power flags. It is an explicit fact at capture time;
         # do not wait another minute before stopping work after lock or pause.
         if full or (matches and coherent) or idle_proven:
-            if matches: anchor = candidate.anchor
+            if matches:
+                anchor = candidate.anchor
             flags = {"manual": manual, "idle": observed == "idle" and not manual,
                      "locked": observed_locked, "sleeping": observed_sleeping,
                      "offline": observed == "untracked"}

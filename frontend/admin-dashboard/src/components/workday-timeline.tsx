@@ -1,3 +1,5 @@
+import { trackingGap } from "@/lib/format";
+import { Fragment } from "react";
 import {
   Activity,
   CalendarDays,
@@ -267,13 +269,24 @@ export function WorkdayActivityBar({
             interval.savedBreakCover,
             interval.paidRest,
           );
-          const style = intervalStyles[displayType];
+          const style = interval.source === "not_arrived"
+            ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
+            : intervalStyles[displayType];
           const Icon = style.icon;
           const showsTask =
             displayType === "worked" || displayType === "extra" || displayType === "break_work";
           const taskLabel = showsTask ? workLabel(interval, language) : undefined;
+          const previousEnd = timeline.intervals[index - 1]?.endedAt;
+          const gap = trackingGap(previousEnd, interval.startedAt, timeline.timezone, timeline.date);
           return (
-            <Tooltip key={`${interval.sessionId}-${interval.startedAt}-${index}`}>
+            <Fragment key={interval.sessionId + ":" + interval.startedAt + ":" + index}>
+              {gap && <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={0} role="img" aria-label={gap} className="h-full w-1 shrink-0 border-x border-background bg-foreground/60"/>
+                </TooltipTrigger>
+                <TooltipContent>{gap}</TooltipContent>
+              </Tooltip>}
+            <Tooltip>
               <TooltipTrigger asChild>
                 <span
                   tabIndex={0}
@@ -290,9 +303,9 @@ export function WorkdayActivityBar({
                   {style.label}
                 </span>
                 <span className="mt-1.5 block font-mono">
-                  {formatClock(interval.startedAt, timeline.timezone)} –{" "}
+                  {formatClock(interval.startedAt, timeline.timezone, timeline.date)} –{" "}
                   {interval.endedAt
-                    ? formatClock(interval.endedAt, timeline.timezone)
+                    ? formatClock(interval.endedAt, timeline.timezone, timeline.date)
                     : "Until now"}
                   <strong className="ml-2">
                     {formatDurationSeconds(interval.durationSeconds)}
@@ -305,6 +318,7 @@ export function WorkdayActivityBar({
                 )}
               </TooltipContent>
             </Tooltip>
+            </Fragment>
           );
         })}
       </div>
@@ -367,11 +381,11 @@ export function WorkdayTimeline({
         />
         <Metric
           label="Last activity"
-          value={formatClock(timeline.lastActivityAt, timeline.timezone)}
+          value={formatClock(timeline.lastActivityAt, timeline.timezone, timeline.date)}
         />
         <Metric
           label="Session"
-          value={formatSessionStatus(timeline.isRunning, timeline.lastEndedAt, timeline.timezone)}
+          value={formatSessionStatus(timeline.isRunning, timeline.lastEndedAt, timeline.timezone, timeline.date)}
         />
         <Metric label="Regular worked" value={formatDurationSeconds(regularWorkedSeconds)} />
         {overtimeSeconds > 0 && (
@@ -405,7 +419,9 @@ export function WorkdayTimeline({
             interval.savedBreakCover,
             interval.paidRest,
           );
-          const style = intervalStyles[displayType];
+          const style = interval.source === "not_arrived"
+            ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
+            : intervalStyles[displayType];
           const Icon = style.icon;
           return (
             <div
@@ -413,8 +429,8 @@ export function WorkdayTimeline({
               className="grid min-h-14 items-center gap-2 px-3 py-2 text-sm sm:grid-cols-[150px_110px_1fr_70px]"
             >
               <span className="font-mono text-xs">
-                {formatClock(interval.startedAt, timeline.timezone)} -{" "}
-                {interval.endedAt ? formatClock(interval.endedAt, timeline.timezone) : "Until now"}
+                {formatClock(interval.startedAt, timeline.timezone, timeline.date)} -{" "}
+                {interval.endedAt ? formatClock(interval.endedAt, timeline.timezone, timeline.date) : "Until now"}
               </span>
               <span
                 className={`inline-flex w-fit items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${style.badge}`}

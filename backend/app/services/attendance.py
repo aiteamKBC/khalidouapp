@@ -27,6 +27,7 @@ from app.services.activity_timeline import (
     build_workday_timeline,
     build_workday_timelines,
     company_idle_threshold_seconds,
+    company_workday_rules,
     local_today,
     scope_timeline_to_schedule,
     sustained_work_start,
@@ -44,6 +45,8 @@ from app.services.schedules import (
     effective_schedules_for_employees,
     overlap_seconds,
 )
+from app.services.workday_comparison import allocate_days, arrival_display, context_pairs
+from app.domain.timekeeping.workday_preview import policy_for
 from app.services.work_profiles import get_or_create_work_profile
 
 DAILY_PAID_IDLE_GRACE_SECONDS = 15 * 60
@@ -305,6 +308,8 @@ def calculate_daily_attendance_bulk(
     persist: bool = True,
     prepared_schedules: dict[tuple[UUID, date], dict] | None = None,
     preview_inputs: dict[tuple[UUID, date], DailyAttendanceInputs] | None = None,
+    device_id: UUID | None = None,
+    timezone_overrides: dict[tuple[UUID, date], str] | None = None,
 ) -> dict[tuple[UUID, date], tuple[DailyAttendance, dict]]:
     """Compute daily attendance for many (employee, date) pairs with bulk reads.
 
@@ -321,6 +326,11 @@ def calculate_daily_attendance_bulk(
     profiles = dict(profiles or {})
     if preview_inputs is not None and persist:
         raise ValueError("A comparison must be read-only")
+    wanted = requests
+    rules = [] if preview_inputs is not None else company_workday_rules(db, company_id)
+    requests = context_pairs(wanted, rules)
+    if device_id is not None:
+        persist = False
     employees_by_id: dict[UUID, Employee] = {}
     for employee, _ in requests:
         employees_by_id[employee.id] = employee
@@ -330,7 +340,7 @@ def calculate_daily_attendance_bulk(
     # 1) Effective timezone per pair (one query).
     tz_by_key = (
         {(e.id, day): prepared_schedules[e.id, day]["timezone"] for e, day in requests}
-        if prepared_schedules is not None
+        if prepared_schedules is not None and len(requests) == len(wanted)
         else attendance_timezones_bulk(db, company_id=company_id, requests=requests)
     )
 
@@ -338,8 +348,9 @@ def calculate_daily_attendance_bulk(
     #    two queries per distinct date, honoring each employee's snapshot tz).
     requests_by_date: dict[date, list[Employee]] = defaultdict(list)
     schedule_by_key: dict[tuple[UUID, date], dict] = dict(prepared_schedules or {})
-    if prepared_schedules is None:
-        for employee, work_date in requests:
+    tz_by_key.update(timezone_overrides or {})
+    for employee, work_date in requests:
+        if (employee.id, work_date) not in schedule_by_key:
             requests_by_date[work_date].append(employee)
     for work_date, day_employees in requests_by_date.items():
         tz_for_date = {
@@ -361,7 +372,7 @@ def calculate_daily_attendance_bulk(
         for employee, work_date in requests
     ]
     timelines = build_workday_timelines(
-        db, company_id=company_id, requests=timeline_requests, now=calculation_now
+        db, company_id=company_id, requests=timeline_requests, now=calculation_now, device_id=device_id
     )
 
     # 4) Per-pair source rows, each fetched once in bulk.
@@ -395,6 +406,9 @@ def calculate_daily_attendance_bulk(
             OvertimeRecord.company_id == company_id,
             OvertimeRecord.employee_id.in_(employee_ids),
             OvertimeRecord.work_date.in_(work_dates),
+            *([OvertimeRecord.work_session_id.in_(select(WorkSession.id).where(
+                WorkSession.company_id == company_id, WorkSession.device_id == device_id,
+            ))] if device_id is not None else []),
         )
     ).all():
         overtime_by_key[(row.employee_id, row.work_date)].append(row)
@@ -433,6 +447,7 @@ def calculate_daily_attendance_bulk(
             existing_by_key[(row.employee_id, row.work_date)] = row
 
     results: dict[tuple[UUID, date], tuple[DailyAttendance, dict]] = {}
+    calendar_inputs = {}
     for employee, work_date in requests:
         key = (employee.id, work_date)
         # Match the single path: the first approved leave row covering this day,
@@ -456,8 +471,13 @@ def calculate_daily_attendance_bulk(
             financial_policy_periods=financial_policy_periods,
             meetings=meetings_by_key.get(key, []),
         )
-        if preview_inputs is not None:
-            preview_inputs[key] = inputs
+        calendar_inputs[key] = inputs
+    if preview_inputs is not None:
+        preview_inputs.update(calendar_inputs)
+    days = allocate_days(calendar_inputs, rules, calculation_now) if rules else calendar_inputs
+    for employee, work_date in wanted:
+        key = (employee.id, work_date)
+        inputs = days[key]
         # Compute in memory here; persist once for the whole batch below so a
         # payroll refresh flushes every current-day row in a single round trip
         # instead of one flush per employee.
@@ -470,6 +490,7 @@ def calculate_daily_attendance_bulk(
             existing_attendance=existing_by_key.get(key),
             profile=profiles[employee.id],
             prefetched=inputs,
+            device_id=device_id,
         )
     if persist:
         # Pure calculations return independent snapshots. Apply their values to
@@ -519,6 +540,13 @@ def attendance_with_new_tracking(
         end = datetime.combine(
             row.work_date + timedelta(days=1), time.min, tzinfo=zone
         ).astimezone(UTC)
+        rules = company_workday_rules(db, row.company_id)
+        if policy_for(rules, row.work_date) or policy_for(rules, row.work_date - timedelta(days=1)):
+            if "workday_allocation" not in (row.calculation_sources or {}):
+                expired.add(row.id)
+                continue
+            start -= timedelta(days=1)
+            end += timedelta(days=1)
         calculated_at = _utc(row.calculated_at)
         sessions = select(WorkSession.id).where(
             WorkSession.company_id == row.company_id,
@@ -639,6 +667,18 @@ def calculate_daily_attendance(
         raise ValueError("A comparison must be read-only")
     persist = persist and device_id is None
     calculation_now = _utc(now or datetime.now(UTC))
+    if prefetched is None:
+        rules = company_workday_rules(db, employee.company_id)
+        if policy_for(rules, work_date) or policy_for(rules, work_date - timedelta(days=1)):
+            key = (employee.id, work_date)
+            return calculate_daily_attendance_bulk(
+                db, company_id=employee.company_id, requests=[(employee, work_date)],
+                now=calculation_now, persist=persist, device_id=device_id,
+                profiles={employee.id: profile} if profile else None,
+                timezone_overrides={key: timezone_name} if timezone_name else None,
+                existing_by_key=None if existing_attendance is _ATTENDANCE_NOT_LOADED
+                else {key: existing_attendance},
+            )[key]
     if prefetched is not None:
         effective_timezone = prefetched.timezone
     else:
@@ -768,20 +808,29 @@ def calculate_daily_attendance(
         else scheduled_last_at
     )
     actual_sign_out_at = None if timeline["is_running"] else _parsed(timeline["last_ended_at"])
+    allocation = timeline.get("workday_allocation")
+    if allocation:
+        timeline["first_started_at"] = raw_first_at.isoformat() if raw_first_at else None
+        timeline["last_activity_at"] = raw_last_at.isoformat() if raw_last_at else None
+        if allocation["received_seconds"] or allocation["sent_seconds"]:
+            actual_sign_out_at = raw_last_at if not timeline["is_running"] else None
+            timeline["last_ended_at"] = actual_sign_out_at.isoformat() if actual_sign_out_at else None
     arrival_rule = (
-        preview_arrival_rule and not flexible and start_at is not None and end_at is not None
+        (preview_arrival_rule or (allocation and allocation["arrival_rule"])) and not flexible and start_at is not None and end_at is not None
         and not timeline.get("approved_leave") and not (prefetched and prefetched.leave)
     )
     if arrival_rule:
         from app.domain.timekeeping.workday_preview import after_arrival
 
+        if allocation:
+            timeline = arrival_display(timeline, first_at, intervals)
         intervals = list(after_arrival(intervals, first_at))
     normal_worked = 0
     pre_shift_extra = 0
     # When a projected cutoff splits a fractional interval, preserve the
     # original duration once, without shifting recorded timestamps.
     post_shift_extra = (
-        timeline.get("preview_split_remainder", 0) if preview_arrival_rule else 0
+        timeline.get("preview_split_remainder", 0) if preview_arrival_rule or allocation else 0
     )
     eligible_idle = 0
     manual_pause_idle = 0
@@ -1464,6 +1513,7 @@ def calculate_daily_attendance(
             "remaining_break_credit_seconds": remaining_break_credit,
             "approved_meeting_seconds": approved_meeting_seconds,
             "pending_meeting_seconds": pending_meeting_seconds,
+            **({"workday_allocation": allocation} if allocation else {}),
             "raw_first_activity_at": raw_first_at.isoformat() if raw_first_at else None,
             "raw_last_activity_at": raw_last_at.isoformat() if raw_last_at else None,
             # Interval-reconstructed worked total (includes in-shift, pre/post-shift

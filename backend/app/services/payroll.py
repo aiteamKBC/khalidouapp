@@ -618,10 +618,15 @@ def calculate_employee_metrics(
         early_leave_minutes = sum(item.early_leave_seconds for item in attendance_rows) // 60
         recorded_overtime = sum(item.recorded_overtime_seconds for item in attendance_rows)
         approved_overtime = sum(item.approved_overtime_seconds for item in attendance_rows)
-        rejected_overtime = sum(
+        allocated = {
+            item.work_date: item.calculation_sources["workday_allocation"]["rejected"]
+            for item in attendance_rows
+            if "rejected" in (item.calculation_sources or {}).get("workday_allocation", {})
+        }
+        rejected_overtime = sum(allocated.values()) + sum(
             max(0, item.recorded_extra_seconds)
             for item in overtime_records
-            if item.status == "rejected"
+            if item.status == "rejected" and item.work_date not in allocated
         )
         canonical_regular_seconds = sum(
             max(0, item.total_payable_seconds - item.approved_overtime_seconds)
