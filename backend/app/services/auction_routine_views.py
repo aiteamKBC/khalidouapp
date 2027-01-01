@@ -182,6 +182,12 @@ def _show(
                 "house": crest,
                 "name": routine_name(routine),
                 "active": routine.stopped_at is None,
+                **({"schedule": {
+                    "frequency": routine.schedule["frequency"],
+                    "until": routine.schedule["until"],
+                    "next": routine.next_run.isoformat() if routine.next_run else None,
+                    "status": routine.schedule.get("status"),
+                }} if routine.schedule else {}),
                 "next_number": own[-1].number + 1 if own else 1,
                 "versions": [
                     _version(

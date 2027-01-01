@@ -80,6 +80,7 @@ def _tasks(db: Session, company_id: UUID, version_task_ids: Collection[UUID]) ->
             Task.stage,
             Task.status,
             Task.deadline,
+            Task.deadline_time,
             Task.created_at,
             TaskLot.kind,
             TaskLot.units,
@@ -119,7 +120,7 @@ def _posted(
 
 
 def _piece(
-    row: Any, posted: dict[UUID, dict[UUID, Decimal]], handed_in: date | None = None
+    row: Any, posted: dict[UUID, dict[UUID, Decimal]], handed_in: date | None = None, late_minute: bool = False
 ) -> Piece:
     received = posted.get(row.id)
     return Piece(
@@ -130,6 +131,7 @@ def _piece(
         units=row.units,
         deadline=row.deadline,
         handed_in=handed_in,
+        late_minute=late_minute,
     )
 
 
@@ -303,7 +305,14 @@ def _facts(
     handed_in = {
         one: awards.handed_in[one].astimezone(zone).date() for one in ids if one in awards.handed_in
     }
-    pieces = [_piece(row, posted, handed_in.get(row.id)) for row in work.tasks]
+    from app.domain.auction_houses.workday import on_time
+
+    pieces = [
+        _piece(row, posted, handed_in.get(row.id),
+               bool(row.deadline_time and row.deadline and row.id in awards.handed_in and
+                    not on_time(awards.handed_in[row.id], row.deadline, row.deadline_time, None)))
+        for row in work.tasks
+    ]
     accepted_at = max(known(awards.last), default=None)
     points_of: dict[UUID, Decimal] = {}
     for received in known(posted):

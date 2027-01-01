@@ -210,6 +210,8 @@ def award(
         awarded_by_admin_id=admin.id,
     )
     db.add(row)
+    if task.assignee_employee_id != employee_id:
+        task.waiting_on = task.extension = task.reminded = None
     task.assignee_employee_id = employee_id
     db.flush()
     return row

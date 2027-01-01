@@ -17,7 +17,7 @@ type Speech = {
   stop: () => void;
   abort: () => void;
 };
-type Engine = new () => Speech;
+export type Engine = new () => Speech;
 export function VoiceDraft({
   house,
   apply,

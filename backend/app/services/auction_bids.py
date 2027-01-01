@@ -190,7 +190,7 @@ def _bidder_counts(db: Session, auction_ids: Collection[UUID]) -> dict[UUID, int
 def _rows(db: Session, employee: Employee, *where: ColumnElement[bool]):
     """Only the task columns a lot shows."""
     return (
-        select(TaskAuction, Task.name, Task.priority, Task.labels, Task.deadline)
+        select(TaskAuction, Task.name, Task.priority, Task.labels, Task.deadline, Task.deadline_time, Task.deliverable)
         .join(Task, Task.id == TaskAuction.task_id)
         .join(AuctionHouse, AuctionHouse.id == TaskAuction.house_id)
         .where(TaskAuction.company_id == employee.company_id, *where)

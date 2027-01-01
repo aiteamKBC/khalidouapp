@@ -142,6 +142,8 @@ def prepare(db: Session, now: datetime) -> None:
 
 
 def read(db: Session, admin: AdminUser, offset: int = 0) -> dict:
+    from app.services.auction_deadlines import overdue
+
     now = datetime.now(CAIRO)
     start, end = bounds(now)
     houses = db.execute(
@@ -167,7 +169,7 @@ def read(db: Session, admin: AdminUser, offset: int = 0) -> dict:
             select(
                 Task.house_id,
                 func.count(case((pending, 1))),
-                func.count(case((and_(pending, Task.deadline < now.date()), 1))),
+                func.count(case((and_(pending, overdue(now)), 1))),
                 func.count(case((review, 1))),
             )
             .where(

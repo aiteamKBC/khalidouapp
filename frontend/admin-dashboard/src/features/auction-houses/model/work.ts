@@ -192,6 +192,7 @@ export const cardFrom = (task: TaskDetail): Card => ({
   labels: task.labels,
   blocked: task.blocked,
   deadline: task.deadline,
+  ...(task.deadline_time && { deadline_time: task.deadline_time }),
   points: task.points,
   checklist: task.checklist,
   holder: task.holder,

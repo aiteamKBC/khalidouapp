@@ -77,7 +77,18 @@ export function Brief({
         <div>
           <dt>{t("Deadline", "موعد التسليم")}</dt>
           <dd>
-            {lot.deadline ? date(lot.deadline) : t("None", "دون موعد")}
+            {lot.deadline ? date(lot.deadline) : t("None", "دون موعد")} {lot.deadline_time}
+            {lot.deliverable && (
+              <small>
+                {" "}
+                · {t("Deliver", "مطلوب")}{" "}
+                {lot.deliverable === "file"
+                  ? t("a file", "ملف")
+                  : lot.deliverable === "link"
+                    ? t("a link", "رابط")
+                    : t("completed checklist", "إكمال القائمة")}
+              </small>
+            )}
             {lot.deadline && (
               <small>
                 {asksDeadline(lot)

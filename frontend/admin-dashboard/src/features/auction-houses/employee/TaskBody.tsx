@@ -85,6 +85,7 @@ export function TaskBody({
       </p>
       <Blocking {...part} notify={notify} />
       <Facts task={task} />
+      <DeliveryTerms {...part} />
       {actions && <div className="row task-actions">{actions}</div>}
       {children}
       {task.description && (
@@ -231,7 +232,8 @@ function Facts({ task }: { task: TaskDetail }) {
         <div>
           <dt>{t("Deadline", "موعد التسليم")}</dt>
           <dd>
-            {date(task.deadline)}
+            {date(task.deadline)}{" "}
+            {task.deadline_time && task.deadline_time + " " + t("Cairo", "القاهرة")}
             {when && (
               <small
                 className={
@@ -296,6 +298,7 @@ function Facts({ task }: { task: TaskDetail }) {
 function Blocking({ task, calls, run, notify }: Part & { notify: Notify }) {
   const { t } = useText();
   const [open, setOpen] = useState(false);
+  const [to, target] = useState("");
   const [words, setWords] = useDraft(`block:${task.id}`);
   const [missing, setMissing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -322,7 +325,10 @@ function Blocking({ task, calls, run, notify }: Part & { notify: Notify }) {
     setSaving(true);
     const wasBlocked = task.blocked;
     const saved = await run(
-      () => (wasBlocked ? calls.unblock(task.id, said || undefined) : calls.block(task.id, said)),
+      () =>
+        wasBlocked
+          ? calls.unblock(task.id, said || undefined)
+          : calls.block(task.id, said, to || undefined),
       wasBlocked
         ? t("The block was not removed", "لم يُزل سبب التوقف")
         : t("The task was not marked as blocked", "لم تُحدَّد المهمة كمتوقفة"),
@@ -341,6 +347,14 @@ function Blocking({ task, calls, run, notify }: Part & { notify: Notify }) {
   if (!task.blocked && !task.can.block) return null;
   const form = open && (
     <form className="task-form" onSubmit={(event) => void send(event)} noValidate>
+      {!task.blocked && (
+        <Recipient
+          task={task}
+          value={to}
+          change={target}
+          label={t("Waiting on (optional)", "في انتظار مين؟ (اختياري)")}
+        />
+      )}
       <Field
         label={
           task.blocked
@@ -798,6 +812,8 @@ function Files({ task, calls, run, notify }: Part & { notify: Notify }) {
 
 function Comments({ task, calls, run, say }: Part) {
   const { t, dateTime } = useText();
+  const [reply, respond] = useState("");
+  const [mention, target] = useState("");
   const [body, setBody] = useDraft(`comment:${task.id}`);
   const [sending, setSending] = useState(false);
   const [shown, setShown] = useState(false);
@@ -812,13 +828,22 @@ function Comments({ task, calls, run, say }: Part) {
     }
     setSending(true);
     const saved = await run(
-      () => calls.comment(task.id, text, task.comment_private && shown),
+      () =>
+        calls.comment(
+          task.id,
+          text,
+          task.comment_private && shown,
+          reply || undefined,
+          mention || undefined,
+        ),
       t("The comment was not sent", "لم يُرسل التعليق"),
     );
     setSending(false);
     if (!saved) return;
     // Anything typed while it was being sent stays.
     setBody((now) => (now.trim() === text ? "" : now));
+    respond("");
+    target("");
     setShown(false);
     say(t("Comment sent", "أُرسل التعليق"));
     box.current?.focus();
@@ -853,8 +878,29 @@ function Comments({ task, calls, run, say }: Part) {
                 </small>
               )}
               <p className="task-text" dir="auto">
+                {comment.reply_to && (
+                  <small className="hint" style={{ display: "block" }}>
+                    ↳{" "}
+                    {comments.find((x) => x.id === comment.reply_to)?.body.slice(0, 90) ??
+                      t("Earlier comment", "تعليق سابق")}
+                  </small>
+                )}
+                {comment.mention && (
+                  <strong>
+                    @
+                    {task.targets?.find((x) => x.key === comment.mention)?.name ??
+                      t("Participant", "مشارك")}{" "}
+                  </strong>
+                )}
                 {comment.body}
               </p>
+              <CommentTools
+                {...{ task, calls, run, say, comment }}
+                reply={() => {
+                  respond(comment.id);
+                  box.current?.focus();
+                }}
+              />
             </div>
           </li>
         ))}
@@ -867,6 +913,17 @@ function Comments({ task, calls, run, say }: Part) {
             void send();
           }}
         >
+          {reply && (
+            <button type="button" className="btn btn-plain" onClick={() => respond("")}>
+              ↳ {comments.find((x) => x.id === reply)?.body.slice(0, 60)} ×
+            </button>
+          )}
+          <Recipient
+            task={task}
+            value={mention}
+            change={target}
+            label={t("@ Mention a participant", "@ إشارة لمشارك")}
+          />
           <Field label={t("Your comment", "تعليقك")}>
             {(id) => (
               <textarea
@@ -958,5 +1015,260 @@ function Activity({ task }: { task: TaskDetail }) {
         </Button>
       )}
     </details>
+  );
+}
+
+function Recipient({
+  task,
+  label,
+  value,
+  change,
+}: {
+  task: TaskDetail;
+  label: string;
+  value: string;
+  change: (v: string) => void;
+}) {
+  if (!task.targets?.length) return null;
+  return (
+    <label>
+      <select
+        aria-label={label}
+        className="input"
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      >
+        <option value="">{label}</option>
+        {task.targets.map((person) => (
+          <option key={person.key} value={person.key}>
+            {person.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function CommentTools({
+  task,
+  calls,
+  run,
+  comment,
+  reply,
+}: Part & { comment: TaskDetail["comments"][number]; reply: () => void }) {
+  const { t, dateTime } = useText();
+  const [edit, set] = useState<{ body: string; revision: number } | null>(null);
+  const [versions, show] = useState<{ body: string; edited_at: string }[]>();
+  const [error, fail] = useState(false);
+  const [busy, wait] = useState(false);
+  async function toggle() {
+    if (busy) return;
+    if (versions) return show(undefined);
+    wait(true);
+    fail(false);
+    try {
+      show(await calls.revisions(task.id, comment.id));
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  async function save() {
+    if (!edit?.body.trim() || busy) return;
+    wait(true);
+    const draft = edit;
+    const ok = await run(
+      () => calls.editComment(task.id, comment.id, draft.body.trim(), draft.revision),
+      t("Refresh and retry", "حدث الصفحة وحاول تاني"),
+    );
+    if (ok) {
+      set(null);
+      show(undefined);
+    }
+    wait(false);
+  }
+  return (
+    <>
+      {edit && (
+        <textarea
+          className="input"
+          rows={3}
+          aria-label={t("Edit comment", "تعديل التعليق")}
+          disabled={busy}
+          maxLength={4000}
+          value={edit.body}
+          onChange={(e) => set({ ...edit, body: e.target.value })}
+        />
+      )}
+      <div className="row">
+        {task.can.comment && !comment.private && (
+          <button className="btn btn-plain" type="button" onClick={reply}>
+            {t("Reply", "رد")}
+          </button>
+        )}
+        {task.can.comment &&
+          comment.mine &&
+          (edit ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-solid"
+                disabled={busy || !edit.body.trim()}
+                onClick={() => void save()}
+              >
+                {t("Save", "حفظ")}
+              </button>
+              <button type="button" className="btn btn-plain" onClick={() => set(null)}>
+                {t("Cancel", "إلغاء")}
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn btn-plain"
+              type="button"
+              onClick={() => set({ body: comment.body, revision: comment.revision ?? 0 })}
+            >
+              {t("Edit", "تعديل")}
+            </button>
+          ))}
+        {!!comment.revision && (
+          <button
+            type="button"
+            disabled={busy}
+            className="btn btn-plain"
+            aria-expanded={!!versions}
+            onClick={() => void toggle()}
+          >
+            {t("Edited · history", "تم التعديل · السجل")}
+          </button>
+        )}
+      </div>
+      {error && <p role="alert">{t("Cannot load history", "تعذر تحميل السجل")}</p>}
+      {versions?.map((v) => (
+        <p key={v.edited_at} className="task-text">
+          <small>{dateTime(v.edited_at)}</small> · {v.body}
+        </p>
+      ))}
+    </>
+  );
+}
+
+function DeliveryTerms({ task, calls, run }: Part) {
+  const { t, dateTime } = useText();
+  const [date, day] = useState("");
+  const [clock, time] = useState(task.deadline_time ?? "");
+  const [reason, type] = useState("");
+  const [busy, wait] = useState(false);
+  const ext = task.extension;
+  const target = task.targets?.find((x) => x.key === task.waiting_on);
+  const act = async (body: Parameters<SharedTaskCalls["extension"]>[1]) => {
+    if (busy) return;
+    wait(true);
+    const ok = await run(
+      () => calls.extension(task.id, body),
+      t("Check the new deadline or refresh the task", "راجع الموعد الجديد أو حدث المهمة"),
+    );
+    wait(false);
+    if (ok) {
+      type("");
+      day("");
+    }
+  };
+  return (
+    <>
+      {task.deliverable && (
+        <p className="hint">
+          <strong>{t("Required for delivery", "مطلوب للتسليم")}</strong> ·{" "}
+          {task.deliverable === "link"
+            ? t("Include a link in your note", "أضف رابطا في ملاحظة التسليم")
+            : task.deliverable === "file"
+              ? t("Attach a file", "أرفق ملفا")
+              : t("Finish the checklist", "أكمل القائمة")}
+        </p>
+      )}
+      {task.blocked_at && (
+        <p className="hint">
+          {t("Blocked since", "متوقفة منذ")} {dateTime(task.blocked_at)}{" "}
+          {task.waiting_on && " · " + (target?.name ?? t("Help requested", "تم طلب المساعدة"))}
+        </p>
+      )}
+      {ext && (
+        <div className="execution-plan">
+          <strong>
+            {ext.state === "approved"
+              ? t("Extension approved", "تمت الموافقة على التمديد")
+              : ext.state === "declined"
+                ? t("Extension declined", "تم رفض التمديد")
+                : t("Extension requested", "طلب تمديد")}
+          </strong>
+          <span dir="ltr">
+            {ext.date} · {ext.time || "23:59"}
+          </span>
+          <span dir="auto">{ext.reason}</span>
+          {ext.state === "pending" && !task.mine && task.can.edit_terms && (
+            <div className="row">
+              {[true, false].map((approve) => (
+                <button
+                  type="button"
+                  key={String(approve)}
+                  disabled={busy}
+                  className={approve ? "btn btn-solid" : "btn btn-quiet"}
+                  onClick={() => void act({ request_id: ext.id, approve })}
+                >
+                  {approve ? t("Approve", "موافقة") : t("Decline", "رفض")}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {task.can.hand_in && task.deadline && ext?.state !== "pending" && (
+        <details className="task-form">
+          <summary>{t("Request more time", "طلب تمديد الموعد")}</summary>
+          <form
+            className="execution-plan"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act({ date_requested: date, time_requested: clock || undefined, reason });
+            }}
+          >
+            <label>
+              {t("New deadline", "موعد جديد")}
+              <input
+                className="input"
+                type="date"
+                min={task.deadline}
+                required
+                value={date}
+                onChange={(e) => day(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("Cairo time", "توقيت القاهرة")}
+              <input
+                className="input"
+                type="time"
+                value={clock}
+                onChange={(e) => time(e.target.value)}
+              />
+            </label>
+            <label>
+              {t("Reason", "السبب")}
+              <textarea
+                required
+                className="input"
+                maxLength={1000}
+                value={reason}
+                onChange={(e) => type(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="btn btn-solid" disabled={busy || !reason.trim()}>
+              {t("Send request", "إرسال الطلب")}
+            </button>
+          </form>
+        </details>
+      )}
+    </>
   );
 }

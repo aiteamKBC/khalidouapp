@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, inspect, text
 def test_pair_upgrade_and_rollback_preserve_primary_and_pending():
     script = (
         Path(__file__).resolve().parents[1]
-        / "alembic/versions/20270107_000105_terminal_failover.py"
+        / "alembic/versions/20270108_000106_terminal_failover.py"
     )
     migration = runpy.run_path(str(script))
     engine = create_engine("sqlite+pysqlite:///:memory:")

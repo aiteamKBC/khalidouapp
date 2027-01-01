@@ -7,8 +7,8 @@ waits for the next person. Neither is for whoever gets the work, unless the mana
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, exists, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy.orm import Session, aliased, with_expression
 
 from app.models import Task, TaskAuction, TaskAward, TaskComment
 from app.services.auction_task_common import person
@@ -64,6 +64,8 @@ def latest_comments(
     """The latest ones, oldest first, each with whether it is kept from the people on the work."""
     rows = db.execute(
         select(TaskComment, for_worker(task))
+        .options(with_expression(TaskComment.revision_count, func.json_array_length(TaskComment.revisions)))
+        .execution_options(populate_existing=True)
         .where(TaskComment.task_id == task.id, *where)
         .order_by(TaskComment.created_at.desc())
         .limit(MAX_ENTRIES)
@@ -80,4 +82,7 @@ def comment_line(
         "author": person(author),
         "created_at": row.created_at.isoformat(),
         "private": private,
+        "revision": row.revision_count or 0,
+        "mention": row.mention,
+        "reply_to": str(row.reply_to) if row.reply_to else None,
     }

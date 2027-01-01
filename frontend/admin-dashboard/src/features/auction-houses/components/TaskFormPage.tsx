@@ -4,6 +4,7 @@ import { previewTeam } from "../model/plan";
 import { Modes, SplitEditor } from "../kit/Execution";
 import { complete, validWeight, suggested, type Crew, type Execution } from "../model/plan";
 import { usesPoints } from "../model/auction-terms";
+import { useRecovery } from "../queries/recovery";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { TaskCard } from "../employee/HouseBoard";
@@ -283,7 +284,11 @@ function Editor({
   const [reviewed, review] = useState<boolean | null>(null);
   const [batch, setBatch] = useState<import("../model/plan").BatchSuggestion | null>(null);
   const [weight, setWeight] = useState("");
-  const [creationToken] = useState(() => crypto.randomUUID());
+  const [creationToken, token] = useState(() => crypto.randomUUID());
+  const [clock, time] = useState("");
+  const [cadence, frequency] = useState<"" | "daily" | "weekly" | "monthly">("");
+  const [until, ending] = useState("");
+  const [proof, requirement] = useState<"" | "file" | "checklist" | "link">("");
   const [directTeam, setDirectTeam] = useState(false);
   const [auctionMode, setAuctionMode] = useState<Execution>("either");
   const [crew, setCrew] = useState<Crew>();
@@ -296,6 +301,44 @@ function Editor({
   const done = useRef(false);
   const busy = useRef(false);
 
+  const recovery = useRecovery(
+    house.id,
+    {
+      draft,
+      routine,
+      weight,
+      creationToken,
+      directTeam,
+      auctionMode,
+      crew,
+      wanted,
+      clock,
+      cadence,
+      until,
+      proof,
+      reviewed,
+    },
+    !sameDraft(draft, start.draft) || !!weight || !!proof || routine.on || !!crew,
+    !next,
+  );
+  function restore() {
+    const local = recovery.saved;
+    if (!local) return;
+    setDraft(local.draft);
+    setRoutine(local.routine);
+    setWeight(local.weight);
+    token(local.creationToken);
+    setDirectTeam(local.directTeam);
+    setAuctionMode(local.auctionMode);
+    setCrew(local.crew);
+    setWay(local.wanted);
+    time(local.clock);
+    frequency(local.cadence);
+    ending(local.until);
+    requirement(local.proof);
+    review(false);
+    recovery.accept();
+  }
   // A house that never gives tasks directly has only one way.
   const way: Way = directAllowed(settings) ? wanted : "publish";
   const planned = way === "give" || kindOf(draft, settings) === "single";
@@ -416,11 +459,15 @@ function Editor({
         body: {
           ...body,
           creation_token: creationToken,
+          ...(clock && body.deadline ? { deadline_time: clock } : {}),
+          ...(proof ? { deliverable: proof } : {}),
+          ...(repeats && cadence ? { repeat: { frequency: cadence, until } } : {}),
           ...(planned && size !== null && validWeight(size) ? { estimated_points: size } : {}),
           ...(planned ? { execution_mode: execution, ...(grouped ? { crew } : {}) } : {}),
         },
         files: shows(settings, "attachments") ? files : [],
       });
+      recovery.finish();
       done.current = true;
       if (way === "publish") {
         const until = task.auction && dateTime(task.auction.closes_at);
@@ -544,6 +591,43 @@ function Editor({
   return (
     <div className="publish">
       <div className="publish-form">
+        {recovery.saved ? (
+          <div className="execution-plan">
+            <strong>
+              {t("Continue your draft?", "تكمل المسودة؟")} {recovery.saved.draft.title}
+            </strong>
+            <small>
+              {t(
+                "Review recipients, rules and files before sending. Reattach files manually.",
+                "راجع الأشخاص والإعدادات وأرفق الملفات من جديد قبل النشر.",
+              )}
+            </small>
+            <div className="row">
+              <button type="button" className="btn btn-solid" onClick={restore}>
+                {t("Restore", "استعادة")}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={recovery.discard}>
+                {t("Discard draft", "حذف المسودة")}
+              </button>
+            </div>
+          </div>
+        ) : recovery.failed ? (
+          <small role="alert">
+            {t(
+              "Local draft unavailable. Keep this tab open.",
+              "تعذر حفظ المسودة. اترك الصفحة مفتوحة.",
+            )}
+          </small>
+        ) : (
+          recovery.stored && (
+            <small role="status">
+              {t(
+                "Draft saved on this browser for 24h · files excluded",
+                "تم حفظ المسودة على المتصفح لمدة ٢٤ ساعة بدون الملفات",
+              )}
+            </small>
+          )
+        )}
         <div hidden={Boolean(batch)}>
           {" "}
           {!next && (
@@ -982,6 +1066,42 @@ function Editor({
               <AcceptanceField settings={settings} {...editing} />
             </Section>
 
+            <div className="execution-plan">
+              {draft.deadline && shows(settings, "deadline") && (
+                <label>
+                  {t("Delivery time in Cairo (optional)", "ساعة التسليم بتوقيت القاهرة (اختياري)")}
+                  <input
+                    type="time"
+                    className="input"
+                    value={clock}
+                    onChange={(e) => time(e.target.value)}
+                  />
+                </label>
+              )}
+              <label>
+                {t("Delivery requirement", "مطلوب للتسليم")}
+                <select
+                  className="input"
+                  value={proof}
+                  onChange={(e) => requirement(e.target.value as typeof proof)}
+                >
+                  <option value="">{t("House rules only", "قواعد الفريق فقط")}</option>
+                  {settings["acceptance.documentation"] !== "off" && (
+                    <>
+                      <option value="file">{t("File", "ملف")}</option>
+                      <option value="link">
+                        {t("Link in the delivery note", "رابط في الملاحظة")}
+                      </option>
+                    </>
+                  )}
+                  {shows(settings, "checklist") && (
+                    <option value="checklist">
+                      {t("Completed checklist", "قائمة تحقق مكتملة")}
+                    </option>
+                  )}
+                </select>
+              </label>
+            </div>
             {!next && settings["routine.allowed"] !== false && (
               <Section icon={<Repeat2 size={19} />} title={t("Does it come back?", "هل تتكرر؟")}>
                 <Switch
@@ -992,12 +1112,43 @@ function Editor({
                   }}
                   label={t("Make this a routine task", "اجعلها مهمة متكررة")}
                 />
-                <p className="hint">
-                  {t(
-                    "You publish each new version yourself, whenever you need it. The settings are copied and the results of all versions stay together.",
-                    "تنشر كل نسخة جديدة بنفسك كلما احتجت إليها. تُنسخ الإعدادات وتبقى نتائج كل النسخ معًا.",
-                  )}
-                </p>
+                {routine.on && (
+                  <div className="execution-plan">
+                    <label>
+                      {t("Publish", "النشر")}
+                      <select
+                        className="input"
+                        value={cadence}
+                        onChange={(e) => frequency(e.target.value as typeof cadence)}
+                      >
+                        <option value="">{t("Manually", "يدوي")}</option>
+                        <option value="daily">{t("Daily", "يوميا")}</option>
+                        <option value="weekly">{t("Weekly", "أسبوعيا")}</option>
+                        <option value="monthly">{t("Monthly", "شهريا")}</option>
+                      </select>
+                    </label>
+                    {cadence && (
+                      <>
+                        <label>
+                          {t("Repeat through", "تكرار حتى")}
+                          <input
+                            className="input"
+                            type="date"
+                            required
+                            value={until}
+                            onChange={(e) => ending(e.target.value)}
+                          />
+                        </label>
+                        <small>
+                          {t(
+                            "At 09:00 Cairo. Uses the original instructions and audience. Skips open work. Stop in Routines.",
+                            "٩ صباحا بتوقيت القاهرة بنفس التفاصيل والمستلمين. نتخطى التكرار لو المهمة مفتوحة. الإيقاف من المهام المتكررة.",
+                          )}
+                        </small>
+                      </>
+                    )}
+                  </div>
+                )}
                 {routine.on && (
                   <RoutineName
                     value={routine.name}

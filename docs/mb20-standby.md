@@ -5,7 +5,7 @@ This change pairs with Khaliduo HR 1.0.1.13. It does not update the employee tra
 ## Deployment order
 
 1. Use the existing release gate on the integration revision. Verify the current primary pairing and the matching scoped HR recovery build. Retain a database backup and the previous signed installer.
-2. Deploy the API with migration 20270107_000105 and the admin dashboard before distributing Build 13. A pre-upgrade primary continues normally until its first coordinated claim. A pending legacy code cannot be approved as a backup.
+2. Deploy the API with migration 20270108_000106 and the admin dashboard before distributing Build 13. A pre-upgrade primary continues normally until its first coordinated claim. A pending legacy code cannot be approved as a backup.
 3. Upgrade the existing primary in place. Leave its Windows user and saved pairing intact. Wait for a successful reader turn. Verify the health panel, directory and latest confirmed punch.
 4. On a trusted Windows PC connected to the same office LAN, install the signed HR client with the licensed 32-bit vendor driver. Connect the same MB20 and choose **Get device number**. In the admin portal open **Fingerprints → Terminal → Add a backup PC**. Enter the ten digits and choose **Approve backup**. Compare the short backup reference. Each approval is separate and revocable.
 5. In an agreed test window, gracefully exit the primary app. Confirm that one standby takes control, then verify a real punch against the terminal by local time. Restart the primary and confirm handback and exactly one raw record for the same number, time and kind. Test a sudden outage on test equipment. Retain the original device log. No fabricated production punches.
