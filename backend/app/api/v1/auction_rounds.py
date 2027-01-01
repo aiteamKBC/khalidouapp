@@ -25,6 +25,7 @@ from fastapi import Query
 
 from app.schemas.auction_houses import (
     InvitationReply,
+    ReplaceInvitation,
     AuctionTerms,
     AwardBid,
     CancelAuction,
@@ -139,6 +140,18 @@ def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
     def teammates(task_id: UUID, db: Database, employee: Annotated[Employee, Depends(dependency)],
                   search: Annotated[str, Query(max_length=80)] = ""):
         return success_response(auction_bids.invitees(db, employee, task_id, search))
+
+    @routes.post("/auctions/{task_id}/invitations/{invitation_id}/replace")
+    def replace(
+        task_id: UUID,
+        invitation_id: UUID,
+        body: ReplaceInvitation,
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+    ):
+        auction_bids.replace_invitation(db, employee, task_id, invitation_id, body.replacement)
+        db.commit()
+        return success_response(auction_bids.detail(db, employee, task_id))
 
     @routes.post("/auctions/{task_id}/invitations/{invitation_id}")
     def reply(task_id: UUID, invitation_id: UUID, body: InvitationReply, db: Database,

@@ -8,19 +8,12 @@ import type { AuctionDetail, EmployeeClient } from "../model/types";
 type Context = { lot: AuctionDetail; client: EmployeeClient };
 type Names = Record<string, string>;
 
-export function BidCrew({
-  lot,
-  client,
-  draft,
-  set,
-  onNames,
-}: Context & {
-  draft: Draft;
-  set: (v: Partial<Draft>) => void;
-  onNames: Dispatch<SetStateAction<Names>>;
-}) {
-  const { t } = useText();
-  const team = lot.execution_mode === "team" || !!draft.crew;
+function useTeammates(
+  lot: AuctionDetail,
+  client: EmployeeClient,
+  team: boolean,
+  onNames?: Dispatch<SetStateAction<Names>>,
+) {
   const [search, filter] = useState("");
   const [people, show] = useState<Option[]>([]);
   const [failed, fail] = useState(false);
@@ -34,7 +27,7 @@ export function BidCrew({
           if (!live) return;
           show(rows);
           fail(false);
-          onNames((old) => ({ ...old, ...Object.fromEntries(rows.map((p) => [p.id, p.name])) }));
+          onNames?.((old) => ({ ...old, ...Object.fromEntries(rows.map((p) => [p.id, p.name])) }));
         })
         .catch(() => {
           if (live) {
@@ -48,12 +41,29 @@ export function BidCrew({
       clearTimeout(timer);
     };
   }, [client, team, lot.task_id, search, onNames]);
+  return { people, filter, failed };
+}
+
+export function BidCrew({
+  lot,
+  client,
+  draft,
+  set,
+  onNames,
+}: Context & {
+  draft: Draft;
+  set: (v: Partial<Draft>) => void;
+  onNames: Dispatch<SetStateAction<Names>>;
+}) {
+  const { t } = useText();
+  const team = lot.execution_mode === "team" || !!draft.crew;
+  const { people, filter, failed } = useTeammates(lot, client, team, onNames);
   return (
     <section className="execution-plan">
       {lot.execution_mode === "either" && (
         <Modes
           value={team ? "team" : "solo"}
-          set={(mode) => set({ crew: mode === "solo" ? undefined : cleanCrew() })}
+          set={(mode) => set({ crew: mode === "solo" ? undefined : (draft.crew ?? cleanCrew()) })}
         />
       )}
       {team && (
@@ -168,6 +178,129 @@ export function TeamReplies({ client, lot, refresh }: Context & { refresh: () =>
           {t(
             "Could not save. Refresh and check the invitation.",
             "تعذر الحفظ. حدث الصفحة وراجع الدعوة.",
+          )}
+        </span>
+      )}
+    </section>
+  );
+}
+
+/** Only a bid owner can see replaceable invitation IDs. The price and agreed shares stay fixed. */
+export function BidChanges({ lot, client, refresh }: Context & { refresh: () => void }) {
+  const { t } = useText();
+  const [id, edit] = useState("");
+  const [next, pick] = useState("");
+  const [busy, wait] = useState(false);
+  const [error, setError] = useState(false);
+  const rows = lot.participants ?? [];
+  const row = rows.find((r) => r.invitation_id === id);
+  const { people, filter, failed } = useTeammates(lot, client, Boolean(row));
+  if (!lot.bid || !rows.some((r) => r.invitation_id)) return null;
+  const change = async (replacement: string | null) => {
+    if (!row || busy) return;
+    wait(true);
+    setError(false);
+    try {
+      await client.replaceInvitation(lot.task_id, id, replacement);
+      edit("");
+      pick("");
+      filter("");
+    } catch {
+      setError(true);
+    } finally {
+      wait(false);
+      refresh();
+    }
+  };
+  return (
+    <section className="execution-plan">
+      <strong>
+        {t("Resolve invitations before bidding closes", "أكمل الدعوات قبل إغلاق المزاد")}
+      </strong>
+      <small>
+        {t(
+          "Your bid needs all replies to be accepted. Its total stays fixed.",
+          "يلزم قبول جميع المشاركين. يظل مجموع نقاط العرض ثابتا.",
+        )}
+      </small>
+      {rows.map(
+        (r) =>
+          r.invitation_id && (
+            <button
+              key={r.invitation_id}
+              type="button"
+              className="btn btn-quiet"
+              disabled={busy}
+              onClick={() => {
+                edit(id === r.invitation_id ? "" : r.invitation_id!);
+                filter("");
+                pick("");
+                setError(false);
+              }}
+            >
+              {t("Change invitation", "تعديل الدعوة")} · {r.name} · {r.percent}%
+            </button>
+          ),
+      )}
+      {row && (
+        <fieldset key={id} disabled={busy} className="crew-editor">
+          <strong>
+            {row.name} · {row.job} · {valueOfShare(lot.bid.points, row.percent)} {t("pts", "نقطة")}
+          </strong>
+          <input
+            type="search"
+            className="input"
+            aria-label={t("Find teammates", "بحث بالأسماء")}
+            placeholder={t("Find teammates", "بحث بالأسماء")}
+            maxLength={80}
+            onChange={(e) => {
+              pick("");
+              filter(e.target.value);
+            }}
+          />
+          {failed && (
+            <small role="alert">
+              {t("Search again to load teammates.", "ابحث مجددا لتحميل الأسماء.")}
+            </small>
+          )}
+          <select
+            className="input"
+            value={next}
+            onChange={(e) => pick(e.target.value)}
+            aria-label={t("Replacement", "البديل")}
+          >
+            <option value="">{t("Choose a replacement", "اختر بديلا")}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-solid"
+            disabled={!next || !people.some((p) => p.id === next)}
+            onClick={() => void change(next)}
+          >
+            {t("Invite instead · same share", "دعوة البديل بنفس الحصة")}
+          </button>
+          {(rows.length > 1 || lot.execution_mode === "either") && (
+            <button type="button" className="btn btn-quiet" onClick={() => void change(null)}>
+              {rows.length > 1
+                ? t("Take over this role and share", "أتولى الدور وأحصل على حصته")
+                : t(
+                    `Continue solo · ${lot.bid.points} pts`,
+                    `أكمل بمفردي · ${lot.bid.points} نقطة`,
+                  )}
+            </button>
+          )}
+        </fieldset>
+      )}
+      {error && (
+        <span role="alert">
+          {t(
+            "Invitation unchanged. Review the latest replies and try again.",
+            "لم تتغير الدعوة. راجع آخر الردود وحاول مجددا.",
           )}
         </span>
       )}

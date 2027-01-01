@@ -289,7 +289,7 @@ function Editor({
   const [cadence, frequency] = useState<"" | "daily" | "weekly" | "monthly">("");
   const [until, ending] = useState("");
   const [proof, requirement] = useState<"" | "file" | "checklist" | "link">("");
-  const [directTeam, setDirectTeam] = useState(false);
+  const [directTeam, setDirectTeam] = useState<boolean | "either">("either");
   const [auctionMode, setAuctionMode] = useState<Execution>("either");
   const [crew, setCrew] = useState<Crew>();
   const [wanted, setWay] = useState<Way>("publish");
@@ -347,9 +347,11 @@ function Editor({
     ? "solo"
     : way === "publish"
       ? auctionMode
-      : directTeam
-        ? "team"
-        : "solo";
+      : directTeam === "either"
+        ? "either"
+        : directTeam
+          ? "team"
+          : "solo";
   const minKept = Math.max(1, Number(settings["helpers.keep_percent"] ?? 10));
   const maxHelpers = Math.min(20, Number(settings["helpers.max_people"] ?? 20));
   const grouped = way === "give" && execution === "team";
@@ -377,7 +379,7 @@ function Editor({
   const errors: FormErrors = { ...(attempt ? problems() : {}), ...refused.errors };
   const dirty =
     Boolean(batch || weight) ||
-    directTeam ||
+    directTeam !== "either" ||
     auctionMode !== "either" ||
     Boolean(crew) ||
     files.length > 0 ||
@@ -645,7 +647,11 @@ function Editor({
                 review(false);
                 setWay(direct ? "give" : answer.method === "auction" ? "publish" : way);
                 setDirectTeam(
-                  direct && (answer.execution === "team" || answer.participants.length > 0),
+                  direct && (answer.execution === "team" || answer.participants.length > 0)
+                    ? true
+                    : answer.execution === "solo"
+                      ? false
+                      : "either",
                 );
                 setAuctionMode(answer.execution === "unspecified" ? "either" : answer.execution);
                 setCrew(direct ? people.crew : undefined);
@@ -853,23 +859,31 @@ function Editor({
                   {allowTeam && (
                     <Modes
                       value={execution}
-                      flexible={way === "publish"}
+                      flexible
+                      assignee={way === "give"}
                       set={(mode) =>
-                        way === "publish" ? setAuctionMode(mode) : setDirectTeam(mode === "team")
+                        way === "publish"
+                          ? setAuctionMode(mode)
+                          : setDirectTeam(mode === "either" ? "either" : mode === "team")
                       }
                     />
                   )}
                 </div>
                 <small>
-                  {way === "give"
+                  {way === "give" && execution === "either"
                     ? t(
-                        "Set the total for the whole delivery. Choose a lead above.",
-                        "حدد إجمالي نقاط التسليم واختر المسؤول بالأعلى.",
+                        "Choose one lead and a fixed total. They confirm solo work or invite teammates to share those points.",
+                        "اختر المسؤول وحدد مجموع النقاط. يؤكد العمل فرديا أو يدعو زملاءه ويقسم نفس النقاط.",
                       )
-                    : t(
-                        "Audience controls who can bid. Execution controls who delivers. The winning bid sets the total.",
-                        "الجمهور يحدد من يستطيع التقدم. طريقة التنفيذ تحدد من يسلم. العرض الفائز يحدد الإجمالي.",
-                      )}
+                    : way === "give"
+                      ? t(
+                          "Set the total for the whole delivery. Choose a lead above.",
+                          "حدد إجمالي نقاط التسليم واختر المسؤول بالأعلى.",
+                        )
+                      : t(
+                          "Audience controls who can bid. Execution controls who delivers. The winning bid sets the total.",
+                          "الجمهور يحدد من يستطيع التقدم. طريقة التنفيذ تحدد من يسلم. العرض الفائز يحدد الإجمالي.",
+                        )}
                 </small>
                 <label className="crew-head">
                   <strong>{t("Estimated size · 1–100", "حجم المهمة التقديري · ١–١٠٠")}</strong>

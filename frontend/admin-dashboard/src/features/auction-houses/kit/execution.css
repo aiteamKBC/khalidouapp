@@ -233,3 +233,14 @@
   height: auto;
   resize: vertical;
 }
+
+.ah .execution-plan.lead-plan {
+  width: min(100%, 680px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: clamp(12px, 3vw, 24px);
+}
+.ah .execution-modes button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

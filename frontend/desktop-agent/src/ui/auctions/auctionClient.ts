@@ -97,6 +97,8 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     taskBalance:()=>call<{balance:number}>("GET","/task-balance"),
     workHistory: (offset, period)=>call<import("../../../../admin-dashboard/src/features/auction-houses/model/plan").WorkHistory>("GET",`/task-history?offset=${offset}${period && period !== "all" ? "&period=" + encodeURIComponent(period) : ""}`),
     teammates: (id, search) => call<{id:string; name:string}[]>("GET", `/auctions/${id}/teammates?search=${encodeURIComponent(search)}`),
+    replaceInvitation: (id, invite, replacement) =>
+      call<AuctionDetail>("POST", `/auctions/${id}/invitations/${invite}/replace`, { replacement }),
     respondToTeam: (id, invite, accept) => call<AuctionDetail>("POST", `/auctions/${id}/invitations/${invite}`, { accept }),
     withdrawBid: (id) => call<AuctionDetail>("POST", `/auctions/${id}/withdraw`, {}),
     openAuctionFile: (id, attachmentId, name) => save("auction", id, attachmentId, name),
@@ -122,6 +124,8 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
       return open(await host.auctionUpload({ taskId: id, ...(await bytesOf(file)) })) as TaskDetail;
     },
     openFile: (id, attachmentId, name) => save("task", id, attachmentId, name),
+    choosePlan: (id, version, points, crew) =>
+      call<ShareBoard>("POST", `/shares/${id}/plan`, { version, points, crew }),
     shareBoard: (id) => call<ShareBoard>("GET", `/shares/${id}`),
     offerShares: (id, offers) => call<ShareBoard>("POST", `/shares/${id}/offers`, { offers }),
     dropOffer: (id, employeeId) => call<ShareBoard>("DELETE", `/shares/${id}/offers/${employeeId}`),

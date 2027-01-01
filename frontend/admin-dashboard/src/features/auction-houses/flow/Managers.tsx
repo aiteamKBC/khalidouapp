@@ -25,7 +25,7 @@ function Publish({ v, item }: { v: Viewer; item: Proposal }) {
   const [employee, assign] = useState("");
   const [points, rate] = useState("");
   const [reason, explain] = useState("");
-  const [execution, setMode] = useState<Execution>("solo");
+  const [execution, setMode] = useState<Execution>("either");
   const [crew, setCrew] = useState<Crew>();
   const [limitAudience, limit] = useState(false);
   const [audience, pick] = useState<string[]>([]);
@@ -43,7 +43,7 @@ function Publish({ v, item }: { v: Viewer; item: Proposal }) {
             title,
             description,
             estimated_points: size,
-            execution_mode: execution,
+            execution_mode: options.data?.teams ? execution : "solo",
             ...(mode === "assign" && execution === "team" ? { crew } : {}),
             ...(mode === "assign"
               ? { assignment: { employee_id: employee, points: size } }
@@ -80,7 +80,7 @@ function Publish({ v, item }: { v: Viewer; item: Proposal }) {
                 aria-expanded={mode === value}
                 onClick={() => {
                   select(mode === value ? "" : value);
-                  setMode("solo");
+                  setMode("either");
                   setCrew(undefined);
                   limit(false);
                   pick([]);
@@ -126,7 +126,7 @@ function Publish({ v, item }: { v: Viewer; item: Proposal }) {
                 </label>
                 {description.length > 1000 && <p>Shorten the brief to 1,000 characters.</p>}
                 {options.data?.teams && (
-                  <Modes value={execution} set={setMode} flexible={mode === "auction"} />
+                  <Modes value={execution} set={setMode} flexible assignee={mode === "assign"} />
                 )}
                 {mode === "assign" ? (
                   <label>

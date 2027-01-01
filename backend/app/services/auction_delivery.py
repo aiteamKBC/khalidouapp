@@ -158,7 +158,9 @@ def waiting_for(
         "blocked": task.blocked_reason is not None,
         "dependencies": is_waiting(db, task, values),
         "tickets": auction_tickets.any_open(db, award.id),
-        "shares": auction_shares.unsettled(db, award.id),
+        "shares": (
+            task.execution_mode == "either" and award.source == "direct" and not award.lead_confirmed
+        ) or auction_shares.unsettled(db, award.id),
     }
     return [reason for reason, holds in found.items() if holds]
 

@@ -159,6 +159,8 @@ export type Can = {
    *  `delivery.waiting_for` says what. */
   hand_in: boolean;
   share: boolean;
+  choose_plan?: boolean;
+  plan_confirmed?: boolean;
   /** Managers and admins only, from here on. Setting shares needs a reason. */
   edit_shares: boolean;
   /** Pass over the named person whose turn it is. */
@@ -335,12 +337,23 @@ export type EmployeeClient = SharedTaskCalls &
     taskBalance(): Promise<{ balance: number }>;
     workHistory(offset: number, period?: string): Promise<import("./plan").WorkHistory>;
     teammates(taskId: string, search: string): Promise<Option[]>;
+    replaceInvitation(
+      taskId: string,
+      inviteId: string,
+      replacement: string | null,
+    ): Promise<AuctionDetail>;
     respondToTeam(taskId: string, inviteId: string, accept: boolean): Promise<AuctionDetail>;
     withdrawBid(taskId: string): Promise<AuctionDetail>;
     /** A file on the task, for someone who may bid on it. */
     openAuctionFile(taskId: string, attachmentId: string, fileName: string): Promise<void>;
     /** A file of the reader's own bid. */
     openBidFile(taskId: string, fileId: string, fileName: string): Promise<void>;
+    choosePlan(
+      taskId: string,
+      version: string,
+      points: number,
+      crew: Crew | null,
+    ): Promise<ShareBoard>;
     shareBoard(taskId: string): Promise<ShareBoard>;
     offerShares(taskId: string, offers: ShareOfferDraft[]): Promise<ShareBoard>;
     /** Take back an offer, or drop a declined one. A share in force stays. */

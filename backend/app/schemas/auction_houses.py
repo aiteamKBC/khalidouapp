@@ -236,6 +236,16 @@ class Crew(Strict):
         return self
 
 
+class LeadChoice(Strict):
+    version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    points: int = Field(strict=True, ge=1, le=100)
+    crew: Crew | None
+
+
+class ReplaceInvitation(Strict):
+    replacement: UUID | None
+
+
 class InvitationReply(Strict):
     accept: bool = Field(strict=True)
 

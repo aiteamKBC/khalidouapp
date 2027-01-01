@@ -44,8 +44,8 @@ def check_create(body: HouseTaskCreate, values: Rules) -> None:
     if body.crew and not body.assignment:
         raise ApiError("CREW_AT_BID", "The bidder chooses the team.", 422)
     if body.assignment:
-        if mode == "either":
-            raise ApiError("CHOOSE_MODE", "Choose solo or team for a direct assignment.", 422)
+        if mode == "either" and (body.crew or not values["helpers.allowed"]):
+            raise ApiError("CHOOSE_MODE", "Let the assignee choose an allowed team or pick a fixed plan.", 422)
         check_mode(mode, body.crew, values)
         if mode:
             weight(body.assignment.points)
@@ -234,6 +234,7 @@ def reply(
             HouseBid.auction_id == rnd.id,
             HouseBid.state == "sent",
             BidParticipant.id == invitation_id,
+            BidParticipant.released_at.is_(None),
             BidParticipant.employee_id == employee.id,
         )
         .execution_options(populate_existing=True)
@@ -296,7 +297,7 @@ def award_team(
     if not bid.lead_job:
         check_mode(task.execution_mode, None, values)
         return
-    rows = list(db.scalars(select(BidParticipant).where(BidParticipant.bid_id == bid.id)))
+    rows = list(db.scalars(select(BidParticipant).where(BidParticipant.bid_id == bid.id, BidParticipant.released_at.is_(None))))
     answers = {
         r.employee_id: r.answered_at for r in rows if r.state == "accepted" and r.answered_at
     }
@@ -320,7 +321,11 @@ def award_team(
 def options(db: Session, rnd: TaskAuction, house: AuctionHouse, employee: Employee, search: str):
     if shown_state(rnd, datetime.now(UTC)) != OPEN:
         raise ApiError("AUCTION_CLOSED", "Bidding is closed.", 409)
-    query = candidates(db, house, rnd, employee.id)
+    # Hide only the caller's own invitations, never other sealed bidders.
+    prior = select(BidParticipant.employee_id).join(HouseBid).where(
+        HouseBid.auction_id == rnd.id, HouseBid.employee_id == employee.id,
+    )
+    query = candidates(db, house, rnd, employee.id).where(Employee.id.not_in(prior))
     if search:
         query = query.where(Employee.name.icontains(search, autoescape=True))
     rows = db.execute(query.order_by(Employee.name, Employee.id).limit(100)).all()
@@ -344,7 +349,7 @@ def for_employee(
         "max_people": min(values["helpers.max_people"] or 20, 20),
     }
     if mine and mine.lead_job:
-        result.update({"lead_job": mine.lead_job, "participants": teams(db, [mine.id])[mine.id]})
+        result.update({"lead_job": mine.lead_job, "participants": teams(db, [mine.id], editable=mine.state=="sent" and shown_state(rnd, datetime.now(UTC))==OPEN)[mine.id]})
     if task.execution_mode == "solo" or shown_state(rnd, datetime.now(UTC)) != OPEN:
         return result
     result["invitations"] = [
@@ -364,6 +369,7 @@ def for_employee(
                 HouseBid.auction_id == rnd.id,
                 HouseBid.state == "sent",
                 BidParticipant.employee_id == employee.id,
+                BidParticipant.released_at.is_(None),
             )
             .order_by(BidParticipant.created_at.desc())
             .limit(100)
@@ -372,17 +378,84 @@ def for_employee(
     return result
 
 
-def teams(db: Session, bid_ids: Sequence[UUID]):
+def teams(db: Session, bid_ids: Sequence[UUID], *, editable=False):
     """Only call with the bid IDs already visible to this viewer."""
     found: dict[UUID, list[dict[str, Any]]] = {key: [] for key in bid_ids}
     if found:
         for line, name in db.execute(
             select(BidParticipant, Employee.name)
             .join(Employee)
-            .where(BidParticipant.bid_id.in_(bid_ids))
+            .where(BidParticipant.bid_id.in_(bid_ids), BidParticipant.released_at.is_(None))
             .order_by(BidParticipant.created_at)
         ):
             found[line.bid_id].append(
-                {"name": name, "percent": line.percent, "job": line.job, "state": line.state}
+                {"name": name, "percent": line.percent, "job": line.job, "state": line.state,
+                 **({"invitation_id": str(line.id)} if editable and line.state != "accepted" else {})}
             )
     return found
+
+
+def replace_invitation(db, employee, task, house, rnd, invitation_id, replacement):
+    """Task and house are locked. Preserve the original bid, all prices and every accepted role."""
+    now = datetime.now(UTC)
+    if task.execution_mode not in ("team", "either") or shown_state(rnd, now) != OPEN:
+        raise ApiError("AUCTION_CLOSED", "This team can only change while bidding is open.", 409)
+    result = db.execute(
+        select(BidParticipant, HouseBid)
+        .join(HouseBid)
+        .where(
+            HouseBid.auction_id == rnd.id,
+            HouseBid.task_id == task.id,
+            HouseBid.employee_id == employee.id,
+            HouseBid.state == "sent",
+            BidParticipant.id == invitation_id,
+            BidParticipant.released_at.is_(None),
+        )
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if not result:
+        raise ApiError("INVITATION_EXPIRED", "Refresh to review your current team.", 409)
+    line, bid = result
+    if line.state not in ("waiting", "declined"):
+        raise ApiError("PLAN_LOCKED", "An accepted share cannot be removed.", 409)
+    participants = list(db.scalars(select(BidParticipant).where(BidParticipant.bid_id == bid.id)))
+    remaining = [p for p in participants if not p.released_at and p.id != invitation_id]
+    if replacement is not None:
+        if len(participants) >= 60 or any(p.employee_id == replacement for p in participants):
+            raise ApiError(
+                "TEAM_INELIGIBLE", "Choose a new teammate within the invitation limit.", 409
+            )
+        eligible(db, house, rnd, employee.id, {replacement})
+        fresh = BidParticipant(
+            bid_id=bid.id, employee_id=replacement, job=line.job, percent=line.percent
+        )
+        db.add(fresh)
+        db.flush()
+        tell_many(
+            db,
+            task,
+            kind="house_bid_invitation",
+            key=str(fresh.id),
+            employee_ids=[replacement],
+            title=("Team invitation", "دعوة لفريق"),
+            message=(
+                f"Review your share in “{task.name}” before bidding closes.",
+                f"راجع حصتك في «{task.name}» قبل إغلاق المزاد.",
+            ),
+        )
+    elif not remaining:
+        if task.execution_mode == "team":
+            raise ApiError("TEAM_REQUIRED", "Invite another teammate for this team-only task.", 409)
+        bid.lead_job = None
+    line.released_at = now
+    if line.state == "waiting":
+        tell_many(
+            db,
+            task,
+            kind="house_bid_reply",
+            key=f"released-{line.id}",
+            employee_ids=[line.employee_id],
+            title=("Invitation cancelled", "ألغيت الدعوة"),
+            message=("Your response is no longer needed.", "لم تعد هذه الدعوة بانتظار ردك."),
+        )
+    db.flush()

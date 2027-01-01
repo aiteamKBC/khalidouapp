@@ -137,19 +137,32 @@ export function WorkDelivery({
           end={
             task.can.share && (
               <Button onClick={onShare}>
-                {shares.helpers.length
-                  ? t("Change the shares", "غيّر الحصص")
-                  : t("Share this work", "شارك هذا العمل")}
+                {task.can.choose_plan
+                  ? task.can.plan_confirmed
+                    ? t("Review team & points", "راجع الفريق والنقاط")
+                    : t("Solo or team", "فردي أو فريق")
+                  : shares.helpers.length
+                    ? t("Change the shares", "غيّر الحصص")
+                    : t("Share this work", "شارك هذا العمل")}
               </Button>
             )
           }
         >
           {shares.helpers.length === 0 ? (
             <p className="hint">
-              {t(
-                "Someone in this house can help you for a share of the points.",
-                "يمكن لشخص من الدار مساعدتك مقابل حصة من النقاط.",
-              )}
+              {task.can.choose_plan
+                ? t(
+                    task.can.plan_confirmed
+                      ? "Solo work confirmed. You can still invite teammates before hand-in."
+                      : "Choose solo or team and confirm the points before hand-in.",
+                    task.can.plan_confirmed
+                      ? "تم تأكيد العمل الفردي. يمكنك دعوة زملاء قبل التسليم."
+                      : "اختر فردي أو فريق وأكد النقاط قبل التسليم.",
+                  )
+                : t(
+                    "Someone in this house can help you for a share of the points.",
+                    "يمكن لشخص من الدار مساعدتك مقابل حصة من النقاط.",
+                  )}
             </p>
           ) : (
             <>
