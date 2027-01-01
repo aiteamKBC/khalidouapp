@@ -1,4 +1,5 @@
 """Project immutable calendar-day facts into dated attendance inputs."""
+
 from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -11,6 +12,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 from app.domain.timekeeping.workday_preview import Work, carry_limit, carry_window, split_seconds
+
 if TYPE_CHECKING:
     from app.services.attendance import DailyAttendanceInputs
 
@@ -74,17 +76,23 @@ def _rows(rows, seconds):
             overtime_enabled_snapshot=row.overtime_enabled_snapshot,
             status=row.status,
         )
+
         def part(amount, default_approved, shift, *, row=row, attrs=attrs, decisions=decisions):
             if not decisions:
-                return SimpleNamespace(**attrs, recorded_extra_seconds=amount,
-                                       approved_seconds=default_approved)
+                return SimpleNamespace(
+                    **attrs, recorded_extra_seconds=amount, approved_seconds=default_approved
+                )
             day = (row.work_date - timedelta(days=shift)).isoformat()
             entry = decisions.get(day, {})
-            status = entry.get("status", "pending" if row.overtime_enabled_snapshot else "recorded_not_counted")
+            status = entry.get(
+                "status", "pending" if row.overtime_enabled_snapshot else "recorded_not_counted"
+            )
             return SimpleNamespace(
                 **{**attrs, "status": status},
                 recorded_extra_seconds=amount,
-                approved_seconds=min(amount, entry.get("approved", 0)) if status == "approved" else 0,
+                approved_seconds=min(amount, entry.get("approved", 0))
+                if status == "approved"
+                else 0,
             )
 
         if take:
@@ -103,7 +111,9 @@ def projection(
     now: datetime,
 ):
     """Project a single day. Original times, session IDs, and statuses remain available for audit."""
-    if not (out or incoming or any(getattr(r, "date_decisions", None) for r in inputs.overtime_rows)):
+    if not (
+        out or incoming or any(getattr(r, "date_decisions", None) for r in inputs.overtime_rows)
+    ):
         return inputs, set()
     retained = []
     remaining = {(item.session, item.start): item.end for item in out}
@@ -173,7 +183,6 @@ def projection(
     return replace(inputs, timeline=timeline, overtime_rows=rows), flags
 
 
-
 def context_pairs(requests, rules):
     """At most one extra day either side of a contiguous range, never persisted."""
     if not rules:
@@ -205,19 +214,27 @@ def allocate_days(inputs, rules, now):
         owner, day = key
         tomorrow = owner, day + timedelta(days=1)
         outgoing, incoming = flows.get(key, []), flows.get(tomorrow, [])
-        day_inputs, flags = projection(
-            current, inputs.get(tomorrow), outgoing, incoming, now
-        )
+        day_inputs, flags = projection(current, inputs.get(tomorrow), outgoing, incoming, now)
         policy = policy_for(rules, day)
-        if not policy and not outgoing and not any(getattr(r, "date_decisions", None) for r in current.overtime_rows):
+        if (
+            not policy
+            and not outgoing
+            and not any(getattr(r, "date_decisions", None) for r in current.overtime_rows)
+        ):
             result[key] = current
             continue
         summary = {
             "arrival_rule": bool(policy),
             "received_seconds": day_inputs.timeline.get("preview_received", 0),
             "sent_seconds": day_inputs.timeline.get("preview_sent", 0),
-            "overtime": {str(row.id): row.recorded_extra_seconds for row in day_inputs.overtime_rows},
-            "rejected": sum(row.recorded_extra_seconds for row in day_inputs.overtime_rows if row.status == "rejected"),
+            "overtime": {
+                str(row.id): row.recorded_extra_seconds for row in day_inputs.overtime_rows
+            },
+            "rejected": sum(
+                row.recorded_extra_seconds
+                for row in day_inputs.overtime_rows
+                if row.status == "rejected"
+            ),
             "review": sorted(flags),
             "incoming": [[part.start.isoformat(), part.end.isoformat()] for part in incoming],
             "outgoing": [[part.start.isoformat(), part.end.isoformat()] for part in outgoing],
@@ -229,20 +246,25 @@ def allocate_days(inputs, rules, now):
             for field in ("uncorrected_first_started_at", "uncorrected_last_activity_at"):
                 timeline.pop(field, None)
             remaining = [i for i in timeline["intervals"] if i["type"] == "worked"]
+            timeline["is_running"] = any(i.get("is_current") for i in timeline["intervals"])
             timeline["first_started_at"] = remaining[0]["started_at"] if remaining else None
             timeline["last_activity_at"] = (
                 _end(remaining[-1], now).isoformat() if remaining else None
             )
             timeline["last_ended_at"] = (
-                timeline["last_activity_at"] if remaining and not remaining[-1].get("is_current")
-                else None
+                timeline["last_activity_at"] if remaining and not timeline["is_running"] else None
             )
         if outgoing and not timeline["worked_seconds"]:
             prev = day - timedelta(days=1)
             before = inputs[owner, prev]
             rule = policy_for(rules, prev)
-            until = carry_limit(day, current.timezone, rule, current.schedule.get("start_at"),
-                                before.schedule.get("end_at"))
+            until = carry_limit(
+                day,
+                current.timezone,
+                rule,
+                current.schedule.get("start_at"),
+                before.schedule.get("end_at"),
+            )
             if rule.max_gap is not None:
                 until = min(until, outgoing[-1].end + max(timedelta(seconds=1), rule.max_gap))
             if until > now:
@@ -261,13 +283,24 @@ def arrival_display(timeline, first_at, intervals):
         if not first_at:
             continue
         clipped = min(end, first_at)
-        kept.append({
-            **item, "type": "untracked", "source": "not_arrived", "is_current": False,
-            "ended_at": clipped.isoformat(), "duration_seconds": int((clipped-start).total_seconds()),
-        })
+        kept.append(
+            {
+                **item,
+                "type": "untracked",
+                "source": "not_arrived",
+                "is_current": False,
+                "ended_at": clipped.isoformat(),
+                "duration_seconds": int((clipped - start).total_seconds()),
+            }
+        )
         if end > first_at:
-            kept.append({**item, "started_at": first_at.isoformat(),
-                         "duration_seconds": int((end-first_at).total_seconds())})
+            kept.append(
+                {
+                    **item,
+                    "started_at": first_at.isoformat(),
+                    "duration_seconds": int((end - first_at).total_seconds()),
+                }
+            )
     return {
         **timeline,
         "intervals": kept,

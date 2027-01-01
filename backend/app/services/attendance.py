@@ -545,8 +545,8 @@ def attendance_with_new_tracking(
             if "workday_allocation" not in (row.calculation_sources or {}):
                 expired.add(row.id)
                 continue
-            start -= timedelta(days=1)
-            end += timedelta(days=1)
+            start = datetime.combine(row.work_date - timedelta(days=1), time.min, tzinfo=zone).astimezone(UTC)
+            end = datetime.combine(row.work_date + timedelta(days=2), time.min, tzinfo=zone).astimezone(UTC)
         calculated_at = _utc(row.calculated_at)
         sessions = select(WorkSession.id).where(
             WorkSession.company_id == row.company_id,
