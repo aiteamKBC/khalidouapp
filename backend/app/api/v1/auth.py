@@ -89,7 +89,18 @@ def _admin_profile_data(
 @router.post("/login")
 def login(payload: LoginRequest, request: Request, db: Annotated[Session, Depends(get_db)]):
     enforce_rate_limit(request, action="admin-login", limit=10, window_seconds=60)
-    admin = authenticate_admin(db, payload.email, payload.password)
+    try:
+        admin = authenticate_admin(db, payload.email, payload.password)
+    except ApiError as error:
+        if (
+            error.code != "INVALID_CREDENTIALS"
+            or not payload.allow_task_workspace
+            or not settings.auction_houses_enabled
+        ):
+            raise
+        from app.services import task_workspace
+
+        return success_response(data=task_workspace.login(db, payload.email, payload.password))
     tracked_employee = _tracked_employee_for_profile(db, admin)
     tokens = create_admin_token_pair(db, admin, commit=False)
     record_audit_log(

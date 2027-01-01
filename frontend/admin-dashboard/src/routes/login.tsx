@@ -117,6 +117,10 @@ function LoginPage() {
         return;
       }
       const signedIn = await login(email, password, remember);
+      if (!signedIn) {
+        void navigate({ to: "/task-admin", replace: true });
+        return;
+      }
       toast.success("Signed in");
       void navigate({
         to: adminLoginDestination(

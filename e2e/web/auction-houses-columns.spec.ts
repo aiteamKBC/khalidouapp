@@ -41,9 +41,27 @@ test("houses: 150 cards in one column in the portal", async ({ browser }) => {
   const address = page.url();
   expect(new URL(address).searchParams.get("column")).toBe(column);
   expect(new URL(address).searchParams.get("house")).toBe(id);
-  await page.goto(address);
-  await expect(root.locator(".column-rows tbody tr")).toHaveCount(50, { timeout: 60_000 });
-  await root.getByRole("button", { name: "Back to board" }).click();
+  // Force the slower-board order seen on a direct link. The column is
+  // independently usable while the house-specific board has not arrived.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let held = false;
+  await page.route((url) => url.pathname.endsWith("/auction-houses/work") && url.searchParams.get("house_id") === id, async (route) => {
+    if (route.request().method() === "GET") {
+      held = true;
+      await gate;
+    }
+    await route.continue();
+  });
+  try {
+    await page.goto(address);
+    await expect(root.locator(".column-rows tbody tr")).toHaveCount(50, { timeout: 60_000 });
+    await expect.poll(() => held).toBe(true);
+    await root.getByRole("button", { name: "Back to board" }).click();
+    await expect(root.locator(".page-column")).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(root.getByRole("button", { name: /^See more/ })).toBeFocused();
   expect(new URL(page.url()).searchParams.has("column")).toBe(false);
   assertClean("a column in the portal");

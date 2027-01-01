@@ -14,7 +14,7 @@ import {
 import { Status, PageControls, RecordCard } from "./Shared";
 import "./work.css";
 
-function Proposals({ v }: { v: Viewer }) {
+export function Proposals({ v }: { v: Viewer }) {
   const [offset, set] = useState(0);
   const list = useList<Page<Proposal>>(v, "requests?offset=" + offset);
   const houses = useList<House[]>(v, "houses");
@@ -133,7 +133,7 @@ function TestCard({ v, row }: { v: Viewer; row: Test }) {
   );
 }
 
-function Tests({ v }: { v: Viewer }) {
+export function Tests({ v }: { v: Viewer }) {
   const [offset, set] = useState(0);
   const list = useList<Page<Test>>(v, "tests?offset=" + offset);
   return (

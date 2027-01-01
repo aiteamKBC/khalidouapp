@@ -4,6 +4,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class LoginRequest(BaseModel):
+    allow_task_workspace: bool = False
     email: EmailStr
     password: str
 

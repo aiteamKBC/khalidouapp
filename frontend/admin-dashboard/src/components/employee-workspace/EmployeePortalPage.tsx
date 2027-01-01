@@ -168,12 +168,16 @@ function EmployeeLogin({
       role: LoginRole;
     }) => {
       if (role === "admin") {
-        await adminLogin(email, password, remember);
-        return null;
+        const user = await adminLogin(email, password, remember);
+        return user ? null : "task-admin" as const;
       }
       return employeeLogin(email, password);
     },
     onSuccess: (result) => {
+      if (result === "task-admin") {
+        void navigate({ to: "/task-admin", replace:true });
+        return;
+      }
       if (!result) {
         void navigate({ to: "/", replace: true });
         return;

@@ -112,7 +112,7 @@ def receive(db, house, source, key, title, description, employee_id=None):
     return {"id": str(row.id), "state": row.state}
 
 
-def requests(db, actor, offset):
+def requests(db, actor, offset, *, houses=None):
     scope = (
         manages_sql(actor, "triage")
         if isinstance(actor, AdminUser)
@@ -131,6 +131,8 @@ def requests(db, actor, offset):
             scope,
         )
     )
+    if houses is not None:
+        query = query.where(WorkRequest.house_id.in_(houses))
     items = db.execute(
         query.order_by(
             (WorkRequest.state == "new").desc(), WorkRequest.created_at.desc(), WorkRequest.id
@@ -414,8 +416,8 @@ def assign_test(db, admin, body):
     return {"assigned": len(people)}
 
 
-def _assigned(employee):
-    return (
+def _assigned(employee, houses=None):
+    query = (
         _current(employee.company_id)
         .join(WorkCheck, WorkCheck.submission_id == TaskSubmission.id)
         .join(AuctionHouse, AuctionHouse.id == Task.house_id)
@@ -437,11 +439,21 @@ def _assigned(employee):
             .exists(),
         )
     )
+    if houses is None:
+        return query
+    return query.where(
+        WorkCheck.house_id.in_(houses),
+        select(WorkGrant.id).where(
+            WorkGrant.company_id == employee.company_id, WorkGrant.employee_id == employee.id,
+            WorkGrant.house_id == WorkCheck.house_id, WorkGrant.workspace_role_id.is_not(None),
+            WorkGrant.test.is_(True)
+        ).correlate(WorkCheck).exists(),
+    )
 
 
-def tests(db, employee, offset):
+def tests(db, employee, offset, *, houses=None):
     rows = db.execute(
-        _assigned(employee)
+        _assigned(employee, houses)
         .add_columns(WorkCheck.id)
         .order_by(WorkCheck.created_at, WorkCheck.id)
         .offset(offset)
@@ -480,21 +492,21 @@ def tests(db, employee, offset):
     }
 
 
-def file(db, employee, check_id, file_id):
+def file(db, employee, check_id, file_id, *, houses=None):
     from app.services.auction_review_views import _delivered
 
-    result = db.execute(_assigned(employee).where(WorkCheck.id == check_id)).first()
+    result = db.execute(_assigned(employee, houses).where(WorkCheck.id == check_id)).first()
     if not result:
         raise forbidden()
     sub, _, award = result
     return _delivered(db, award.id, sub.id, file_id)
 
 
-def decide(db, employee, check_id, body):
+def decide(db, employee, check_id, body, *, houses=None):
     from app.services.auction_delivery import crew
 
     row = db.execute(
-        _assigned(employee).where(WorkCheck.id == check_id).with_for_update(of=Task)
+        _assigned(employee, houses).where(WorkCheck.id == check_id).with_for_update(of=Task)
     ).first()
     if not row:
         raise _stale()
@@ -505,7 +517,7 @@ def decide(db, employee, check_id, body):
         .with_for_update()
     )
     if not db.execute(
-        _assigned(employee).where(WorkCheck.id == check_id)
+        _assigned(employee, houses).where(WorkCheck.id == check_id)
     ).first() or employee.id in crew(db, award):
         raise _stale()
     db.refresh(sub)

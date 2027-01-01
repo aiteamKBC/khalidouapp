@@ -133,6 +133,9 @@ def house_access(db, owner, house_id: UUID, body=None, request=None):
         )
         if len(unique) != len(body.grants) or set(unique) != active:
             raise ApiError("BAD_PERSON", "Choose distinct active employees in this company.", 422)
+        from app.services.workspace_roles import validate_bindings
+
+        validate_bindings(db, owner, body.grants, current)
         for g in body.grants:
             if (
                 g.triage or g.approve or g.assign_self or g.approve_self

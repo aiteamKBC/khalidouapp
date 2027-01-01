@@ -1,8 +1,11 @@
+import "./dashboard.css";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { capturePeople } from "@/api/settings";
 import { type Viewer, type Grant, type Policy, type House, useWrite, useList } from "./client";
 import { Status } from "./Shared";
+import { applyRole, WorkspaceRoles } from "./WorkspaceRoles";
+import type { WorkRole } from "./client";
 
 const labels = {
   propose: "Propose work outside membership",
@@ -15,6 +18,7 @@ const labels = {
 const capabilities = Object.keys(labels) as (keyof typeof labels)[];
 const template = (role: string): Omit<Grant, "employee_id" | "name"> => ({
   role,
+  workspace_role_id: null,
   propose: true,
   test: role === "Tester" || role === "Product owner",
   triage: role === "Manager",
@@ -25,12 +29,14 @@ const template = (role: string): Omit<Grant, "employee_id" | "name"> => ({
 
 function GrantEditor({
   v,
+  roles,
   house,
   initial,
   saved,
   report,
 }: {
   v: Viewer;
+  roles: WorkRole[];
   house: string;
   initial: Policy;
   saved: boolean;
@@ -91,6 +97,11 @@ function GrantEditor({
         <label>
           Starting permissions
           <select value={role} onChange={(e) => choose(e.target.value)}>
+            {roles.map((r) => (
+              <option key={r.id} value={"limited:" + r.id}>
+                Task admin · {r.name}
+              </option>
+            ))}
             {["Tester", "Product owner", "Manager", "Approver", "Requestor"].map((r) => (
               <option key={r}>{r}</option>
             ))}
@@ -120,9 +131,13 @@ function GrantEditor({
               type="button"
               disabled={grants.some((g) => g.employee_id === person.id)}
               onClick={() => {
-                const preset = role.startsWith("copy:")
-                  ? grants[Number(role.slice(5))]
-                  : template(role);
+                const limited = roles.find((r) => role === "limited:" + r.id);
+                if (role.startsWith("limited:") && !limited) return;
+                const preset = limited
+                  ? applyRole(limited)
+                  : role.startsWith("copy:")
+                    ? grants[Number(role.slice(5))]
+                    : template(role);
                 const next = {
                   ...(preset ?? template("Tester")),
                   name: person.name,
@@ -159,8 +174,33 @@ function GrantEditor({
               </button>
             </div>
             <label>
+              Task admin access
+              <select
+                value={g.workspace_role_id ?? ""}
+                onChange={(e) => {
+                  const chosen = roles.find((r) => r.id === e.target.value);
+                  if (chosen) update(applyRole(chosen));
+                  else update({ workspace_role_id: null });
+                }}
+              >
+                <option value="">No task admin login</option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {g.workspace_role_id && (
+              <p>
+                Limited login only. Removing this role keeps the employee permissions below. Choose
+                Remove access to remove both.
+              </p>
+            )}
+            <label>
               Role label
               <input
+                disabled={!!g.workspace_role_id}
                 value={g.role}
                 maxLength={70}
                 onChange={(e) => update({ role: e.target.value })}
@@ -173,6 +213,7 @@ function GrantEditor({
                     type="checkbox"
                     checked={g[cap]}
                     disabled={
+                      !!g.workspace_role_id ||
                       (!manager && cap !== "propose" && cap !== "test") ||
                       (cap === "approve_self" && !g.approve)
                     }
@@ -187,15 +228,15 @@ function GrantEditor({
                 </label>
               ))}
             </div>
-            {!manager && (
+            {!manager && !g.workspace_role_id && (
               <p>Employee access only. Publishing and approval require an existing manager.</p>
             )}
           </article>
         );
       })}
       <p>
-        This policy does not grant dashboard access. Check self approval separately for each
-        manager.
+        Task admin roles have a separate dashboard. Manager privileges require an existing manager
+        account.
       </p>
       <Status error={write.error} />
       {saved && <p role="status">Access saved</p>}
@@ -210,9 +251,12 @@ export function Access({ v }: { v: Viewer }) {
   const [house, select] = useState("");
   const [saved, report] = useState(false);
   const houses = useList<House[]>(v, "houses");
+  const roles = useList<WorkRole[]>(v, "roles");
   const policy = useList<Policy>(v, house ? "access/" + house : "");
   return (
     <>
+      <Status error={roles.error} loading={roles.isPending} />
+      {roles.data && <WorkspaceRoles v={v} roles={roles.data} />}
       <label>
         Auction house
         <select
@@ -231,11 +275,12 @@ export function Access({ v }: { v: Viewer }) {
         </select>
       </label>
       <Status error={houses.error || policy.error} loading={!!house && policy.isPending} />
-      {policy.data && (
+      {policy.data && roles.data && (
         <GrantEditor
           key={house + policy.data.version}
           v={v}
           house={house}
+          roles={roles.data}
           initial={policy.data}
           saved={saved}
           report={report}

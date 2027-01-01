@@ -97,21 +97,6 @@ export function MyWork({
   const [written, setWritten] = useState<Record<string, HandIn>>({});
 
   const every = views[ALL];
-  // The page of a column starts at its top, and leaving it leads back to the button that opened it.
-  const at = place && `${place.houseId}/${place.columnId}`;
-  const wasAt = useRef<string | null>(null);
-  useEffect(() => {
-    const before = wasAt.current;
-    wasAt.current = at;
-    if (at === before) return;
-    if (at) {
-      if ((page.current?.getBoundingClientRect().top ?? 0) < 0) page.current?.scrollIntoView();
-      page.current?.focus({ preventScroll: true });
-    } else if (before) {
-      const column = before.slice(before.indexOf("/") + 1);
-      page.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(column)}"]`)?.focus();
-    }
-  }, [at]);
   // The page of a column leads back to its own house's board.
   const placeHouse = place?.houseId;
   useEffect(() => {
@@ -121,6 +106,33 @@ export function MyWork({
   const houseId = every?.houses.some((one) => one.id === chosen) ? chosen : ALL;
   const view = views[houseId];
   const openId = open?.id ?? null;
+
+  // A deep link loads its column independently of the board. Keep the return
+  // target until the right board mounts, even if Back beats the work queries.
+  const at = place && `${place.houseId}/${place.columnId}`;
+  const wasAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (at === wasAt.current) return;
+    if (at) {
+      wasAt.current = at;
+      if ((page.current?.getBoundingClientRect().top ?? 0) < 0) page.current?.scrollIntoView();
+      page.current?.focus({ preventScroll: true });
+      return;
+    }
+    const before = wasAt.current;
+    if (!before) return;
+    const fromHouse = before.slice(0, before.indexOf("/"));
+    if (!active || openId || chosen !== fromHouse || (every && houseId !== fromHouse)) {
+      wasAt.current = null;
+      return;
+    }
+    if (!view) return;
+    wasAt.current = null;
+    // A user who has already picked another control keeps keyboard focus.
+    if (document.activeElement !== document.body && document.activeElement !== page.current) return;
+    const column = before.slice(before.indexOf("/") + 1);
+    page.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(column)}"]`)?.focus();
+  }, [at, active, openId, chosen, every, houseId, view]);
 
   /* ---------- reading ---------- */
   // Only the newest answer for each view counts, and a change made here cancels the reads before it.
