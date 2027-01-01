@@ -23,6 +23,7 @@ from app.services.sync_ownership import owned_sync_references
 from app.core.responses import success_response
 from app.core.config import settings
 from app.core.exceptions import ApiError
+from app.services.capture_policy import acknowledge, configure
 from app.core.security import create_employee_handoff_token
 from app.database.session import get_db
 from app.models import (
@@ -327,6 +328,7 @@ def config(
         or 0
     )
     weekly_allowance = max(0, int(profile.weekly_early_leave_minutes or 0))
+    acknowledge(context.device, employee, request.headers.get("X-Capture-Revision"))
     db.commit()
     return success_response(
         data={
@@ -335,7 +337,7 @@ def config(
                 "name": employee.name,
                 "email": employee.email,
             },
-            **serialize_tracking_settings(settings_row),
+            **configure(serialize_tracking_settings(settings_row), employee),
             "counter_trust_min_version": settings.required_agent_version,
             "request_policy": {
                 "timezone": device_timezone,

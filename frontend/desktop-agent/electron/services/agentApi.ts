@@ -266,6 +266,7 @@ export type AgentRecentScreenshot = {
 };
 
 export type TrackingConfig = {
+  capture_revision?: string | null;
   employee?: { id: string; name: string; email: string };
   screenshot_enabled: boolean;
   screenshot_interval_minutes: number;
@@ -646,11 +647,11 @@ export async function getAgentSummary() {
   return response.data.data;
 }
 
-export async function getAgentConfig() {
+export async function getAgentConfig(applied?: string | null) {
   const response = await axios.get<ApiSuccess<TrackingConfig>>(
     `${getApiBaseUrl()}/agent/config`,
     {
-      headers: getAuthHeaders(),
+      headers: { ...getAuthHeaders(), ...(applied ? { "X-Capture-Revision": applied } : {}) },
     },
   );
   return response.data.data;
@@ -951,6 +952,7 @@ export async function resolveSyncOwnership(
 }
 
 export type ScreenshotMetadata = {
+  captureRevision?: string | null;
   owner?: SyncOwner;
   screenshotId: string;
   sessionId?: string | null;
@@ -992,6 +994,7 @@ export async function initiateScreenshot(
     `${getApiBaseUrl()}/agent/screenshots/initiate`,
     {
       screenshot_id: metadata.screenshotId,
+      capture_revision: metadata.captureRevision,
       capture_owner: owner
         ? {
             company_id: owner.companyId,

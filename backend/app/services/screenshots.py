@@ -12,13 +12,13 @@ from PIL import Image, UnidentifiedImageError
 
 from app.core.config import settings
 from app.core.exceptions import ApiError
+from app.services.capture_policy import require_capture
 from app.domain.screenshot_retention import screenshot_is_expired
 from app.models import (
     Device,
     Employee,
     Screenshot,
     ScreenshotCaptureEvent,
-    TrackingSettings,
 )
 from app.schemas.screenshot import (
     ScreenshotCompleteRequest,
@@ -228,15 +228,8 @@ def initiate_screenshot(
         raise ApiError("SCREENSHOT_OWNER_MISMATCH", "The capture owner is no longer assigned to this device.", 409)
     # Capture policy is independent of AC/battery state. Keep the reported
     # source for diagnostics; older captures may legitimately report unknown.
-    tracking_settings = db.scalar(
-        select(TrackingSettings).where(TrackingSettings.company_id == device.company_id)
-    )
-    if tracking_settings is not None and not tracking_settings.screenshot_enabled:
-        raise ApiError(
-            "SCREENSHOT_CAPTURE_DISABLED",
-            "Screenshot capture is disabled by company policy.",
-            403,
-        )
+    revision = str(payload.capture_revision) if payload.capture_revision else None
+    tracking_settings = require_capture(db, device, revision)
     session = get_owned_session(db, device, payload.session_id) if payload.session_id else None
     existing = db.scalar(
         select(Screenshot).where(
@@ -283,6 +276,7 @@ def initiate_screenshot(
             category = "off_shift"
 
     screenshot = Screenshot(
+        capture_revision=revision,
         id=payload.screenshot_id,
         company_id=device.company_id,
         employee_id=device.employee_id,
@@ -405,6 +399,7 @@ def upload_screenshot_content(
     content_type: str | None,
 ) -> dict[str, Any]:
     screenshot = get_owned_screenshot(db, device, screenshot_id)
+    require_capture(db, device, screenshot.capture_revision)
     if screenshot.deleted_at is not None or screenshot_is_expired(screenshot.captured_at, datetime.now(UTC)):
         raise ApiError("SCREENSHOT_EXPIRED", "This image is outside the 30-day retention period.", 410)
     if screenshot.status not in {"initiated", "uploaded", "completed"}:
@@ -450,6 +445,7 @@ def complete_screenshot(
     payload: ScreenshotCompleteRequest,
 ) -> dict[str, Any]:
     screenshot = get_owned_screenshot(db, device, screenshot_id)
+    require_capture(db, device, screenshot.capture_revision)
     if screenshot.deleted_at is not None or screenshot_is_expired(screenshot.captured_at, datetime.now(UTC)):
         raise ApiError("SCREENSHOT_EXPIRED", "This image is outside the 30-day retention period.", 410)
     if payload.checksum.lower() != screenshot.checksum.lower():

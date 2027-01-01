@@ -2,7 +2,7 @@ from uuid import UUID
 
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, true, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -16,6 +16,8 @@ class Employee(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("company_id", "employee_code", name="uq_employees_company_code"),
     )
 
+    capture_allowed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    capture_revision: Mapped[str | None] = mapped_column(String(36))
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)

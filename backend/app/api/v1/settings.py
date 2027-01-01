@@ -1,3 +1,6 @@
+from uuid import UUID
+from pydantic import BaseModel, StrictBool, Field
+from app.services import capture_policy
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -62,3 +65,29 @@ def update_tracking_settings(
     )
     db.commit()
     return success_response(data=_tracking_response(settings))
+
+
+class CaptureChange(BaseModel):
+    enabled: StrictBool
+    revision: str | None = Field(max_length=36)
+
+
+@router.get("/capture/people")
+def capture_people(current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+                   db: Annotated[Session, Depends(get_db)], search: str = ""):
+    return success_response(data=capture_policy.people(db, current_admin, search[:100]))
+
+
+@router.get("/capture/{employee_id}")
+def capture_preference(employee_id: UUID, current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+                       db: Annotated[Session, Depends(get_db)]):
+    return success_response(data=capture_policy.preference(db, current_admin, employee_id))
+
+
+@router.patch("/capture/{employee_id}")
+def change_capture(employee_id: UUID, payload: CaptureChange, request: Request,
+                   current_admin: Annotated[AdminUser, Depends(get_current_admin)],
+                   db: Annotated[Session, Depends(get_db)]):
+    result = capture_policy.preference(db, current_admin, employee_id, change=payload, request=request)
+    db.commit()
+    return success_response(data=result)

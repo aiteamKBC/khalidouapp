@@ -1,3 +1,4 @@
+import { EmployeeScreenshots } from "@/features/settings/EmployeeScreenshots";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -29,11 +30,11 @@ export const Route = createFileRoute("/_app/settings/tracking")({
 });
 
 function TrackingSettingsPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canEdit = can(permissions.settingsManage);
   const qc = useQueryClient();
   const query = useQuery({
-    queryKey: ["tracking-settings"],
+    queryKey: ["tracking-settings", user?.id],
     queryFn: ({ signal }) => getTrackingSettings(signal),
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
@@ -58,6 +59,7 @@ function TrackingSettingsPage() {
       toast.success("Settings saved");
       setDirty(false);
       qc.invalidateQueries({ queryKey: ["tracking-settings"] });
+      qc.invalidateQueries({ queryKey: ["employee-capture", user?.id] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to save settings"),
   });
@@ -119,6 +121,8 @@ function TrackingSettingsPage() {
             : "Read-only view. Only General Admins can edit."
         }
       />
+
+      {user?.isSuperAdmin && <EmployeeScreenshots key={user.id} actor={user.id} />}
 
       {dirty && (
         <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
