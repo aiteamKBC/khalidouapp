@@ -240,6 +240,8 @@ def lot(
         "min_points": number(minimum),
         "max_points": number(maximum),
         "deadline": iso(task.deadline if holds_it else round_.deadline),
+        **({"deadline_time": task.deadline_time} if task.deadline_time else {}),
+        **({"deliverable": task.deliverable} if task.deliverable else {}),
         "negotiable": _negotiable(round_, offer),
         "bidder_count": bidders if values["auction.show_bidder_count"] else None,
         "my_bid": {

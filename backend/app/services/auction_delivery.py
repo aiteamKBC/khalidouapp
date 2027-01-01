@@ -199,6 +199,9 @@ def _check(
     for reason in waiting_for(db, task, award, values):
         code, message = REFUSALS[reason]
         raise ApiError(code, message, 409)
+    from app.services.auction_deadlines import require_evidence
+
+    require_evidence(task, body.note, file_count)
     key = "acceptance.documentation"
     _check_field(bool(body.note) or file_count > 0, "documentation", values[key], key)
     _check_field(

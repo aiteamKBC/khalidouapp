@@ -60,6 +60,11 @@ def test_a_hidden_share_of_another_helper_is_never_sent(h, work):
     assert person_id(h, "ben") not in everything(answered)
     assert_only_own(h, task_of(h, work, "ana")["shares"])
     assert_hidden(h, work)  # both in force
+    path = f"/tasks/{work}/comments"
+    tag = {"body": "Question", "mention": "e:" + person_id(h, "ben")}
+    assert portal(h, "POST", path, key="ana", json=tag).status_code == 422
+    data(portal(h, "POST", path, key="visible", json=tag))
+    assert_hidden(h, work)  # even a lead's mention cannot expose a hidden helper
     data(set_shares(h, work, {"ana": 25, "ben": 21}))
     assert_hidden(h, work)  # changed by a manager
     data(hand_in(h, work))

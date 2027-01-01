@@ -110,8 +110,13 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     addItem: (id, title) => change("POST", id, "checklist", { title }),
     changeItem: (id, itemId, fields) => change("PATCH", id, `checklist/${itemId}`, fields),
     removeItem: (id, itemId) => change("DELETE", id, `checklist/${itemId}`),
-    comment: (id, body) => change("POST", id, "comments", { body }),
-    block: (id, reason) => change("POST", id, "block", { reason }),
+    comment: (id, body, _shown, reply_to, mention) =>
+      change("POST", id, "comments", { body, reply_to, mention }),
+    editComment: (id, comment, body, revision) =>
+      change("PATCH", id, `comments/${comment}`, { body, revision }),
+    revisions: (id, comment) => call("GET", `/tasks/${id}/comments/${comment}/history`),
+    extension: (id, body) => change("POST", id, "extension", { ...body }),
+    block: (id, reason, waiting_on) => change("POST", id, "block", { reason, waiting_on }),
     unblock: (id, note) => change("POST", id, "unblock", note ? { note } : {}),
     async attach(id, file) {
       return open(await host.auctionUpload({ taskId: id, ...(await bytesOf(file)) })) as TaskDetail;

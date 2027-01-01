@@ -326,7 +326,7 @@ export function TaskCard({
           title={date(card.deadline)}
         >
           <CalendarDays size={13} />
-          {when ? l(when.text) : date(card.deadline)}
+          {when ? l(when.text) : date(card.deadline)} {card.deadline_time}
         </span>
       )}
     </article>

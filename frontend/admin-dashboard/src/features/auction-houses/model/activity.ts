@@ -57,6 +57,7 @@ const FIELDS: Record<string, Name> = {
   description: { en: "description", ar: "الوصف" },
   metrics: { en: "metrics", ar: "المقاييس" },
   start_date: { en: "start date", ar: "تاريخ البدء" },
+  deadline_time: { en: "delivery time", ar: "ساعة التسليم" },
   deadline: { en: "deadline", ar: "موعد التسليم" },
   priority: { en: "priority", ar: "الأولوية" },
   labels: { en: "labels", ar: "التصنيفات" },
@@ -96,6 +97,14 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
         }
       : about("Changed the agreed points", "تعديل النقاط المتفق عليها"),
   updated: (details) => {
+    if (details.previous_due || details.due) {
+      const diff = String(details.previous_due ?? "—") + " → " + String(details.due ?? "—");
+      const reason = text(details.reason);
+      return {
+        en: "Deadline " + diff + (reason ? " · " + reason : ""),
+        ar: "موعد التسليم " + diff + (reason ? " · " + reason : ""),
+      };
+    }
     const fields = Array.isArray(details.fields)
       ? details.fields.flatMap((key) => FIELDS[String(key)] ?? [])
       : [];
@@ -129,6 +138,10 @@ const SENTENCES: Record<string, (details: Details) => Name> = {
   },
   checklist_removed: (details) =>
     about("Removed from the checklist", "حذف من قائمة الخطوات", details.title),
+  extension_requested: () => about("Requested more time", "طلب تمديد الموعد"),
+  extension_approved: () => about("Approved the extension", "قبول التمديد"),
+  extension_declined: () => about("Declined the extension", "رفض التمديد"),
+  comment_edited: () => about("Edited a comment", "تعديل تعليق"),
   comment_added: () => about("Added a comment", "إضافة تعليق"),
   attachment_added: (details) => about("Added a file", "إضافة ملف", details.file_name),
   blocked: (details) => about("Marked the task as blocked", "تحديد المهمة كمتوقفة", details.reason),

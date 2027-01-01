@@ -1,9 +1,10 @@
 """Spec 023 M5: a routine task is an umbrella over numbered versions (contract-m5.md)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import Date
 from sqlalchemy import (
     JSON,
     CheckConstraint,
@@ -27,6 +28,8 @@ class RoutineTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("name_en IS NOT NULL OR name_ar IS NOT NULL", name="ck_routine_task_name"),
     )
 
+    schedule: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    next_run: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     house_id: Mapped[UUID] = mapped_column(ForeignKey("auction_houses.id"), index=True)
     name_en: Mapped[str | None] = mapped_column(String(120), nullable=True)

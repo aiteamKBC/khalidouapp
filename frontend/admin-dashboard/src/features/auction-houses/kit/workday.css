@@ -1,0 +1,77 @@
+.ah .kh-agenda {
+  min-width: 0;
+  flex: none;
+  border: 1px solid var(--ah-line);
+  border-radius: 14px;
+  background: var(--ah-bg-2);
+  color: var(--ah-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ah .kh-head,
+.ah .kh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ah .kh-head {
+  font: inherit;
+  padding: 12px 16px;
+  cursor: pointer;
+  width: 100%;
+  text-align: start;
+}
+.ah .kh-head b {
+  margin-inline-start: auto;
+  font-size: 19px;
+}
+.ah .kh-head span,
+.ah .kh-body small {
+  color: var(--ah-muted);
+  font-size: 12px;
+}
+.ah .kh-body {
+  display: grid;
+  gap: 10px;
+  max-height: min(55vh, 570px);
+  padding: 0 16px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ah .kh-actions .input {
+  min-width: 130px;
+  flex: 1;
+}
+.ah .kh-actions button[aria-pressed="true"] {
+  background: var(--ah-ink);
+  color: var(--ah-bg-2);
+}
+.ah .kh-line {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+  border-top: 1px solid var(--ah-line);
+  padding: 10px 2px;
+  text-align: start;
+  font: inherit;
+}
+.ah button.kh-line:hover,
+.ah button.kh-line:focus-visible {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  cursor: pointer;
+}
+.ah .kh-line [data-late="true"] {
+  color: var(--ah-danger, #b54027);
+  font-weight: bold;
+}
+@media (max-width: 720px) {
+  .ah .kh-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ah .kh-head span {
+    display: none;
+  }
+}

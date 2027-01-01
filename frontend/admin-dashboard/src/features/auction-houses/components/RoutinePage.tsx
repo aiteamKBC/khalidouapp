@@ -104,6 +104,38 @@ function Results({ routine }: { routine: RoutineDetail }) {
     );
   return (
     <>
+      {routine.schedule && (
+        <div className="execution-plan">
+          <strong>
+            {t("Automatic publishing", "النشر التلقائي")} ·{" "}
+            {routine.schedule.frequency === "daily"
+              ? t("Daily", "يومي")
+              : routine.schedule.frequency === "weekly"
+                ? t("Weekly", "أسبوعي")
+                : t("Monthly", "شهري")}
+          </strong>
+          {routine.schedule.status === "needs_review" ? (
+            t(
+              "Paused. Check access, capacity and rules before publishing again.",
+              "متوقف. راجع الصلاحيات وحمل الفريق والقواعد قبل النشر.",
+            )
+          ) : !routine.active ? (
+            t("Paused", "متوقف")
+          ) : routine.schedule.next ? (
+            <span>
+              {t("Next", "التالي")} {routine.schedule.next} · 09:00{" "}
+              {t("Cairo, until", "بتوقيت القاهرة حتى")} {routine.schedule.until}
+            </span>
+          ) : (
+            t("Schedule ended", "انتهى الجدول")
+          )}
+          {routine.schedule.status === "unfinished" && (
+            <small>
+              {t("Skipped while the previous version is open.", "تم تخطي النشر لوجود نسخة مفتوحة.")}
+            </small>
+          )}
+        </div>
+      )}
       {hidesPoints(routine) && <Veil routine />}
       <section
         className="raised standard-stage"

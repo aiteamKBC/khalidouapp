@@ -39,7 +39,10 @@ def page(
     if not manager:
         employee_id = actor.id
     cal = calendar(db, actor.company_id, period)
-    today = cal.day_at(datetime.now(UTC))
+    from app.domain.auction_houses.workday import on_time
+    from app.services.auction_deadlines import overdue
+
+    now = datetime.now(UTC)
     filters = [
         Task.company_id == actor.company_id,
         TaskAward.company_id == actor.company_id,
@@ -121,21 +124,21 @@ def page(
     handed = delivery(func.min(TaskSubmission.submitted_at))
     changes = delivery(func.count(case((TaskSubmission.state == "returned", 1))))
     records = scoped(
-        TaskAward.id, Task.id.label("task_id"), phase.label("phase"), Task.deadline
+        TaskAward.id, Task.id.label("task_id"), phase.label("phase"), Task.deadline, Task.deadline_time
     ).subquery()
     counts = dict(db.execute(select(records.c.phase, func.count()).group_by(records.c.phase)).all())
     late = db.scalar(
         select(func.count())
         .select_from(records)
-        .where(records.c.phase.not_in(["failed", "archived", "done"]), records.c.deadline < today)
+        .where(records.c.phase.in_(["working", "held", "returned"]), overdue(now, records.c))
     )
     # A fixed set of reads across the selection, independent of page length and participants.
-    graded = scoped(Task.id, Task.deadline, TaskAward.quality_stars, handed, changes).where(
+    graded = scoped(Task.id, Task.deadline, Task.deadline_time, TaskAward.quality_stars, handed, changes).where(
         TaskAward.posted_at.is_not(None)
     )
     finished = db.execute(graded).all()
-    dated = [cal.day_at(at) <= due for _, due, _, at, _ in finished if due and at]
-    ratings = [stars for _, _, stars, _, _ in finished if stars is not None]
+    dated = [on_time(at, due, clock, cal) for _, due, clock, _, at, _ in finished if due and at]
+    ratings = [stars for _, _, _, stars, _, _ in finished if stars is not None]
     summary = {
         "completed": len(finished),
         "rated": len(ratings),
@@ -152,6 +155,7 @@ def page(
             TaskAward,
             Task.name,
             Task.deadline,
+            Task.deadline_time,
             phase,
             at,
             AuctionHouse.name_en,
@@ -199,7 +203,7 @@ def page(
         else {}
     )
     items = []
-    for award, title, deadline, stage, event_at, en, ar, status, estimate, first, returns in rows:
+    for award, title, deadline, clock, stage, event_at, en, ar, status, estimate, first, returns in rows:
         shares = {key: line.now.percent for key, line in lines[award.id].items() if line.now}
         participant = lines[award.id].get(employee_id)
         base = award.agreed_points
@@ -221,7 +225,7 @@ def page(
                 "agreed_points": number(base) if award.task_id not in hidden and manager else None,
                 "quality_stars": award.quality_stars if stage == "done" else None,
                 "changes": returns,
-                "on_time": cal.day_at(first) <= deadline if first and deadline else None,
+                "on_time": on_time(first, deadline, clock, cal) if first and deadline else None,
                 "house": en or ar,
                 "date": event_at.isoformat(),
                 "deadline": deadline.isoformat() if deadline else None,

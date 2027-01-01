@@ -94,9 +94,9 @@ def test_one_shared_delivery_and_personal_ledgers(h):
     for name in ("ada", "bob"):
         data(answer_share(h, task, name))
     people = data(dash(h, "GET", f"/{h.house}/form"))["members"]
-    for p in people:
-        if p["id"] in {person_id(h, x) for x in ("visible", "ada", "bob")}:
-            assert p["workload"] == dict(open=1, sized=1, weight=90)
+    for name, weight in (("visible", 45), ("ada", 27), ("bob", 18)):
+        p = next(row for row in people if row["id"] == person_id(h, name))
+        assert p["workload"] == dict(open=1, sized=1, weight=weight)
     data(hand_in(h, task))
     data(accept(h, task, quality_stars=5))
     for name, amount in [("visible", 25), ("ada", 15), ("bob", 10)]:

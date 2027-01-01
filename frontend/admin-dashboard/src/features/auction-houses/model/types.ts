@@ -120,6 +120,7 @@ export type Card = {
   labels: string[];
   blocked: boolean;
   deadline: string | null; // yyyy-mm-dd
+  deadline_time?: string | null;
   /** Agreed for the whole task. */
   points: number | null;
   /** The reader's own work: whether they hold it or help, and exactly what they would receive now.
@@ -182,6 +183,18 @@ export type Can = {
   strike: boolean;
 };
 export type TaskDetail = Card & {
+  deliverable?: "file" | "link" | "checklist" | null;
+  seen_at?: string;
+  waiting_on?: string | null;
+  blocked_at?: string | null;
+  targets?: { key: string; name: string }[];
+  extension?: {
+    id: string;
+    state: "pending" | "approved" | "declined";
+    date: string;
+    time: string | null;
+    reason: string;
+  } | null;
   returned: Returned | null;
   /** Managers: what archiving also closes. Null when nothing. The server then asks for `confirm_closes`. */
   archive_closes: {
@@ -206,6 +219,10 @@ export type TaskDetail = Card & {
   }[];
   /** `private`: only managers see it. */
   comments: {
+    revision?: number;
+    reply_to?: string | null;
+    mention?: string | null;
+    mine?: boolean;
     id: string;
     body: string;
     author: Person | null;
@@ -272,11 +289,25 @@ export type SharedTaskCalls = {
     change: { title?: string; completed?: boolean; position?: number },
   ): Promise<TaskDetail>;
   removeItem(id: string, itemId: string): Promise<TaskDetail>;
-  comment(id: string, body: string, forWorker?: boolean): Promise<TaskDetail>;
+  comment(
+    id: string,
+    body: string,
+    forWorker?: boolean,
+    reply_to?: string,
+    mention?: string,
+  ): Promise<TaskDetail>;
+  editComment(id: string, comment: string, body: string, revision: number): Promise<TaskDetail>;
+  revisions(id: string, comment: string): Promise<{ body: string; edited_at: string }[]>;
+  extension(
+    id: string,
+    body:
+      | { date_requested: string; time_requested?: string; reason: string }
+      | { request_id: string; approve: boolean },
+  ): Promise<TaskDetail>;
   attach(id: string, file: File): Promise<TaskDetail>;
   /** Saves or opens the file, whichever the host does. */
   openFile(id: string, attachmentId: string, fileName: string): Promise<void>;
-  block(id: string, reason: string): Promise<TaskDetail>;
+  block(id: string, reason: string, waiting_on?: string): Promise<TaskDetail>;
   unblock(id: string, note?: string): Promise<TaskDetail>;
 };
 /** One price: `points` (single or whole task), `units` with `unit_points`, or `parts`. The rest null. */
@@ -430,6 +461,8 @@ export type AuctionLot = {
   min_points: number | null;
   max_points: number | null;
   deadline: string | null;
+  deadline_time?: string;
+  deliverable?: "link" | "file" | "checklist";
   negotiable: boolean;
   /** Null when the house hides it. */
   bidder_count: number | null;
@@ -789,6 +822,7 @@ export type Board = {
 };
 /** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
 export type Member = Person & {
+  away?: boolean;
   workload?: { open: number; weight: number; sized: number } | null;
   open_tasks: number;
   at_limit: boolean;

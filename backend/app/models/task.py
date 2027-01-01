@@ -12,6 +12,11 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "tasks"
     __table_args__ = (UniqueConstraint("house_id", "creation_token", name="uq_task_creation"),)
     creation_token: Mapped[UUID | None] = mapped_column(nullable=True)
+    deadline_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    deliverable: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    waiting_on: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    extension: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    reminded: Mapped[str | None] = mapped_column(String(12), nullable=True)
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
     house_id: Mapped[UUID] = mapped_column(
         ForeignKey("auction_houses.id"), nullable=False, index=True

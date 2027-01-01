@@ -22,10 +22,12 @@ class Strict(BaseModel):
 
 class Start(Strict):
     terminal_tag: str = Field(pattern=r"^[a-f0-9]{64}$")
+    supports_lease: bool = Field(default=False, strict=True)
 
 
 class Approve(Strict):
     device_number: str = Field(pattern=r"^[0-9]{10}$")
+    backup_for: UUID | None = None
 
 
 class Disconnect(Strict):
@@ -34,6 +36,14 @@ class Disconnect(Strict):
 
 class Status(Strict):
     include_receipts: bool = Field(default=False, strict=True)
+    mode: Literal[
+        "waiting", "directory", "live", "range", "gap", "offline", "clock", "checked", "reconciling"
+    ]
+
+
+class Lease(Strict):
+    previous: UUID4 | None = None
+    release: bool = Field(default=False, strict=True)
     mode: Literal[
         "waiting", "directory", "live", "range", "gap", "offline", "clock", "checked", "reconciling"
     ]
@@ -79,16 +89,34 @@ def station(request: Request):
 Token = Annotated[str, Depends(station)]
 
 
+def reader_fence(request: Request):
+    return request.headers.get("X-Khaliduo-Reader")
+
+
+Fence = Annotated[str | None, Depends(reader_fence)]
+
+
+@router.post("/lease")
+def lease(payload: Lease, db: Database, token: Token):
+    return success_response(
+        data=terminal_pairs.lease(db, token, payload.previous, payload.mode, payload.release)
+    )
+
+
 @router.post("/start")
 def start(request: Request, payload: Start, db: Database):
     enforce_rate_limit(request, action="station-start", limit=6, window_seconds=600)
-    return success_response(data=terminal_pairs.start(db, payload.terminal_tag))
+    return success_response(
+        data=terminal_pairs.start(db, payload.terminal_tag, payload.supports_lease)
+    )
 
 
 @router.post("/approve")
 def approve(request: Request, payload: Approve, db: Database, admin: Admin):
     enforce_rate_limit(request, action="station-approval", limit=8, window_seconds=600)
-    return success_response(data=terminal_pairs.approve(db, admin, payload.device_number))
+    return success_response(
+        data=terminal_pairs.approve(db, admin, payload.device_number, payload.backup_for)
+    )
 
 
 @router.post("/disconnect")
@@ -97,22 +125,26 @@ def disconnect(payload: Disconnect, db: Database, admin: Admin):
 
 
 @router.post("/status")
-def status(payload: Status, db: Database, token: Token):
+def status(payload: Status, db: Database, token: Token, fence: Fence):
     return success_response(
-        data=terminal_pairs.status(db, token, payload.mode, payload.include_receipts)
+        data=terminal_pairs.status(db, token, payload.mode, payload.include_receipts, fence)
     )
 
 
 @router.post("/capabilities")
-def capabilities(payload: CapabilityReport, db: Database, token: Token):
-    return success_response(data=terminal_pairs.capabilities(db, token, payload.model_dump()))
+def capabilities(payload: CapabilityReport, db: Database, token: Token, fence: Fence):
+    return success_response(
+        data=terminal_pairs.capabilities(db, token, payload.model_dump(), fence)
+    )
 
 
 @router.post("/directory")
-def directory(snapshot: Annotated[Snapshot, Depends(parse_snapshot)], db: Database, token: Token):
+def directory(
+    snapshot: Annotated[Snapshot, Depends(parse_snapshot)], db: Database, token: Token, fence: Fence
+):
     return success_response(
         data=terminal_pairs.directory(
-            db, token, snapshot.request_id, [p.model_dump() for p in snapshot.people]
+            db, token, snapshot.request_id, [p.model_dump() for p in snapshot.people], fence
         )
     )
 
@@ -130,10 +162,12 @@ async def parse_punches(request: Request):
 
 
 @router.post("/events")
-def events(db: Database, token: Token, batch: Annotated[Punches, Depends(parse_punches)]):
+def events(
+    db: Database, token: Token, batch: Annotated[Punches, Depends(parse_punches)], fence: Fence
+):
     return success_response(
         data=terminal_pairs.events(
-            db, token, batch.request_id, [p.model_dump() for p in batch.events], batch.mode
+            db, token, batch.request_id, [p.model_dump() for p in batch.events], batch.mode, fence
         )
     )
 

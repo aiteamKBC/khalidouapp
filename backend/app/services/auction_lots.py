@@ -337,6 +337,8 @@ def cut_piece(
         stage=AUCTION,
         start_date=task.start_date,
         deadline=deadline or (part.deadline if part else None) or task.deadline,
+        deadline_time=task.deadline_time,
+        deliverable=task.deliverable,
         labels=list(task.labels or []),
         priority=task.priority,
     )
