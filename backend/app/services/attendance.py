@@ -304,6 +304,7 @@ def calculate_daily_attendance_bulk(
     existing_by_key: dict[tuple[UUID, date], DailyAttendance] | None = None,
     persist: bool = True,
     prepared_schedules: dict[tuple[UUID, date], dict] | None = None,
+    preview_inputs: dict[tuple[UUID, date], DailyAttendanceInputs] | None = None,
 ) -> dict[tuple[UUID, date], tuple[DailyAttendance, dict]]:
     """Compute daily attendance for many (employee, date) pairs with bulk reads.
 
@@ -318,6 +319,8 @@ def calculate_daily_attendance_bulk(
     calculation_now = _utc(now or datetime.now(UTC))
     financial_policy_periods = company_financial_policy_periods(db, company_id)
     profiles = dict(profiles or {})
+    if preview_inputs is not None and persist:
+        raise ValueError("A comparison must be read-only")
     employees_by_id: dict[UUID, Employee] = {}
     for employee, _ in requests:
         employees_by_id[employee.id] = employee
@@ -453,6 +456,8 @@ def calculate_daily_attendance_bulk(
             financial_policy_periods=financial_policy_periods,
             meetings=meetings_by_key.get(key, []),
         )
+        if preview_inputs is not None:
+            preview_inputs[key] = inputs
         # Compute in memory here; persist once for the whole batch below so a
         # payroll refresh flushes every current-day row in a single round trip
         # instead of one flush per employee.
@@ -626,9 +631,12 @@ def calculate_daily_attendance(
     existing_attendance: DailyAttendance | None | object = _ATTENDANCE_NOT_LOADED,
     profile: EmployeeWorkProfile | None = None,
     prefetched: "DailyAttendanceInputs | None" = None,
+    preview_arrival_rule: bool = False,
 ) -> tuple[DailyAttendance, dict]:
     # The cache is keyed by employee/day, so a partial device view can never
     # become its authoritative stored result.
+    if preview_arrival_rule and persist:
+        raise ValueError("A comparison must be read-only")
     persist = persist and device_id is None
     calculation_now = _utc(now or datetime.now(UTC))
     if prefetched is not None:
@@ -760,9 +768,21 @@ def calculate_daily_attendance(
         else scheduled_last_at
     )
     actual_sign_out_at = None if timeline["is_running"] else _parsed(timeline["last_ended_at"])
+    arrival_rule = (
+        preview_arrival_rule and not flexible and start_at is not None and end_at is not None
+        and not timeline.get("approved_leave") and not (prefetched and prefetched.leave)
+    )
+    if arrival_rule:
+        from app.domain.timekeeping.workday_preview import after_arrival
+
+        intervals = list(after_arrival(intervals, first_at))
     normal_worked = 0
     pre_shift_extra = 0
-    post_shift_extra = 0
+    # When a projected cutoff splits a fractional interval, preserve the
+    # original duration once, without shifting recorded timestamps.
+    post_shift_extra = (
+        timeline.get("preview_split_remainder", 0) if preview_arrival_rule else 0
+    )
     eligible_idle = 0
     manual_pause_idle = 0
     # Seconds of real work performed during a scheduled break. Under the new
@@ -893,6 +913,8 @@ def calculate_daily_attendance(
         if meeting.ended_at is None or not (start_at and end_at):
             return 0
         m_start = max(_utc(meeting.started_at), start_at)
+        if arrival_rule and first_at:
+            m_start = max(m_start, first_at)
         m_end = min(_utc(meeting.ended_at), end_at)
         covered = overlap_seconds(m_start, m_end, m_start, m_end)
         if covered <= 0:
