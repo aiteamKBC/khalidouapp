@@ -1,8 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, apiFile } from "@/api/client";
+import { apiFetch, apiFile, ApiClientError } from "@/api/client";
 import { save } from "../api/save-file";
 
-export type Viewer = { scope: string; token?: string; employee?: boolean; owner?: boolean };
+export type Viewer = {
+  scope: string;
+  token?: string;
+  employee?: boolean;
+  owner?: boolean;
+  limited?: boolean;
+  expire?: () => void;
+};
 export type House = { id: string; name: string; company: boolean };
 export type Person = { id: string; name: string; code: string };
 export type Options = {
@@ -45,7 +52,16 @@ export type Delivery = {
   required: boolean;
   checks: { id: string; state: string; name: string; note: string | null }[];
 };
+export type WorkRole = {
+  id: string;
+  name: string;
+  test: boolean;
+  propose: boolean;
+  notices: boolean;
+  assignments: number;
+};
 export type Grant = {
+  workspace_role_id: string | null;
   employee_id: string;
   name: string;
   role: string;
@@ -64,10 +80,27 @@ export type Policy = {
   grants: Grant[];
 };
 
-const base = (v: Viewer) => (v.employee ? "/employee-portal" : "") + "/auction-houses/work/";
+const base = (v: Viewer) =>
+  v.limited ? "/task-admin/" : (v.employee ? "/employee-portal" : "") + "/auction-houses/work/";
 const workPath = (v: Viewer, path: string) =>
-  !v.employee && path.startsWith("access/") ? "/settings/work/" + path : base(v) + path;
-const scope = (v: Viewer) => ["work-flow", v.employee ? "employee" : "manager", v.scope];
+  !v.limited &&
+  !v.employee &&
+  (path.startsWith("access/") || path === "roles" || path.startsWith("roles/"))
+    ? "/settings/work/" + path
+    : base(v) + path;
+const scope = (v: Viewer) => [
+  "work-flow",
+  v.limited ? "task-admin" : v.employee ? "employee" : "manager",
+  v.scope,
+];
+async function scoped<T>(v: Viewer, op: Promise<T>) {
+  try {
+    return await op;
+  } catch (error) {
+    if (error instanceof ApiClientError && error.status === 401) v.expire?.();
+    throw error;
+  }
+}
 export function useList<T>(v: Viewer, path: string) {
   return useQuery({
     queryKey: [...scope(v), path],
@@ -75,7 +108,8 @@ export function useList<T>(v: Viewer, path: string) {
     gcTime: 0,
     staleTime: 0,
     retry: false,
-    queryFn: ({ signal }) => apiFetch<T>(workPath(v, path), { signal }, v.token),
+    refetchInterval: v.limited && path === "summary" ? 60000 : false,
+    queryFn: ({ signal }) => scoped(v, apiFetch<T>(workPath(v, path), { signal }, v.token)),
   });
 }
 export function useWrite(v: Viewer, onSaved?: () => void) {
@@ -90,7 +124,14 @@ export function useWrite(v: Viewer, onSaved?: () => void) {
       body: unknown;
       method?: string;
     }) =>
-      apiFetch<{ id?: string }>(workPath(v, path), { method, body: JSON.stringify(body) }, v.token),
+      scoped(
+        v,
+        apiFetch<{ id?: string }>(
+          workPath(v, path),
+          { method, body: method === "DELETE" ? undefined : JSON.stringify(body) },
+          v.token,
+        ),
+      ),
     onSuccess: async () => {
       onSaved?.();
       await cache.invalidateQueries({ queryKey: scope(v) });
@@ -99,7 +140,10 @@ export function useWrite(v: Viewer, onSaved?: () => void) {
 }
 export async function downloadTest(v: Viewer, item: Test, file: Test["files"][number]) {
   save(
-    await apiFile(base(v) + "tests/" + item.id + "/files/" + file.id, undefined, v.token),
+    await scoped(
+      v,
+      apiFile(base(v) + "tests/" + item.id + "/files/" + file.id, undefined, v.token),
+    ),
     file.name,
   );
 }

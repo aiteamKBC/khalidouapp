@@ -10,9 +10,16 @@
    to approve points. The same person can hold both permissions. Enable the
    selected-manager policy. Self assignment and self approval have separate
    checkboxes. Both are off initially. Neither enables self bidding.
-3. A tester or product owner uses their employee sign-in and My tests.
-   They need no dashboard account. Select Test assigned revisions. Enable
-   mandatory testing on houses that need a test for every new delivery.
+3. For a task-only dashboard, open Task admin roles and create a reusable
+   role with requests, assigned tests or both. Notifications are optional.
+   Select the role for an active employee in a house and save Access.
+   They select Admin on the login page and use their employee email and
+   password. Their dashboard shows only assigned work and their own requests.
+   No separate admin account is created. Employee sign-in continues to work.
+   Existing dashboard admins keep their own permissions and cannot be assigned
+   a limited login. Remove the assignment to revoke access. Role edits and
+   password changes invalidate task sessions on their next request.
+   Enable mandatory testing on houses that need a test for every new delivery.
    Authorize more than one tester for absence cover. Use a restricted account
    to verify an existing manager has no unintended authority elsewhere.
 4. Employees open Work requests, choose a team, add the title and brief and

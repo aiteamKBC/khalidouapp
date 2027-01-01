@@ -8,7 +8,15 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class RoleDefinition(Strict):
+    name: str = Field(min_length=1, max_length=70)
+    propose: StrictBool
+    test: StrictBool
+    notices: StrictBool = True
+
+
 class Grant(Strict):
+    workspace_role_id: UUID | None = None
     employee_id: UUID
     role: str = Field(min_length=1, max_length=70)
     propose: StrictBool = False

@@ -61,7 +61,10 @@ export function mapUser(user: BackendUser): User {
   };
 }
 
-export async function login(email: string, password: string): Promise<AuthResponse> {
+export async function login(
+  email: string,
+  password: string,
+): Promise<AuthResponse | { workspace_token: string }> {
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(
     () =>
@@ -71,11 +74,15 @@ export async function login(email: string, password: string): Promise<AuthRespon
     ADMIN_LOGIN_TIMEOUT_MS,
   );
   try {
-    const tokens = await apiFetch<BackendLoginResponse>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-      signal: controller.signal,
-    });
+    const tokens = await apiFetch<BackendLoginResponse | { workspace_token: string }>(
+      "/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, password, allow_task_workspace: true }),
+        signal: controller.signal,
+      },
+    );
+    if ("workspace_token" in tokens) return tokens;
     const user =
       tokens.user ??
       (await apiFetch<BackendUser>("/auth/me", { signal: controller.signal }, tokens.access_token));

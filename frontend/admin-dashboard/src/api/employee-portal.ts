@@ -1,3 +1,4 @@
+import {setTaskSession} from "@/lib/workspace-session";
 import type { BreakAnchor } from "@/lib/break-rules";
 import { apiFetch, apiFetchWithMeta, withQuery } from "./client";
 import { mapWorkdayTimeline, type BackendWorkdayTimeline } from "./workday";
@@ -142,6 +143,7 @@ export function readEmployeeToken() {
 }
 
 export function saveEmployeeToken(token: string) {
+  setTaskSession();
   localStorage.removeItem(STORAGE_KEY);
   sessionStorage.setItem(STORAGE_KEY, token);
 }

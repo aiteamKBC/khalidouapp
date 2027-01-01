@@ -8,6 +8,18 @@ from app.database.base import Base
 from app.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 
+class WorkspaceRole(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Reusable limited administrator permissions, scoped to one organization."""
+    __tablename__ = "workspace_roles"
+    __table_args__ = (UniqueConstraint("company_id", "slug", name="uq_workspace_role_name"),)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    name: Mapped[str] = mapped_column(String(70))
+    slug: Mapped[str] = mapped_column(String(210))
+    propose: Mapped[bool] = mapped_column(Boolean)
+    test: Mapped[bool] = mapped_column(Boolean)
+    notices: Mapped[bool] = mapped_column(Boolean)
+
+
 class WorkGrant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "work_grants"
     __table_args__ = (
@@ -18,6 +30,7 @@ class WorkGrant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     house_id: Mapped[UUID] = mapped_column(ForeignKey("auction_houses.id", ondelete="CASCADE"))
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
     role: Mapped[str] = mapped_column(String(70))
+    workspace_role_id: Mapped[UUID | None] = mapped_column(ForeignKey("workspace_roles.id"), index=True)
     propose: Mapped[bool] = mapped_column(Boolean, default=False)
     test: Mapped[bool] = mapped_column(Boolean, default=False)
     triage: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -1,0 +1,171 @@
+.ta-shell {
+  min-height: 100dvh;
+  background: #f6f6fb;
+  color: #232039;
+  font-size: 14px;
+  padding-bottom: 48px;
+}
+.ta-bound {
+  width: min(948px, 92%);
+  margin-inline: auto;
+}
+.ta-shell header {
+  background: #282047;
+  color: white;
+}
+.ta-shell header .ta-bound,
+.ta-title,
+.ta-logo,
+.ta-roles,
+.ta-shell button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ta-shell header .ta-bound,
+.ta-title {
+  justify-content: space-between;
+  gap: 16px;
+}
+.ta-shell header .ta-bound {
+  min-height: 68px;
+}
+.ta-logo {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+.ta-logo img {
+  background: white;
+  padding: 3px;
+  border-radius: 9px;
+}
+.ta-logo span {
+  color: #dad4f6;
+  font-size: 13px;
+  font-weight: 500;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid #655c81;
+  letter-spacing: 0;
+}
+.ta-shell :is(header, .ta-title) button {
+  padding: 9px 13px;
+  border: 1px solid #e1deed;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.ta-shell header button {
+  border-color: #655c81;
+}
+.ta-shell button:focus-visible {
+  outline: 3px solid #9374fc;
+  outline-offset: 2px;
+}
+.ta-shell button:hover {
+  box-shadow: 0 2px 7px #36246718;
+}
+.ta-title {
+  margin: 34px auto 8px;
+}
+.ta-title h1 {
+  font-size: clamp(22px, 4vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+.ta-title p {
+  margin-top: 4px;
+  color: #534d67;
+  overflow-wrap: anywhere;
+}
+.ta-roles {
+  flex-wrap: wrap;
+  color: #5741b5;
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ta-shell nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+  margin: 26px auto 18px;
+}
+.ta-shell nav button,
+.ta-body.work-flow {
+  background: #fff;
+  border: 1px solid #e2dfef;
+  border-radius: 14px;
+  box-shadow: 0 3px 7px #28204706;
+}
+.ta-shell nav button {
+  padding: 16px;
+  gap: 14px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
+  text-align: left;
+}
+.ta-shell nav button[aria-pressed="true"] {
+  border-color: #6246cb;
+  box-shadow: inset 0 0 0 1px #6246cb;
+  background: #f0ebff;
+  color: #42289e;
+}
+.ta-shell small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: #625c77;
+  margin-top: 4px;
+}
+.ta-body.work-flow {
+  padding: clamp(14px, 3vw, 26px);
+  --wf-accent: #5740bd;
+}
+.ta-shell .work-flow .ta-item {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 14px;
+}
+.ta-shell svg {
+  flex-shrink: 0;
+}
+.wf-roles {
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.wf-roles summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.wf-roles[open] > :not(summary) {
+  margin-top: 14px;
+}
+@media (max-width: 600px) {
+  .ta-logo span {
+    display: none;
+  }
+  .ta-title {
+    margin-top: 20px;
+  }
+  .ta-shell nav {
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .ta-shell nav button {
+    padding: 10px 14px;
+  }
+  .ta-roles {
+    font-size: 12px;
+  }
+  .ta-title button {
+    padding: 7px;
+  }
+  .ta-shell .work-flow article {
+    padding: 10px;
+  }
+}
