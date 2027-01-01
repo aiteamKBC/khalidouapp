@@ -107,7 +107,10 @@ def post(
     if award.posted_at is not None or award.state != "active":
         raise _posted_already()
     parts = payouts(award, auction_shares.in_force(db, award.id), bonus_percent)
-    if admin.employee_id in parts:
+    from app.services.work_permissions import allowed, forbidden
+    if not allowed(db, admin, house, "approve"):
+        raise forbidden()
+    if admin.employee_id in parts and not allowed(db, admin, house, "approve_self"):
         raise ApiError(
             "OWN_WORK", "You are part of this work, so another manager has to accept it.", 403
         )

@@ -24,20 +24,31 @@ export function formatRelative(iso?: string): string {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
-export function formatClock(value?: string | null, timezone?: string | null, workDate?: string): string {
+export function formatClock(
+  value?: string | null,
+  timezone?: string | null,
+  workDate?: string,
+): string {
   if (!value) return "—";
   if (isTimeOfDay(value)) return formatTimeOfDay(value);
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  const nextDay = workDate && new Intl.DateTimeFormat("sv-SE", {
-    timeZone: timezone || undefined, day: "2-digit", month: "2-digit", year: "numeric",
-  }).format(date) > workDate;
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: timezone || undefined,
-  }).format(date) + (nextDay ? " (+1 day)" : "");
+  const nextDay =
+    workDate &&
+    new Intl.DateTimeFormat("sv-SE", {
+      timeZone: timezone || undefined,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(date) > workDate;
+  return (
+    new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZone: timezone || undefined,
+    }).format(date) + (nextDay ? " (+1 day)" : "")
+  );
 }
 
 export function formatSessionStatus(
@@ -180,7 +191,12 @@ export function isoDateToDisplay(value?: string | null): string {
   return date ? formatDisplayDate(date) : "";
 }
 
-export function trackingGap(end: string | undefined | null, start: string, zone: string, date: string) {
+export function trackingGap(
+  end: string | undefined | null,
+  start: string,
+  zone: string,
+  date: string,
+) {
   return end && Date.parse(end) < Date.parse(start)
     ? "No tracking " + formatClock(end, zone, date) + " – " + formatClock(start, zone, date)
     : "";

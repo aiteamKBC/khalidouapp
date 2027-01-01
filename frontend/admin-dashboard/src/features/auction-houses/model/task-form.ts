@@ -317,7 +317,7 @@ export function checkAssignment(
   const member = members.find((one) => one.id === draft.personId);
   const limit = member ? limitState(settings, member, member.id === holderId) : "ok";
   if (!member) errors.person = say("Choose who will do this task.", "اختر من سينفّذ هذه المهمة.");
-  else if (member.is_you) errors.person = OWN_WORK;
+  else if (member.is_you && !member.can_assign_self) errors.person = OWN_WORK;
   else if (limit === "block")
     errors.person = say(
       `${member.name} is at the open-task limit of this house. Choose someone else.`,

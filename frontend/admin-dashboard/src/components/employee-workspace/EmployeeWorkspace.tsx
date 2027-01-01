@@ -147,7 +147,15 @@ export default function EmployeeWorkspace({
     entryView === "request-task"
       ? { taskId: null, type: "ask" }
       : entryView === "house-work" || (!entryView && (entryTask || entry.has("column")))
-        ? { taskId: entryTask, type: undefined }
+        ? {
+            taskId: entryTask,
+            type:
+              entry.get("inbox") === "test"
+                ? "house_work_check"
+                : entry.get("inbox") === "request"
+                  ? "house_work_request"
+                  : undefined,
+          }
         : null,
   );
   useEffect(() => {
@@ -478,7 +486,8 @@ export default function EmployeeWorkspace({
                   </span>
                   {tab !== "fingerprints" && Number.isFinite(attendance.lateMinutes) && (
                     <span className="hidden items-center gap-1 rounded-full border border-ew-line bg-ew-card px-2 py-[3px] text-[11px] text-ew-muted sm:inline-flex">
-                      Tracker · {attendance.lateMinutes} min late after {attendance.graceMinutes} min grace
+                      Tracker · {attendance.lateMinutes} min late after {attendance.graceMinutes}{" "}
+                      min grace
                     </span>
                   )}
                 </div>

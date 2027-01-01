@@ -1,15 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { csvCell, trackingGap, formatClock, formatAttendanceStart, formatDurationSeconds, formatSessionStatus } from "./format.ts";
+import {
+  csvCell,
+  trackingGap,
+  formatClock,
+  formatAttendanceStart,
+  formatDurationSeconds,
+  formatSessionStatus,
+} from "./format.ts";
 
 test("a historical recovery never replaces today's attendance start", () => {
-  assert.equal(formatAttendanceStart(
-    "2026-11-25T07:32:27.126Z", "Africa/Cairo", true, "2026-08-04T08:40:22.692Z",
-  ), "9:32 AM");
-  assert.equal(formatAttendanceStart(
-    "2026-11-22T08:26:06.898Z", "Africa/Cairo", true, "2026-08-04T07:35:14.694Z",
-  ), "10:26 AM");
+  assert.equal(
+    formatAttendanceStart(
+      "2026-11-25T07:32:27.126Z",
+      "Africa/Cairo",
+      true,
+      "2026-08-04T08:40:22.692Z",
+    ),
+    "9:32 AM",
+  );
+  assert.equal(
+    formatAttendanceStart(
+      "2026-11-22T08:26:06.898Z",
+      "Africa/Cairo",
+      true,
+      "2026-08-04T07:35:14.694Z",
+    ),
+    "10:26 AM",
+  );
 });
 
 test("short recorded intervals remain visible instead of rounding to zero minutes", () => {
@@ -25,7 +44,6 @@ test("an open session is never presented as a morning sign-out", () => {
   assert.equal(formatSessionStatus(false, null, "Africa/Cairo"), "No sign-out recorded");
   assert.equal(formatSessionStatus(false, "2026-08-03T09:30:00Z", "UTC"), "Signed out 9:30 AM");
 });
-
 
 test("csvCell neutralizes spreadsheet formula injection (W10)", () => {
   assert.equal(csvCell("=1+1"), "'=1+1");

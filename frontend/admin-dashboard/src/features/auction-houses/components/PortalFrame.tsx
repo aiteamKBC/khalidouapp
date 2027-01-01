@@ -127,6 +127,13 @@ function Bell() {
   const [open, setOpen] = useState(false);
   const show = (notice: HouseNotice) => {
     void notices.read({ notice_id: notice.id });
+    if (notice.type === "house_work_request" || notice.type === "house_work_testing") {
+      void navigate({
+        to: "/auction-houses/requests",
+        hash: notice.type === "house_work_request" ? "requests" : "submissions",
+      });
+      return;
+    }
     const opens = noticeOpens(notice.type);
     if (opens === "strikes" || !notice.task_id)
       return void navigate({ to: "/auction-houses/strikes" });

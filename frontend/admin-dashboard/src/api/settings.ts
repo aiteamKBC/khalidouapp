@@ -49,14 +49,21 @@ export async function updateTrackingSettings(next: TrackingSettings): Promise<Tr
 }
 
 export type CapturePreference = {
-  enabled: boolean; revision: string | null; devices: number; confirmed: number; company_enabled: boolean;
+  enabled: boolean;
+  revision: string | null;
+  devices: number;
+  confirmed: number;
+  company_enabled: boolean;
 };
 export const capturePeople = (search: string, signal: AbortSignal) =>
   apiFetch<Array<{ id: string; name: string; code: string }>>(
-    "/settings/capture/people?search=" + encodeURIComponent(search), { signal });
+    "/settings/capture/people?search=" + encodeURIComponent(search),
+    { signal },
+  );
 export const getCapturePreference = (id: string, signal: AbortSignal) =>
   apiFetch<CapturePreference>("/settings/capture/" + id, { signal });
 export const setCapturePreference = (id: string, enabled: boolean, revision: string | null) =>
   apiFetch<CapturePreference>("/settings/capture/" + id, {
-    method: "PATCH", body: JSON.stringify({enabled, revision}),
+    method: "PATCH",
+    body: JSON.stringify({ enabled, revision }),
   });

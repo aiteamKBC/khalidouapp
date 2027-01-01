@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { EmployeePanel } from "@/features/auction-houses/flow/EmployeePanel";
+import { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
 import { managePortalHouses } from "@/features/auction-houses/api/portal-manager";
@@ -23,6 +24,7 @@ export default function HouseWork({
   /** For a house manager who has no dashboard account: what waits for them there. */
   manages?: { waiting: number } | null;
 }) {
+  const [tab, show] = useState("");
   const client = useMemo(() => portalClient(token), [token]);
   const { language, setLanguage } = useProfileLanguage();
   const navigate = useNavigate();
@@ -72,8 +74,9 @@ export default function HouseWork({
           ))}
         </div>
       </div>
+      <EmployeePanel token={token} tab={tab} show={show} />
       <div className="overflow-clip rounded-xl border border-ew-line">
-        <EmployeeAuctions client={client} lang={language} dark={dark} open={open} />
+        <EmployeeAuctions onInbox={show} client={client} lang={language} dark={dark} open={open} />
       </div>
     </div>
   );

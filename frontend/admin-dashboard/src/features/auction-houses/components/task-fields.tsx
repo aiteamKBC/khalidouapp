@@ -352,42 +352,44 @@ export function PersonField({
               id: member.id,
               name: member.name,
               face: <Face who={member} size={34} />,
-              disabled: at === "block" || member.is_you,
-              sub: member.is_you ? (
-                t(
-                  "This is you. Nobody gives work to themselves, so another manager or an admin has to do it.",
-                  "هذا حسابك. لا يُسند أحد العمل إلى نفسه، لذلك يتولى ذلك مدير آخر أو أحد المسؤولين.",
-                )
-              ) : (
-                <>
-                  {member.away && <strong>{t("On leave today · ", "في إجازة اليوم · ")}</strong>}
-                  {(member.workload?.open ?? member.open_tasks) === 0
-                    ? t("No open tasks", "لا مهام مفتوحة")
-                    : count(
-                        member.workload?.open ?? member.open_tasks,
-                        ["open task", "open tasks"],
-                        ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"],
-                      )}
-                  {member.workload && member.workload.sized > 0 && (
-                    <strong>
-                      {t(
-                        ` · Size ${member.workload.weight} across ${member.workload.sized} estimated`,
-                        ` · حجم ${member.workload.weight} لعدد ${member.workload.sized} بتقدير`,
-                      )}
-                    </strong>
-                  )}
-                  {member.id === holderId && t(", holds this task now", "، ينفّذ هذه المهمة الآن")}
-                  {member.banned &&
-                    t(
-                      ". Banned from bidding, but can be given work",
-                      ". محظور من التقديم ويمكن إسناد العمل إليه",
+              disabled: at === "block" || (member.is_you && !member.can_assign_self),
+              sub:
+                member.is_you && !member.can_assign_self ? (
+                  t(
+                    "This is you. Nobody gives work to themselves, so another manager or an admin has to do it.",
+                    "هذا حسابك. لا يُسند أحد العمل إلى نفسه، لذلك يتولى ذلك مدير آخر أو أحد المسؤولين.",
+                  )
+                ) : (
+                  <>
+                    {member.away && <strong>{t("On leave today · ", "في إجازة اليوم · ")}</strong>}
+                    {(member.workload?.open ?? member.open_tasks) === 0
+                      ? t("No open tasks", "لا مهام مفتوحة")
+                      : count(
+                          member.workload?.open ?? member.open_tasks,
+                          ["open task", "open tasks"],
+                          ["مهمة مفتوحة واحدة", "مهمتان مفتوحتان", "مهام مفتوحة", "مهمة مفتوحة"],
+                        )}
+                    {member.workload && member.workload.sized > 0 && (
+                      <strong>
+                        {t(
+                          ` · Size ${member.workload.weight} across ${member.workload.sized} estimated`,
+                          ` · حجم ${member.workload.weight} لعدد ${member.workload.sized} بتقدير`,
+                        )}
+                      </strong>
                     )}
-                </>
-              ),
+                    {member.id === holderId &&
+                      t(", holds this task now", "، ينفّذ هذه المهمة الآن")}
+                    {member.banned &&
+                      t(
+                        ". Banned from bidding, but can be given work",
+                        ". محظور من التقديم ويمكن إسناد العمل إليه",
+                      )}
+                  </>
+                ),
               badge: (
                 <>
                   {member.banned && <BannedBadge />}
-                  {at !== "ok" && !member.is_you && (
+                  {at !== "ok" && !(member.is_you && !member.can_assign_self) && (
                     <Badge tone={at === "block" ? "bad" : "warn"}>
                       {at === "block"
                         ? t("At the limit, cannot be chosen", "بلغ الحد ولا يمكن اختياره")

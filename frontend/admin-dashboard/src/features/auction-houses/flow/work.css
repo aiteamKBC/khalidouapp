@@ -1,0 +1,148 @@
+.work-flow {
+  --wf-line: color-mix(in srgb, currentColor 17%, transparent);
+  --wf-accent: #5c42cf;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-block: 12px;
+  color: inherit;
+}
+.work-flow :is(article, form, .wf-editor) {
+  border: 1px solid var(--wf-line);
+  padding: 16px;
+  border-radius: 12px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  background: color-mix(in srgb, currentColor 2%, transparent);
+}
+.work-flow :is(h3, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.work-flow h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.work-flow p {
+  opacity: 0.86;
+}
+.work-flow fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.work-flow label {
+  display: grid;
+  font-size: 13px;
+  font-weight: 550;
+  gap: 5px;
+}
+.work-flow :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 1px solid var(--wf-line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.work-flow :is(button:hover, a:hover) {
+  background: color-mix(in srgb, var(--wf-accent) 9%, transparent);
+}
+.work-flow :is(button.wf-primary, button[aria-expanded="true"]) {
+  color: white;
+  background: var(--wf-accent);
+  border-color: var(--wf-accent);
+}
+.work-flow button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.work-flow :is(input:not([type="checkbox"]), select, textarea) {
+  border: 1px solid var(--wf-line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  padding: 8px 10px;
+  width: 100%;
+  min-width: 0;
+}
+.work-flow option {
+  background: Canvas;
+  color: CanvasText;
+}
+.work-flow :focus-visible {
+  outline: 2px solid #8979fa;
+  outline-offset: 2px;
+}
+.work-flow .wf-actions,
+.work-flow .wf-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.work-flow .wf-title {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.work-flow .wf-title > span {
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wf-accent) 12%, transparent);
+  text-transform: capitalize;
+}
+.work-flow .wf-two {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.work-flow .wf-error {
+  color: #c24135;
+  font-weight: 600;
+}
+.work-flow .wf-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.work-flow input[type="checkbox"] {
+  accent-color: var(--wf-accent);
+  width: 17px;
+  height: 17px;
+}
+
+.work-flow .execution-modes button {
+  border-color: var(--wf-line);
+  color: inherit;
+  background: transparent;
+}
+.work-flow .execution-modes button[aria-pressed="true"] {
+  color: white;
+  background: var(--wf-accent);
+  border-color: var(--wf-accent);
+}
+.work-flow .execution-modes button[aria-pressed="true"]::before {
+  content: "✓";
+}

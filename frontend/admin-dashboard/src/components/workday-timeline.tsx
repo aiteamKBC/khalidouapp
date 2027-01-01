@@ -269,55 +269,68 @@ export function WorkdayActivityBar({
             interval.savedBreakCover,
             interval.paidRest,
           );
-          const style = interval.source === "not_arrived"
-            ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
-            : intervalStyles[displayType];
+          const style =
+            interval.source === "not_arrived"
+              ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
+              : intervalStyles[displayType];
           const Icon = style.icon;
           const showsTask =
             displayType === "worked" || displayType === "extra" || displayType === "break_work";
           const taskLabel = showsTask ? workLabel(interval, language) : undefined;
           const previousEnd = timeline.intervals[index - 1]?.endedAt;
-          const gap = trackingGap(previousEnd, interval.startedAt, timeline.timezone, timeline.date);
+          const gap = trackingGap(
+            previousEnd,
+            interval.startedAt,
+            timeline.timezone,
+            timeline.date,
+          );
           return (
             <Fragment key={interval.sessionId + ":" + interval.startedAt + ":" + index}>
-              {gap && <Tooltip>
+              {gap && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={0}
+                      role="img"
+                      aria-label={gap}
+                      className="h-full w-1 shrink-0 border-x border-background bg-foreground/60"
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent>{gap}</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
                 <TooltipTrigger asChild>
-                  <span tabIndex={0} role="img" aria-label={gap} className="h-full w-1 shrink-0 border-x border-background bg-foreground/60"/>
+                  <span
+                    tabIndex={0}
+                    aria-label={`${style.label}: ${formatDurationSeconds(interval.durationSeconds)}`}
+                    className={`${style.bar} h-full transition-opacity hover:opacity-75 focus-visible:opacity-75 focus-visible:outline-none`}
+                    style={{ width: `${(interval.durationSeconds / visibleSeconds) * 100}%` }}
+                  />
                 </TooltipTrigger>
-                <TooltipContent>{gap}</TooltipContent>
-              </Tooltip>}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  tabIndex={0}
-                  aria-label={`${style.label}: ${formatDurationSeconds(interval.durationSeconds)}`}
-                  className={`${style.bar} h-full transition-opacity hover:opacity-75 focus-visible:opacity-75 focus-visible:outline-none`}
-                  style={{ width: `${(interval.durationSeconds / visibleSeconds) * 100}%` }}
-                />
-              </TooltipTrigger>
-              <TooltipContent className="border bg-popover text-popover-foreground shadow-md">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 font-medium ${style.badge}`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {style.label}
-                </span>
-                <span className="mt-1.5 block font-mono">
-                  {formatClock(interval.startedAt, timeline.timezone, timeline.date)} –{" "}
-                  {interval.endedAt
-                    ? formatClock(interval.endedAt, timeline.timezone, timeline.date)
-                    : "Until now"}
-                  <strong className="ml-2">
-                    {formatDurationSeconds(interval.durationSeconds)}
-                  </strong>
-                </span>
-                {taskLabel && (
-                  <span className="mt-0.5 block max-w-64 truncate text-muted-foreground">
-                    {taskLabel}
+                <TooltipContent className="border bg-popover text-popover-foreground shadow-md">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 font-medium ${style.badge}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {style.label}
                   </span>
-                )}
-              </TooltipContent>
-            </Tooltip>
+                  <span className="mt-1.5 block font-mono">
+                    {formatClock(interval.startedAt, timeline.timezone, timeline.date)} –{" "}
+                    {interval.endedAt
+                      ? formatClock(interval.endedAt, timeline.timezone, timeline.date)
+                      : "Until now"}
+                    <strong className="ml-2">
+                      {formatDurationSeconds(interval.durationSeconds)}
+                    </strong>
+                  </span>
+                  {taskLabel && (
+                    <span className="mt-0.5 block max-w-64 truncate text-muted-foreground">
+                      {taskLabel}
+                    </span>
+                  )}
+                </TooltipContent>
+              </Tooltip>
             </Fragment>
           );
         })}
@@ -385,7 +398,12 @@ export function WorkdayTimeline({
         />
         <Metric
           label="Session"
-          value={formatSessionStatus(timeline.isRunning, timeline.lastEndedAt, timeline.timezone, timeline.date)}
+          value={formatSessionStatus(
+            timeline.isRunning,
+            timeline.lastEndedAt,
+            timeline.timezone,
+            timeline.date,
+          )}
         />
         <Metric label="Regular worked" value={formatDurationSeconds(regularWorkedSeconds)} />
         {overtimeSeconds > 0 && (
@@ -419,9 +437,10 @@ export function WorkdayTimeline({
             interval.savedBreakCover,
             interval.paidRest,
           );
-          const style = interval.source === "not_arrived"
-            ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
-            : intervalStyles[displayType];
+          const style =
+            interval.source === "not_arrived"
+              ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
+              : intervalStyles[displayType];
           const Icon = style.icon;
           return (
             <div
@@ -430,7 +449,9 @@ export function WorkdayTimeline({
             >
               <span className="font-mono text-xs">
                 {formatClock(interval.startedAt, timeline.timezone, timeline.date)} -{" "}
-                {interval.endedAt ? formatClock(interval.endedAt, timeline.timezone, timeline.date) : "Until now"}
+                {interval.endedAt
+                  ? formatClock(interval.endedAt, timeline.timezone, timeline.date)
+                  : "Until now"}
               </span>
               <span
                 className={`inline-flex w-fit items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${style.badge}`}

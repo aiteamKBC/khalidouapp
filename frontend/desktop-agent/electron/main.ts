@@ -8489,7 +8489,10 @@ async function openEmployeePortal(section?: string) {
     if (!context || !syncContextIsCurrent(context)) throw new Error("The employee account changed while opening the portal.");
     const portalUrl = new URL(employeePortalUrl());
     portalUrl.searchParams.set("handoff", handoffToken);
-    if (section && ["screenshots", "fingerprints", "assessments"].includes(section)) {
+    if (section === "work-tests" || section === "work-requests") {
+      portalUrl.searchParams.set("view", "house-work");
+      portalUrl.searchParams.set("inbox", section === "work-tests" ? "test" : "request");
+    } else if (section && ["screenshots", "fingerprints", "assessments"].includes(section)) {
       portalUrl.searchParams.set("view", section);
     }
     await shell.openExternal(portalUrl.toString());

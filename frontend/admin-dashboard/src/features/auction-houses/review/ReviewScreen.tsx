@@ -479,6 +479,22 @@ function Work({
           </p>
         )}
       </header>
+      {work.test_result && (
+        <Part title={t("Testing passed", "تم اجتياز الاختبار")}>
+          <strong dir="auto">{work.test_result.reviewer}</strong>
+          <p dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {work.test_result.note}
+          </p>
+        </Part>
+      )}
+      {work.awaiting_test && (
+        <p className="review-changed" role="status">
+          {t(
+            "Waiting for testing. Select testers in Requests → Testing.",
+            "بانتظار الاختبار. اختر المختبر من الطلبات ثم الاختبار.",
+          )}
+        </p>
+      )}
       {work.points === null && <Veil />}
       <Chain steps={work.chain} />
       <Part title={t("What was handed in", "ما تم تسليمه")}>

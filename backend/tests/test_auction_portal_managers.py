@@ -59,6 +59,7 @@ TEXT = "text/plain"
 
 # Every GET route of the managers. With an id: of one house, so another house's is not found.
 SCOPED = [
+    "/work/options/{house_id}",
     "/{house_id}/board",
     "/{house_id}/columns/c2",
     "/{house_id}/form",
@@ -91,6 +92,7 @@ SCOPED = [
     "/reviews/{task_id}/screenshots/{shot_id}/file",
 ]
 LISTS = [
+    "/work/houses", "/work/requests", "/work/submissions",
     "/status", "", "/directory", "/notices", "/requests", "/settings/catalogue", "/reviews", "/strikes",
     "/leaderboard", "/statistics", "/statistics/{employee_id}",
     "/task-brief", "/task-history", "/task-balance/{employee_id}",

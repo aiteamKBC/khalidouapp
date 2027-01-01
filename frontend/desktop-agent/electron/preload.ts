@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld("khaliduo", {
   declineTrackingStart: () =>
     ipcRenderer.invoke("agent:decline-tracking-start"),
   logout: () => ipcRenderer.invoke("agent:logout"),
-  openEmployeeDashboard: (section?: "screenshots" | "fingerprints") =>
+  openEmployeeDashboard: (section?: "screenshots" | "fingerprints" | "work-tests" | "work-requests") =>
     ipcRenderer.invoke("agent:open-employee-dashboard", section),
   getTaskNotifications: () => ipcRenderer.invoke("agent:get-task-notifications"),
   onTaskNotifications: (callback: (feed: unknown) => void) => {

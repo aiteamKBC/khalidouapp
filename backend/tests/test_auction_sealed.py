@@ -225,6 +225,12 @@ REVIEWS = [
 # "own" and "others" files are both tried. Withdrawing changes the answers, so it comes last.
 PORTAL_ONLY, AGENT_ONLY = "portal", "agent"
 WALK = [
+    ("GET", "/work/houses", None, PORTAL_ONLY),
+    ("GET", "/work/requests", None, PORTAL_ONLY),
+    ("POST", "/work/requests", {"json": {}}, PORTAL_ONLY),
+    ("GET", "/work/tests", None, PORTAL_ONLY),
+    ("GET", "/work/tests/{submission_id}/files/{file_id}", None, PORTAL_ONLY),
+    ("POST", "/work/tests/{submission_id}", {"json": {"result":"pass","note":"Check"}}, PORTAL_ONLY),
     ("GET", "/status", None, None),
     ("GET", "/work", None, None),
     ("GET", "/houses/{house_id}/columns/{column_id}", None, None),
@@ -562,6 +568,13 @@ REQUESTS = [
 ]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.
 DASHBOARD = [
+    ("GET", "/work/houses", None),
+    ("GET", "/work/options/{house_id}", None),
+    ("GET", "/work/requests", None),
+    ("POST", "/work/requests/{account_id}/publish", None),
+    ("POST", "/work/requests/{account_id}/reject", None),
+    ("GET", "/work/submissions", None),
+    ("POST", "/work/testers", None),
     ("GET", "/task-balance/{employee_id}", None),
     ("GET", "/task-history", None),
     ("GET", "/task-brief", None),

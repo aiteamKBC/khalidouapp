@@ -402,7 +402,8 @@ def _give(
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(
         db, admin, task, "assigned",
-        {"employee_id": str(employee.id), "points": number(body.points)},
+        {"employee_id": str(employee.id), "points": number(body.points),
+         **({"self_assigned":True} if admin.employee_id==employee.id else {})},
     )
     tell_assigned(db, admin, task, house, award, employee, values)
 
@@ -474,7 +475,7 @@ def create(
     auction_plans.check_create(body, values)
     version = auction_routines.begin(db, admin, task, house, body, values)
     if body.assignment is not None:
-        refuse_own(admin, body.assignment.employee_id)
+        refuse_own(db, admin, house, body.assignment.employee_id)
         check_direct(values)
     check_form(body, values, creating=True)
     check_new_files(values, len(uploads) + kept_files)
@@ -518,7 +519,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             "or for how many points.",
             403,
         )
-    refuse_own(admin, body.employee_id)
+    refuse_own(db, admin, house, body.employee_id)
     auction_viewers.refuse_bidder(db, admin, task)
     auction_viewers.refuse_veiled(db, admin, task)
     require_unfinished(task)

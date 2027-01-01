@@ -252,6 +252,9 @@ def _acceptors(
             if person_id is None or person_id not in crew
         }
 
+    if step.admin_user_id is None and house.restricted_review:
+        from app.services.work_permissions import recipients
+        return set(), recipients(db, house, "approve")
     if step.admin_user_id is not None:
         found = able({step.admin_user_id})
     else:
@@ -292,6 +295,8 @@ def tell_review_waiting(
             employee_ids=employee_ids,
             admin_ids=admin_ids,
         )
+    if house.restricted_review:
+        return
     # Someone told above is not told again: the key is the same.
     tell_many(
         db, task, kind=kind, key=key, title=title,

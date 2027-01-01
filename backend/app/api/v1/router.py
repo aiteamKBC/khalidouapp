@@ -27,6 +27,7 @@ from app.api.v1 import (
     auction_performance,
     auction_requests,
     auction_reviews,
+    work_flow,
     auction_routines,
     auction_rounds,
     auction_shares,
@@ -122,6 +123,10 @@ api_router.include_router(job_descriptions.agent_router)
 api_router.include_router(auction_requests.router)
 api_router.include_router(auction_requests.portal_router)
 api_router.include_router(auction_requests.agent_router)
+api_router.include_router(work_flow.router)
+api_router.include_router(work_flow.portal)
+api_router.include_router(work_flow.owner_settings)
+api_router.include_router(work_flow.integration)
 api_router.include_router(auction_reviews.router)
 api_router.include_router(auction_reviews.portal_router)
 api_router.include_router(auction_reviews.agent_router)

@@ -44,6 +44,8 @@ export default function WorkView({ dark, open = null }: { dark: boolean; open?: 
       {/* Kept as it was, so coming back finds the same screen. */}
       <div className="work-own" hidden={managing}>
         <div className="work-top" dir={language === "ar" ? "rtl" : "ltr"}>
+          <button type="button" className="work-manage" onClick={() => void host?.openEmployeeDashboard("work-requests")}>Work requests ↗</button>
+          <button type="button" className="work-manage" onClick={() => void host?.openEmployeeDashboard("work-tests")}>My tests ↗</button>
           {manages && (
             <button type="button" className="work-manage" lang={language} onClick={() => setManaging(true)}>
               {name}
@@ -57,7 +59,7 @@ export default function WorkView({ dark, open = null }: { dark: boolean; open?: 
           )}
           <LanguageToggle />
         </div>
-        {client && <EmployeeAuctions client={client} lang={language} dark={dark} open={open} address="hash" />}
+        {client && <EmployeeAuctions client={client} lang={language} dark={dark} open={open} onInbox={area => void host?.openEmployeeDashboard(area === "test" ? "work-tests" : "work-requests")} address="hash" />}
       </div>
     </section>
   );
