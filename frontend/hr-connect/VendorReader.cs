@@ -20,7 +20,7 @@ namespace Khaliduo.HR
 
         internal static bool IsRegistered()
         {
-            try { return DriverType() != null; }
+            try { return DriverType() != null || PrivateSdk.Present(); }
             catch (Exception) { return false; }
         }
 
@@ -107,10 +107,15 @@ namespace Khaliduo.HR
         {
             int step = 2;
             dynamic sdk = null;
+            PrivateSdk local = null;
             try
             {
                 var type = DriverType();
-                if (type == null) return 2;
+                if (type == null)
+                {
+                    local = PrivateSdk.Open();
+                    type = Type.GetTypeFromCLSID(new Guid("00853a19-BD51-419B-9269-2DABE57EB61F"), true);
+                }
                 var target = Terminal.Parse(Console.ReadLine() ?? "", "4370", Console.ReadLine() ?? "");
                 sdk = Activator.CreateInstance(type);
                 step = 4;
@@ -139,11 +144,15 @@ namespace Khaliduo.HR
             catch (Exception) { return step; }
             finally
             {
-                if (sdk != null)
+                try
                 {
-                    try { sdk.Disconnect(); } catch (Exception) { }
-                    Marshal.FinalReleaseComObject(sdk);
+                    if (sdk != null)
+                    {
+                        try { sdk.Disconnect(); } catch (Exception) { }
+                        Marshal.FinalReleaseComObject(sdk);
+                    }
                 }
+                finally { if (local != null) local.Dispose(); }
             }
         }
     }

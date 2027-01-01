@@ -58,6 +58,7 @@ namespace Khaliduo.HR
                 Protocol();
                 SupportCodes();
                 ModelLookups();
+                PrivateDriverChecks(args[0]);
                 CapabilityChecks(args[0]);
                 StalledDriverCheck(args[0]);
                 Loopback();
@@ -76,6 +77,25 @@ namespace Khaliduo.HR
                 Console.Error.WriteLine(e.StackTrace);
                 return 1;
             }
+        }
+
+        private static void PrivateDriverChecks(string folder)
+        {
+            var path = Path.Combine(folder, "sdk-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            try
+            {
+                Check(!PrivateSdk.ValidPackage(path), "empty driver folder");
+                string[] names = { "local.manifest", "zkemkeeper.dll", "zkemsdk.dll", "plcomms.dll",
+                    "commpro.dll", "comms.dll", "plcommpro.dll", "plrscagent.dll", "plrscomm.dll",
+                    "pltcpcomm.dll", "rscagent.dll", "rscomm.dll", "tcpcomm.dll", "usbcomm.dll" };
+                foreach (string file in names) File.WriteAllText(Path.Combine(path, file), "invalid");
+                Check(!PrivateSdk.ValidPackage(path), "tampered SDK files rejected");
+                File.WriteAllText(Path.Combine(path, "extra.dll"), "");
+                Check(!PrivateSdk.ValidPackage(path), "extra library rejected");
+            }
+            finally { Directory.Delete(path, true); }
+            Check(!PrivateSdk.ValidPackage(path), "missing driver folder");
         }
 
         private static void TraySmoke(string folder)

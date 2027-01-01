@@ -1,9 +1,21 @@
-# Khaliduo HR 1.0.1 · Build 13
+# Khaliduo HR 1.0.1 · Build 14
 
 Windows attendance connector for one MB20. The signed per-user add-on coexists with
 the employee tracker. It uses .NET Framework 4.8, WPF and the project's cached
 NSIS toolchain. There is no employee update, Windows service, account password,
 automatic employee matching, biometric template transfer or payroll effect in this release.
+
+## Local driver option
+
+The registered vendor driver takes precedence. On an authorized PC without
+that driver, an administrator can provision a private copy of the 32-bit
+ZKTeco 6.2.4.11 SDK and the matching COM manifest under
+`%LOCALAPPDATA%\KhaliduoHR\SDK-6.2.4.11`. Only the isolated reader
+loads those files. It checks the complete file set against the hashes
+in PrivateSdk.cs, rejects unexpected or altered files and holds read handles
+until disconnect. No SDK binaries are shipped with this application and no
+system registration is changed. Remove this local folder separately if the
+PC is retired.
 
 ## On the office PC
 
@@ -190,7 +202,7 @@ by choosing Try direct connection if the key is blank.
 
 ## Support codes
 
-The signed Windows file version is 1.0.1.13. Product version and optional
+The signed Windows file version is 1.0.1.14. Product version and optional
 receipt remain 1.0.1. Read the locally displayed code to support. No address,
 key, device identifiers or raw response are included in that code.
 
