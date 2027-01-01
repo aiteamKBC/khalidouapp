@@ -320,8 +320,15 @@ test("manage houses: only the houses open in there, no window, no file, and the 
   });
   const told = work().getByText("Links and files open only in the browser.");
   await expect(told).toBeVisible();
-  await work().locator(".manage-refused").getByRole("button", { name: "Close" }).click();
+  const dismiss = work().locator(".manage-refused").getByRole("button", { name: "Close" });
+  // Electron's guest has a separate input surface. A visible host button must also be outside it.
+  await expect.poll(() => dismiss.evaluate((button) => {
+    const view = button.closest(".manage-houses")!.querySelector("webview")!;
+    return button.getBoundingClientRect().bottom <= view.getBoundingClientRect().top;
+  })).toBe(true);
+  await dismiss.click();
   await expect(told).toHaveCount(0);
+  await expect(screens().locator("webview")).toBeVisible();
   await page.evaluate(() => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob(["invented"]));
