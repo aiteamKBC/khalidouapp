@@ -20,6 +20,7 @@ from app.models import (
     TerminalRosterPerson,
 )
 from app.services.audit import record_audit_log
+from app.services.terminal_leases import current_mode
 from app.services.permissions import has_capability
 from app.services.terminal_repeats import refresh_repeats
 
@@ -282,7 +283,7 @@ def ledger(
     return {
         "total": raw[0].total if raw else 0,
         "more": len(raw) > limit,
-        "mode": pair.mode if pair else "offline",
+        "mode": current_mode(pair) if pair else "offline",
         "last_seen": pair.last_seen.isoformat() if pair and pair.last_seen else None,
         "last_delivery_at": pair.last_delivery_at.isoformat()
         if pair and pair.last_delivery_at

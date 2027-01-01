@@ -58,6 +58,14 @@ class TerminalPair(UUIDPrimaryKeyMixin, Base):
     code_digest: Mapped[str | None] = mapped_column(String(128), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     active: Mapped[bool | None]
+    # Only the primary has active=True. A linked standby is neither a
+    # pending code nor a second primary (the existing unique key stays intact).
+    backup_for: Mapped[UUID | None] = mapped_column(index=True)
+    supports_lease: Mapped[bool] = mapped_column(server_default=false())
+    reader_id: Mapped[UUID | None]
+    lease_id: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    priority_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("admin_users.id"))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_delivery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
