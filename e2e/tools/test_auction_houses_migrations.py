@@ -70,6 +70,7 @@ REVISIONS = [
     "20270110_000108",  # per-employee capture decisions
     "20270111_000109",  # task intake and restricted review
     "20270112_000110",  # limited task admin roles
+    "20270113_000111",  # assignee plans and replacement invitations
 ]
 HEAD = REVISIONS[-1]
 

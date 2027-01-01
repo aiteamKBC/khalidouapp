@@ -44,7 +44,12 @@ export function initialBatch(
       size: d.points,
       points: d.points,
       lead: d.method === "direct" && directAllowed(form.settings) ? match.lead || "" : "",
-      mode: team ? "team" : d.execution === "either" ? "either" : "solo",
+      mode: team
+        ? "team"
+        : d.execution === "either" ||
+            (d.execution === "unspecified" && form.settings["helpers.allowed"] !== false)
+          ? "either"
+          : "solo",
       crew: match.crew,
       hint: [d.reason, d.lead, d.audience, d.reviewer, d.clarify].filter(Boolean).join(" · "),
     };
@@ -72,7 +77,6 @@ export function buildRow(row: BatchRow, form: TaskForm): CreateTaskBody | null {
     !auction &&
     (!directAllowed(settings) ||
       !eligible(row.lead) ||
-      row.mode === "either" ||
       (team &&
         (!complete(row.crew, row.lead, keep, max) ||
           row.crew.members.some((p) => !eligible(p.employee_id)))))

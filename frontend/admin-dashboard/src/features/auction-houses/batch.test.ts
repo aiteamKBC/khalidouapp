@@ -52,6 +52,11 @@ test("batch terms keep size, price, consent and creation tokens separate", () =>
     assignment: { employee_id: "c", points: 50 },
   });
   for (const size of [0, 1.1, 101]) assert.equal(buildRow({ ...one, size }, form), null);
+  assert.equal(buildRow({ ...one, mode: "either" }, form)?.execution_mode, "either");
+  assert.equal(
+    buildRow({ ...one, mode: "either" }, { ...form, settings: { "helpers.allowed": false } }),
+    null,
+  );
   assert.equal(buildRow({ ...one, mode: "team" }, form), null);
   assert.equal(buildRow({ ...one, lead: "me" }, form), null);
   assert.equal(buildRow(one, { ...form, settings: { "assignment.direct": false } }), null);

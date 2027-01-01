@@ -93,6 +93,8 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["GET", AUCTION],
     ["GET", `${AUCTION}/teammates\\?search=[a-zA-Z0-9%_.!~*'()-]{0,960}`],
     ["POST", `${AUCTION}/invitations/${ID}`],
+    ["POST", `${AUCTION}/invitations/${ID}/replace`],
+    ["POST", `/shares/${ID}/plan`],
     ["POST", `${AUCTION}/withdraw`],
     ["GET", `/place/${ID}`],
     ["GET", `/shares/${ID}`],
@@ -134,11 +136,33 @@ const within = (value: unknown, low: number, high: number): value is number =>
 
 const isVersion = (value: unknown): value is number => within(value, 1, 1_000_000) && Number.isInteger(value);
 
+function cleanCrew(team: unknown): NonNullable<AuctionBidFields["crew"]> | null {
+  if (!isRecord(team) || !Array.isArray(team.members) || !team.members.length || team.members.length > 20) return null;
+  const lead = words(team.lead_job, 500);
+  if (!lead?.trim()) return null;
+  const crew: NonNullable<AuctionBidFields["crew"]> = { lead_job: lead, members: [] };
+  for (const row of team.members as unknown[]) {
+    if (!isRecord(row) || !isId(row.employee_id) || !within(row.percent, 1, 99) || !Number.isInteger(row.percent)) return null;
+    const job = words(row.job, 500);
+    if (!job?.trim()) return null;
+    crew.members.push({ employee_id: row.employee_id, percent: row.percent, job });
+  }
+  return crew;
+}
+
 type Body = Record<string, unknown>;
 /** Answers about points and acceptance are rebuilt field by field: nothing else leaves here. */
 const BODIES: [RegExp, (body: Body) => Body | null][] = [
   [new RegExp(`^${AUCTION}/invitations/${ID}$`), ({ accept }) =>
     typeof accept === "boolean" ? { accept } : null],
+  [new RegExp(`^${AUCTION}/invitations/${ID}/replace$`), ({ replacement }) =>
+    replacement === null || isId(replacement) ? { replacement } : null],
+  [new RegExp(`^/shares/${ID}/plan$`), ({ version, points, crew }) => {
+    if (typeof version !== "string" || !/^[0-9a-f]{64}$/.test(version) ||
+      !within(points, 1, 100) || !Number.isInteger(points)) return null;
+    const team = crew === null ? null : cleanCrew(crew);
+    return crew !== null && !team ? null : { version, points, crew: team };
+  }],
   [new RegExp(`^/shares/${ID}/offers$`), ({ offers }) => {
     if (!Array.isArray(offers) || !offers.length || offers.length > 50) return null;
     const made: Body[] = [];
@@ -282,20 +306,8 @@ function checkPrice({ points, units, unit_points, take_fewer, parts }: Record<st
 export function checkAuctionBid(input: unknown): AuctionBid | null {
   if (!isRecord(input) || !isId(input.taskId) || !isRecord(input.bid)) return null;
   const price = checkPrice(input.bid);
-  let crew: AuctionBidFields["crew"];
-  if (input.bid.crew !== undefined) {
-    const team = input.bid.crew;
-    if (!isRecord(team) || !Array.isArray(team.members) || !team.members.length || team.members.length > 20) return null;
-    const lead = words(team.lead_job, 500);
-    if (!lead?.trim() || !within(input.bid.points, 1, 100) || !Number.isInteger(input.bid.points)) return null;
-    crew = { lead_job: lead, members: [] };
-    for (const row of team.members as unknown[]) {
-      if (!isRecord(row) || !isId(row.employee_id) || !within(row.percent, 1, 99) || !Number.isInteger(row.percent)) return null;
-      const job = words(row.job, 500);
-      if (!job?.trim()) return null;
-      crew.members.push({ employee_id: row.employee_id, percent: row.percent, job });
-    }
-  }
+  const crew = input.bid.crew === undefined ? undefined : cleanCrew(input.bid.crew);
+  if (crew === null || (crew && (!within(input.bid.points, 1, 100) || !Number.isInteger(input.bid.points)))) return null;
   const day = input.bid.proposed_deadline;
   if (!price || !isDate(day)) return null;
   const reason = words(input.bid.deadline_reason, 1000);

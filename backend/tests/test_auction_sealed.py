@@ -243,6 +243,8 @@ WALK = [
     ("GET", "/auctions", None, None),
     ("GET", "/auctions/{task_id}", None, None),
     ("GET", "/auctions/{task_id}/teammates", None, None),
+    ("POST", "/auctions/{task_id}/invitations/{invitation_id}/replace",
+     {"json": {"replacement": None}}, None),
     ("POST", "/auctions/{task_id}/invitations/{invitation_id}", {"json":{"accept":True}}, None),
     ("GET", "/auctions/{task_id}/attachments/{attachment_id}/file", None, None),
     ("GET", "/auctions/{task_id}/bid/files/{file_id}", None, None),
@@ -263,6 +265,8 @@ WALK = [
     ("POST", "/auctions/{task_id}/bid", {"files": bid_parts(1)}, None),
     # Shares, delivery, reviews and points (M3). Nobody bids through these, and refusals talk too.
     ("GET", "/shares/{task_id}", None, None),
+    ("POST", "/shares/{task_id}/plan",
+     {"json": {"version": "0" * 64, "points": 40, "crew": None}}, None),
     ("POST", "/shares/{task_id}/offers", {"json": {"offers": [SHARE]}}, None),
     ("DELETE", "/shares/{task_id}/offers/{employee_id}", None, None),
     ("GET", "/offers", None, None),

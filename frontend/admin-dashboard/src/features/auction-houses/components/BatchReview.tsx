@@ -143,7 +143,6 @@ export function BatchReview({
                 onChange={(e) =>
                   patch({
                     lead: e.target.value,
-                    mode: e.target.value !== "house" && row.mode === "either" ? "solo" : row.mode,
                   })
                 }
               >
@@ -203,7 +202,7 @@ export function BatchReview({
               )}
             </div>
             {(settings["helpers.allowed"] !== false || row.mode !== "solo") && (
-              <Modes flexible={open} value={row.mode} set={(mode) => patch({ mode })} />
+              <Modes flexible assignee={!open} value={row.mode} set={(mode) => patch({ mode })} />
             )}
             {!open && row.mode === "team" && (
               <SplitEditor

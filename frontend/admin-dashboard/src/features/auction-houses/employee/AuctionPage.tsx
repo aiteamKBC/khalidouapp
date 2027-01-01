@@ -1,4 +1,4 @@
-import { TeamReplies } from "./TeamBid";
+import { BidChanges, TeamReplies } from "./TeamBid";
 import { Breakdown } from "../kit/Execution";
 import type { ReactNode } from "react";
 import { useText } from "../kit/i18n";
@@ -164,6 +164,9 @@ export function AuctionPage({
                 <TeamReplies key={detail.task_id} lot={detail} client={client} refresh={onRetry} />
               ) : null}
               {detail.bid && <Breakdown team={detail} total={detail.bid.points} />}
+              {detail.bid && (
+                <BidChanges key={detail.task_id} lot={detail} client={client} refresh={onRetry} />
+              )}
               {!detail.invitations?.some((i) => i.state === "accepted") && slip}
             </div>
           </div>

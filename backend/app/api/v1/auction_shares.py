@@ -18,12 +18,13 @@ from app.core.responses import success_response
 from app.models import Employee
 from app.schemas.auction_houses import (
     AcceptShare,
+    LeadChoice,
     DecideShare,
     DeclineShare,
     SetShares,
     ShareOffers,
 )
-from app.services import auction_points, auction_share_views, auction_shares
+from app.services import auction_lead_choice, auction_points, auction_share_views, auction_shares
 from app.services.auction_task_views import manager_detail
 
 # ---- dashboard -----------------------------------------------------------------------
@@ -53,6 +54,17 @@ def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
 
     @routes.get("/shares/{task_id}")
     def board(task_id: UUID, db: Database, employee: Annotated[Employee, Depends(dependency)]):
+        return success_response(auction_share_views.board(db, employee, task_id))
+
+    @routes.post("/shares/{task_id}/plan")
+    def choose(
+        task_id: UUID,
+        body: LeadChoice,
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+    ):
+        auction_lead_choice.choose(db, employee, task_id, body)
+        db.commit()
         return success_response(auction_share_views.board(db, employee, task_id))
 
     @routes.post("/shares/{task_id}/offers")

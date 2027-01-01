@@ -136,6 +136,7 @@ class TaskAward(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "task_awards"
     quality_stars: Mapped[int | None] = mapped_column(Integer, nullable=True)
     team_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    lead_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     lead_job: Mapped[str | None] = mapped_column(String(500), nullable=True)
     __table_args__ = (
         CheckConstraint("agreed_points > 0", name="ck_task_award_points"),

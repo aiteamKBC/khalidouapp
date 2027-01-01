@@ -639,6 +639,15 @@ def invitees(db: Session, employee: Employee, task_id: UUID, search: str):
     return auction_plans.options(db, rnd, house, employee, search)
 
 
+def replace_invitation(
+    db: Session, employee: Employee, task_id: UUID, invitation_id: UUID, replacement: UUID | None
+):
+    _, _, house = _get(db, employee, task_id, invited(db, employee))
+    _lock(db, employee, task_id, house.id)
+    rnd, task, house = _get(db, employee, task_id, invited(db, employee))
+    auction_plans.replace_invitation(db, employee, task, house, rnd, invitation_id, replacement)
+
+
 def respond(db: Session, employee: Employee, task_id: UUID, invitation_id: UUID, accept: bool):
     _, _, house = _get(db, employee, task_id, invited(db, employee))
     _lock(db, employee, task_id, house.id)

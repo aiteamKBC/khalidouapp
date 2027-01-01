@@ -461,7 +461,9 @@ def accept(db: Session, employee: Employee, task_id: UUID, body: AcceptShare) ->
         refuse_unlinked_people(db, house, [employee.id])
     values = task_values(db, task)
     row.answered_at = datetime.now(UTC)
-    if values["helpers.manager_approves"] and not award.lead_job:
+    if values["helpers.manager_approves"] and (
+        not award.lead_job or (award.lead_confirmed and row.decided_by_admin_id is None)
+    ):
         row.state = APPROVAL
     else:
         _settle(db, row, line)

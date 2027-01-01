@@ -24,7 +24,7 @@ from app.models import (
     TaskAwardShare,
     TaskTicket,
 )
-from app.services import auction_houses, auction_settings, auction_shares
+from app.services import auction_lead_choice, auction_houses, auction_settings, auction_shares
 from app.services.auction_points import amounts, payouts
 from app.services.auction_round_common import in_utc
 from app.services.auction_scope import get_held_task, house_members
@@ -150,7 +150,19 @@ def board(db: Session, employee: Employee, task_id: UUID) -> dict[str, Any]:
         db, employee.company_id, employee_ids={employee.id, *lines, *member_ids}
     )
     fixed = award is None or auction_shares.handed_in(db, award.id)
+    choice = auction_lead_choice.available(task, award, employee, fixed)
     return {
+        **(
+            {
+                "choice": {
+                    "version": auction_lead_choice.revision(award, lines),
+                    "confirmed": award.lead_confirmed,
+                    "team": values["helpers.allowed"],
+                }
+            }
+            if choice
+            else {}
+        ),
         "task": _task(task),
         "house": badge(auction_houses.badges(db, [house])[house.id]),
         "shares": _shares(award, lines, people, viewer=employee, see_all=True)

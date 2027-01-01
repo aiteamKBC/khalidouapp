@@ -33,6 +33,7 @@ import {
 } from "../model/helper-shares";
 import { shareOf } from "../model/points";
 import type { EmployeeClient, Name, Person, ShareBoard, ShareLine } from "../model/types";
+import { LeadPlan } from "./LeadPlan";
 import { useQuietRefresh } from "./useQuietRefresh";
 import "./employee.css";
 
@@ -151,6 +152,33 @@ export function ShareWork({
         <Loading />
       ),
     );
+
+  if (board.choice) {
+    return frame(
+      <LeadPlan
+        key={board.choice.version}
+        board={board}
+        client={client}
+        refresh={load}
+        done={(team) => {
+          notify({
+            title: team
+              ? t("Team plan saved", "تم حفظ توزيع الفريق")
+              : t("Solo work confirmed", "تم تأكيد العمل الفردي"),
+            body: team
+              ? t("Check replies before hand-in.", "راجع ردود المشاركين قبل التسليم.")
+              : t(
+                  "Your points are reserved until final approval.",
+                  "تضاف نقاطك بعد الاعتماد النهائي.",
+                ),
+            house: board.house,
+          });
+          onChanged();
+          onBack();
+        }}
+      />,
+    );
+  }
 
   const { shares, rules } = board;
   const { edits, added } = draft;

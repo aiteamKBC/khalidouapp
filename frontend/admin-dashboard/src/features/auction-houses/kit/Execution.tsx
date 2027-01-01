@@ -15,21 +15,33 @@ export function Modes({
   value,
   set,
   flexible = false,
+  assignee = false,
+  soloLocked = false,
 }: {
   value: Execution;
   set: (mode: Execution) => void;
   flexible?: boolean;
+  assignee?: boolean;
+  soloLocked?: boolean;
 }) {
   const { t } = useText();
   return (
     <div className="execution-modes" role="group" aria-label={t("Execution", "طريقة التنفيذ")}>
       {(["solo", "team", ...(flexible ? ["either"] : [])] as Execution[]).map((mode) => (
-        <button key={mode} type="button" aria-pressed={mode === value} onClick={() => set(mode)}>
+        <button
+          key={mode}
+          type="button"
+          disabled={mode === "solo" && soloLocked}
+          aria-pressed={mode === value}
+          onClick={() => set(mode)}
+        >
           {mode === "team"
             ? t("Team", "فريق")
             : mode === "solo"
               ? t("Solo", "فردي")
-              : t("Either", "الاختيار للمتقدم")}
+              : assignee
+                ? t("Assignee decides", "يختار المسؤول")
+                : t("Either", "الاختيار للمتقدم")}
         </button>
       ))}
     </div>
@@ -45,8 +57,10 @@ export function SplitEditor({
   max,
   keep,
   filter,
+  locked,
   onName,
 }: {
+  locked?: ReadonlySet<string>;
   crew?: Crew;
   total: number;
   people: Option[];
@@ -77,6 +91,7 @@ export function SplitEditor({
       <input
         className="input"
         maxLength={500}
+        disabled={Boolean(locked?.size)}
         value={crew.lead_job}
         placeholder={t("Lead’s deliverable", "المطلوب من المسؤول")}
         aria-label={t("Lead’s deliverable", "المطلوب من المسؤول")}
@@ -112,6 +127,7 @@ export function SplitEditor({
           <select
             aria-label={t("Member", "المشارك") + " " + (i + 1)}
             className="input"
+            disabled={locked?.has(row.employee_id)}
             value={row.employee_id}
             onChange={(e) => {
               const sel = e.target;
@@ -138,6 +154,7 @@ export function SplitEditor({
           </select>
           <label>
             <input
+              disabled={locked?.has(row.employee_id)}
               aria-label={t("Share", "الحصة") + " " + (i + 1)}
               type="number"
               className="input"
@@ -165,6 +182,7 @@ export function SplitEditor({
           <button
             type="button"
             className="btn btn-quiet"
+            disabled={locked?.has(row.employee_id)}
             aria-label={t("Remove", "حذف") + " " + (i + 1)}
             onClick={() => set({ ...crew, members: members.filter((_, j) => j !== i) })}
           >
@@ -174,6 +192,7 @@ export function SplitEditor({
             dir="auto"
             className="input"
             maxLength={500}
+            disabled={locked?.has(row.employee_id)}
             value={row.job}
             aria-label={t("Deliverable", "المطلوب") + " " + (i + 1)}
             placeholder={t("Responsibility or deliverable", "الدور أو المطلوب")}

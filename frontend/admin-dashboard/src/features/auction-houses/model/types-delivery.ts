@@ -30,6 +30,7 @@ export type Shares<P extends MaybeHidden = number> = {
 };
 /** The winner's screen. */
 export type ShareBoard = {
+  choice?: { version: string; confirmed: boolean; team: boolean };
   task: { id: string; title: string; deadline: string | null };
   house: HouseBadge;
   shares: Shares;

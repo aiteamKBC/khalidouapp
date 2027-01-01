@@ -87,6 +87,10 @@ export function portalClient(token: string): EmployeeClient {
       ),
     teammates: (id, search) =>
       call<{ id: string; name: string }[]>(auction(id, "/teammates?search=" + part(search))),
+    replaceInvitation: (id, invite, replacement) =>
+      call<AuctionDetail>(auction(id, "/invitations/" + part(invite) + "/replace"), "POST", {
+        replacement,
+      }),
     respondToTeam: (id, invite, accept) =>
       call<AuctionDetail>(auction(id, "/invitations/" + part(invite)), "POST", { accept }),
     withdrawBid: (id) => call<AuctionDetail>(auction(id, "/withdraw"), "POST"),
@@ -125,6 +129,8 @@ export function portalClient(token: string): EmployeeClient {
     block: (id, reason, waiting_on) =>
       call<TaskDetail>(task(id, "/block"), "POST", { reason, waiting_on }),
     unblock: (id, note) => call<TaskDetail>(task(id, "/unblock"), "POST", { note: note ?? null }),
+    choosePlan: (id, version, points, crew) =>
+      call<ShareBoard>(shares(id, "/plan"), "POST", { version, points, crew }),
     shareBoard: (id) => call<ShareBoard>(shares(id)),
     offerShares: (id, offers) => call<ShareBoard>(shares(id, "/offers"), "POST", { offers }),
     dropOffer: (id, employeeId) =>

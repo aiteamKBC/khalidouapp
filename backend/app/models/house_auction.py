@@ -167,6 +167,7 @@ class BidParticipant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("state IN ('waiting','accepted','declined')", name="ck_bid_answer"),
         Index("ix_bid_participant_inbox", "employee_id", "state", "bid_id"),
     )
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     bid_id: Mapped[UUID] = mapped_column(ForeignKey("house_bids.id", ondelete="CASCADE"))
     employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"))
     percent: Mapped[int] = mapped_column(Integer)

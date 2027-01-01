@@ -336,6 +336,7 @@ def test_an_employee_of_another_company_or_house_reaches_nothing(h):
         own = {"offers": [{"employee_id": str(h.employees[key].id), "percent": 5}]}
         for method, path, body in (
             ("GET", f"/shares/{task_id}", None),
+            ("POST", f"/shares/{task_id}/plan", {"version": "0" * 64, "points": 40, "crew": None}),
             ("POST", f"/shares/{task_id}/offers", own),
             ("DELETE", f"/shares/{task_id}/offers/{h.employees['ana'].id}", None),
         ):

@@ -32,6 +32,7 @@ from app.models import (
     TaskMetricScore,
 )
 from app.services import (
+    auction_lead_choice,
     auction_delivery,
     auction_failure,
     auction_houses,
@@ -500,11 +501,12 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
     award = active_award(db, task.id)
     values = task_values(db, task)
     waiting = is_waiting(db, task, values)
-    can = permissions(
-        employee, task, values,
-        waiting=waiting,
-        handed_in=award is not None and auction_shares.handed_in(db, award.id),
-    )
+    fixed = award is not None and auction_shares.handed_in(db, award.id)
+    can = permissions(employee, task, values, waiting=waiting, handed_in=fixed)
+    if auction_lead_choice.available(task, award, employee, fixed):
+        can["share"] = True
+        can["choose_plan"] = True
+        can["plan_confirmed"] = award.lead_confirmed
     shares = auction_share_views.shares(db, task, award, viewer=employee, values=values)
     known = {employee.id, *_colleagues(db, task, award, shares)}
     since = _since(db, employee, task, award)

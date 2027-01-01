@@ -568,6 +568,7 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
 
         pending = set(db.scalars(select(BidParticipant.bid_id).where(
             BidParticipant.bid_id.in_([one.id for one in standing]),
+            BidParticipant.released_at.is_(None),
             BidParticipant.state != "accepted",
         )))
         if bid.id in pending:

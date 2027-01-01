@@ -6,7 +6,11 @@ export type Crew = { lead_job: string; members: Contribution[] };
 export type Answer = "waiting" | "accepted" | "declined";
 export type TeamView = {
   lead_job?: string;
-  participants?: (Omit<Contribution, "employee_id"> & { name: string; state: Answer })[];
+  participants?: (Omit<Contribution, "employee_id"> & {
+    name: string;
+    state: Answer;
+    invitation_id?: string;
+  })[];
 };
 export type Invite = {
   id: string;
