@@ -64,6 +64,12 @@ export type RoutineTotals = {
   tickets: number;
 };
 export type Routine = {
+  schedule?: {
+    frequency: "daily" | "weekly" | "monthly";
+    until: string;
+    next: string | null;
+    status: string | null;
+  };
   id: string;
   house: HouseBadge;
   name: Name;

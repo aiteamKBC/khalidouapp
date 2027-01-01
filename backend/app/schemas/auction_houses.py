@@ -402,11 +402,39 @@ class RoutineUpdate(Strict):
     active: bool | None = None
 
 
+Clock = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
+Target = Annotated[str, Field(pattern=r"^[ae]:[0-9a-f-]{36}$")]
+
+
+class Recurrence(Strict):
+    frequency: Literal["daily", "weekly", "monthly"]
+    until: date
+
+
+class AskExtension(Strict):
+    date_requested: date
+    time_requested: Clock | None = None
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class ResolveExtension(Strict):
+    request_id: UUID
+    approve: bool
+
+
+class CommentEdit(Strict):
+    body: str = Field(min_length=1, max_length=4000)
+    revision: int = Field(ge=0)
+
+
 class HouseTaskCreate(TaskFields):
     """Exactly one of ``assignment`` and ``auction``: given to a person, or published."""
 
     title: str = Field(min_length=1, max_length=255)
     creation_token: UUID | None = None
+    deadline_time: Clock | None = None
+    deliverable: Literal["file", "link", "checklist"] | None = None
+    repeat: Recurrence | None = None
     estimated_points: int | None = Field(default=None, ge=1, le=100, strict=True)
     execution_mode: Literal["solo", "team", "either"] | None = None
     crew: Crew | None = None
@@ -493,6 +521,8 @@ class HouseTaskUpdate(TaskFields):
     """Send only what changes."""
 
     title: str | None = Field(default=None, min_length=1, max_length=255)
+    deadline_time: Clock | None = None
+    seen_at: AwareDatetime | None = None
     # Why the deadline or the metrics of work somebody holds change.
     reason: str | None = Field(default=None, max_length=1000)
 
@@ -525,6 +555,7 @@ class MoveTask(Strict):
 
 
 class BlockTask(Strict):
+    waiting_on: Target | None = None
     reason: str = Field(min_length=1, max_length=1000)
 
 
@@ -549,6 +580,8 @@ class ChecklistChange(Strict):
 
 
 class CommentAdd(Strict):
+    reply_to: UUID | None = None
+    mention: Target | None = None
     body: str = Field(min_length=1, max_length=4000)
     # A manager's note while nobody has the work: show it to whoever gets the work next.
     for_worker: bool = False
@@ -670,6 +703,15 @@ class NoticesSeen(Strict):
         if sum((self.notice_id is not None, self.task_id is not None, self.all)) != 1:
             raise ValueError("Say which notices were read.")
         return self
+
+
+class WorkQuestion(Strict):
+    request_id: UUID
+    text: str = Field(min_length=2, max_length=500)
+
+
+class WorkIntent(Strict):
+    view: Literal["today", "blocked", "late", "capacity", "decide", "review", "week", "unknown"]
 
 
 class TaskDictation(Strict):

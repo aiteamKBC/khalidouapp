@@ -153,6 +153,8 @@ def remove_item(db: Session, actor: Actor, task_id: UUID, item_id: UUID) -> None
     items = _items(db, task)
     item = _item(items, item_id)
     _may_change_item(actor, can, item)
+    if task.deliverable == "checklist" and len(items) == 1:
+        raise ApiError("CHECKLIST_REQUIRED", "Keep the last required item.", 409)
     items.remove(item)
     for position, row in enumerate(items):  # no gaps, so a position is always a place in the list
         row.position = position
@@ -165,11 +167,16 @@ def remove_item(db: Session, actor: Actor, task_id: UUID, item_id: UUID) -> None
 
 
 def add_comment(
-    db: Session, actor: Actor, task_id: UUID, body: str, *, for_worker: bool = False
+    db: Session, actor: Actor, task_id: UUID, body: str, *, for_worker: bool = False,
+    reply_to: UUID | None = None, mention: str | None = None,
 ) -> None:
     task, house, values, _can = _open(db, actor, task_id, finished=True)
+    from app.services.auction_conversation import check_reply, notify
+
     by_admin = isinstance(actor, AdminUser)
+    check_reply(db, actor, task, reply_to)
     comment = TaskComment(
+        reply_to=reply_to, mention=mention,
         task_id=task.id,
         admin_user_id=actor.id if by_admin else None,
         employee_id=None if by_admin else actor.id,
@@ -205,6 +212,9 @@ def add_comment(
             employee_ids=auction_shares.in_force(db, award.id).keys() - {own},
         )
     db.flush()
+    if mention:
+        notify(db, task, actor, mention, "house_comment", str(comment.id),
+               ("You were mentioned", "تمت الإشارة إليك"))
 
 
 def add_attachment(
@@ -253,18 +263,22 @@ def _may_block(can: dict[str, bool]) -> None:
     )
 
 
-def block(db: Session, actor: Actor, task_id: UUID, reason: str) -> None:
+def block(db: Session, actor: Actor, task_id: UUID, reason: str, waiting_on: str | None = None) -> None:
+    from app.services.auction_conversation import notify
+
+    key = str(uuid4())
     task, house, values, can = _open(db, actor, task_id)
     _may_block(can)
     if isinstance(actor, AdminUser):
         mark_task_blocked(task, reason, admin=actor)
     else:
         mark_task_blocked(task, reason, employee=actor)
-    log(db, actor, task, "blocked", {"reason": reason})
+    task.waiting_on = waiting_on
+    log(db, actor, task, "blocked", {"reason": reason, **({"waiting_on": waiting_on} if waiting_on else {})})
     tell(
         db, task, house, actor, values["notifications.blocked"],
         kind="house_blocked",
-        key=str(uuid4()),
+        key=key,
         title=("Work blocked", "توقف العمل"),
         to_holder=(
             f"“{task.name}” was marked as blocked. Open it to read why.",
@@ -276,6 +290,9 @@ def block(db: Session, actor: Actor, task_id: UUID, reason: str) -> None:
         ),
     )
     db.flush()
+    if waiting_on:
+        notify(db, task, actor, waiting_on, "house_blocked", key,
+               ("Your help is needed", "المهمة في انتظارك"))
 
 
 def unblock(db: Session, actor: Actor, task_id: UUID, note: str | None) -> None:
@@ -284,6 +301,7 @@ def unblock(db: Session, actor: Actor, task_id: UUID, note: str | None) -> None:
     if task.blocked_reason is None:
         raise ApiError("NOT_BLOCKED", "This task is not blocked.", 409)
     task.blocked_reason = None
+    task.waiting_on = None
     task.block_resolution_note = note or None
     log(db, actor, task, "unblocked", {"note": note} if note else None)
     tell(

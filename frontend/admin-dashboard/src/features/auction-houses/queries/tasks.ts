@@ -56,6 +56,7 @@ export function useRememberTask() {
     for (const queryKey of [
       keys.board(task.house_id),
       [...keys.root, "brief"],
+      [...keys.root, "workday"],
       [...keys.root, "task-history"],
       keys.lists,
       keys.forms,
@@ -281,6 +282,9 @@ export function useSharedCalls(lang: "en" | "ar"): SharedTaskCalls {
       changeItem: spoken(calls.changeItem),
       removeItem: spoken(calls.removeItem),
       comment: spoken(calls.comment),
+      editComment: spoken(calls.editComment),
+      revisions: spoken(calls.revisions),
+      extension: spoken(calls.extension),
       attach: spoken(calls.attach),
       openFile: spoken(calls.openFile),
       block: spoken(calls.block),
@@ -352,9 +356,30 @@ export function usePublishBatch(houseId: string) {
         keys.lists,
         keys.forms,
         [...keys.root, "brief"],
+        [...keys.root, "workday"],
         [...keys.root, "task-history"],
       ])
         void cache.invalidateQueries({ queryKey });
     },
   });
+}
+
+export function useWorkday(
+  id: string,
+  view: import("../model/workday").View,
+  offset: number,
+  enabled: boolean,
+) {
+  const keys = useHouseKeys();
+  return useQuery({
+    queryKey: [...keys.root, "workday", id, view, offset],
+    queryFn: ({ signal }) => api.readWorkday(id, view, offset, signal),
+    enabled,
+    staleTime: 15000,
+    refetchInterval: enabled ? 60000 : false,
+    refetchIntervalInBackground: false,
+  });
+}
+export function useWorkQuestion(id: string) {
+  return useMutation({ mutationFn: (text: string) => api.askWorkday(id, text), retry: false });
 }

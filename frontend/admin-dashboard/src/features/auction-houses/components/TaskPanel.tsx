@@ -529,6 +529,8 @@ function EditForm({
   const { notify } = useAuction();
   const form = useTaskForm(house.id, task.id);
   const { attempt, refused, show, clear, refuse } = useRefusals();
+  const [clock, setClock] = useState(task.deadline_time ?? "");
+  const [seen] = useState(task.seen_at);
   if (!form.data)
     return form.isPending ? (
       <PanelWaiting />
@@ -536,7 +538,10 @@ function EditForm({
       <FailedWith error={form.error} onRetry={() => void form.refetch()} />
     );
   const { settings } = form.data;
-  const whyNeeded = changesTerms(updateBody(before, draft, settings), Boolean(task.holder));
+  const clockChanged = Boolean(draft.deadline) && clock !== (task.deadline_time ?? "");
+  const whyNeeded =
+    changesTerms(updateBody(before, draft, settings), Boolean(task.holder)) ||
+    (clockChanged && Boolean(task.holder));
   const problems = (): FormErrors => {
     const why = whyNeeded ? checkTermsReason(draft.why) : undefined;
     return { ...checkFields(draft, { settings, before }), ...(why && { why }) };
@@ -562,10 +567,13 @@ function EditForm({
       onSubmit={async () => {
         clear();
         if (Object.keys(problems()).length) return show();
-        const body = updateBody(before, draft, settings);
+        const body = {
+          ...updateBody(before, draft, settings),
+          ...(clockChanged && { deadline_time: clock || null }),
+        };
         if (!Object.keys(body).length) return back();
         try {
-          await save(whyNeeded ? { ...body, reason: draft.why.trim() } : body);
+          await save({ ...body, seen_at: seen, ...(whyNeeded && { reason: draft.why.trim() }) });
           notify({ title: t("Changes saved", "حُفظت التغييرات"), house });
           back();
         } catch (error) {
@@ -575,6 +583,17 @@ function EditForm({
       }}
     >
       {termsClosed(task.can) && <OwnTerms />}
+      {task.can.edit_terms && draft.deadline && settings["task_form.deadline"] !== "off" && (
+        <label>
+          {t("Time in Cairo", "الوقت بتوقيت القاهرة")}{" "}
+          <input
+            className="input"
+            type="time"
+            value={clock}
+            onChange={(e) => setClock(e.target.value)}
+          />
+        </label>
+      )}
       <TitleField {...shared} />
       <DescriptionField {...shared} />
       <LabelsField {...shared} />

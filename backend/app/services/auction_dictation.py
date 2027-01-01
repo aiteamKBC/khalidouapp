@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.models import AdminUser
-from app.schemas.auction_houses import TaskBatchSuggestion, TaskDictation, TaskSuggestion
+from app.schemas.auction_houses import TaskBatchSuggestion, TaskDictation, TaskSuggestion, WorkQuestion, WorkIntent
 from app.core.config import settings
 from app.models.house_auction import TaskDraftSlot
 from app.services.auction_scope import get_managed_house
@@ -110,7 +110,7 @@ def _request(prompt, text, today, schema, limit=1400):
         return schema.model_validate_json(content), amount
 
 
-def suggest(db: Session, admin: AdminUser, house_id: UUID, body: TaskDictation) -> dict:
+def suggest(db: Session, admin: AdminUser, house_id: UUID, body: TaskDictation | WorkQuestion) -> dict:
     check_house(get_managed_house(db, admin, house_id))
     if not settings.task_draft_key.get_secret_value():
         raise ApiError("DRAFT_UNAVAILABLE", "AI is not configured. Continue manually.", 503)
@@ -120,7 +120,16 @@ def suggest(db: Session, admin: AdminUser, house_id: UUID, body: TaskDictation) 
     company = admin.company_id
     slot = _reserve(db, company, body.request_id, today[:7])
     try:
-        draft, micros = (_batch if body.batch else _generate)(body.text, today)
+        if isinstance(body, WorkQuestion):
+            # Interpret intent only. The model never receives a roster, records or write tools.
+            draft, micros = _request(
+                "Classify this Arabic or English question. today = manager action, late = overdue, "
+                "review = submitted, decide = closed auctions, capacity = available people, "
+                "blocked = stalled work, week = weekly counts. Use unknown for all other requests.",
+                body.text, today, WorkIntent, 100,
+            )
+        else:
+            draft, micros = (_batch if body.batch else _generate)(body.text, today)
     except (httpx.HTTPError, ValidationError, KeyError, IndexError, ValueError, TypeError):
         raise ApiError(
             "DRAFT_UNAVAILABLE", "Keep your text and fill in the form or retry.", 503

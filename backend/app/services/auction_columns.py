@@ -205,6 +205,7 @@ def _light(db: Session, *scope: ColumnElement[bool]) -> Sequence[Any]:
             Task.labels,
             Task.priority,
             Task.deadline,
+            Task.deadline_time,
             Task.blocked_reason,
             Task.assignee_employee_id,
             Employee.name.label("holder"),

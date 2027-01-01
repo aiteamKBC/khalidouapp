@@ -151,7 +151,8 @@ export function BatchReview({
                 {directAllowed(settings) &&
                   people.map((p) => (
                     <option value={p.id} key={p.id}>
-                      {p.name} · {p.workload?.open ?? p.open_tasks} {t("open", "مفتوحة")}{" "}
+                      {p.name} {p.away && t("· On leave", "· في إجازة")} ·{" "}
+                      {p.workload?.open ?? p.open_tasks} {t("open", "مفتوحة")}{" "}
                       {assigned(p.id) > 0 &&
                         t(`+ ${assigned(p.id)} here`, `+ ${assigned(p.id)} هنا`)}
                     </option>
