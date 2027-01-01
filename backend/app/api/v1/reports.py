@@ -75,11 +75,28 @@ def summary(
     # charts, so the summary is filtered identically instead of company-wide (W9).
     if employee_id is not None:
         screenshots_query = screenshots_query.where(Screenshot.employee_id == employee_id)
-    if date_from is not None:
+    from app.services.activity_timeline import company_workday_rules
+    from app.services.workday_policy import capture_range_filter, local_range
+    from app.services.employee_archive import current_employee_clause
+    from app.models import Employee
+
+    rules = company_workday_rules(db, current_admin.company_id) if date_from or date_to else []
+    work_dates = rules and (not date_to or date_to.isoformat() >= rules[0]["effective_from"])
+    if work_dates:
+        people_query = scoped(select(Employee.id, Employee.timezone).where(
+            Employee.company_id == current_admin.company_id,
+            Employee.id == employee_id if employee_id else current_employee_clause()
+        ), Employee.id)
+        people = db.execute(people_query).all()
+        base = local_range(Screenshot.captured_at, Screenshot.employee_id, people, date_from, date_to)
+        screenshots_query = screenshots_query.where(capture_range_filter(
+            db, current_admin.company_id, date_from, date_to, people, base
+        ))
+    elif date_from is not None:
         screenshots_query = screenshots_query.where(
             Screenshot.captured_at >= datetime.combine(date_from, time.min, tzinfo=UTC)
         )
-    if date_to is not None:
+    if not work_dates and date_to is not None:
         screenshots_query = screenshots_query.where(
             Screenshot.captured_at
             < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC)

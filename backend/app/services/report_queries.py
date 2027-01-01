@@ -35,13 +35,28 @@ def employee_report_rows(
     date_from: date | None = None,
     date_to: date | None = None,
 ):
-    session_join = WorkSession.employee_id == Employee.id
-    if date_from is not None:
+    from app.services.activity_timeline import company_workday_rules
+    from app.services.workday_policy import boundary_allocations, local_range
+
+    session_join = and_(WorkSession.employee_id == Employee.id,
+                        WorkSession.company_id == current_admin.company_id)
+    edges = {}
+    rules = company_workday_rules(db, current_admin.company_id) if date_from or date_to else []
+    if rules and (not date_to or date_to.isoformat() >= rules[0]["effective_from"]):
+        scope = select(Employee.id, Employee.timezone).where(Employee.company_id == current_admin.company_id)
+        scope = scope.where(Employee.id == employee_id) if employee_id else scope.where(current_employee_clause())
+        people = db.execute(apply_employee_scope(scope, db, current_admin, Employee.id, team_id)).all()
+        edges = boundary_allocations(db, current_admin.company_id, people, date_from, date_to)
+    if edges:
+        session_join = and_(session_join,local_range(
+            WorkSession.started_at, WorkSession.employee_id, people, date_from, date_to
+        ))
+    elif date_from is not None:
         session_join = and_(
             session_join,
             WorkSession.started_at >= datetime.combine(date_from, time.min, tzinfo=UTC),
         )
-    if date_to is not None:
+    if not edges and date_to is not None:
         session_join = and_(
             session_join,
             WorkSession.started_at
@@ -65,6 +80,13 @@ def employee_report_rows(
         statement = statement.where(current_employee_clause())
     statement = apply_employee_scope(statement, db, current_admin, Employee.id, team_id)
     rows = db.execute(statement).all()
+    if edges:
+        # Internal transfers cancel. The start loses outgoing work and the end
+        # gains incoming work even for a 26th-to-25th reporting cycle.
+        rows = [(idx, name, email, max(0, int(seconds)
+                 + edges.get((idx, date_to), {}).get("received_seconds", 0)
+                 - edges.get((idx, date_from), {}).get("sent_seconds", 0)))
+                for idx, name, email, seconds in rows]
     idle_by_employee = accountable_idle_totals(
         db,
         company_id=current_admin.company_id,
