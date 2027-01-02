@@ -11,6 +11,7 @@ import {
   showsAuctionHouses,
   showsReviews,
 } from "./model/access.ts";
+import { houseIdentity } from "./model/house-identity.ts";
 import { houseFigures, managedBy, scopeHelps, summaryFigures } from "./model/house-list.ts";
 import { explain, isMissing } from "./model/messages.ts";
 import type { Manager } from "./model/types.ts";
@@ -163,6 +164,58 @@ test("the choice of houses appears only when it changes the list", () => {
   assert.equal(scopeHelps([other], "me"), false);
   // An employee record with the same id is not this dashboard account.
   assert.equal(managedBy({ managers: [{ ...admin("me"), kind: "employee" }] }, "me"), false);
+});
+
+const team = (name: string): HouseCard["teams"][number] => ({
+  id: name,
+  name,
+  arms: { color: "blue", shape: "bend" },
+  member_count: 1,
+});
+
+test("the company and all twelve disciplines have distinct card illustrations", () => {
+  assert.equal(houseIdentity(house("General", [], { everyone: true })), "general");
+  for (const [name, expected] of [
+    ["Creative Design Team", "design"],
+    ["AI Team", "ai"],
+    ["Currriculum Development", "curriculum"],
+    ["Quality Team", "quality"],
+    ["Enrollment Team", "enrollment"],
+    ["Accountant", "accounting"],
+    ["Business Analysis Team", "analysis"],
+    [" Coaches Team", "coaching"],
+    ["HR Team", "hr"],
+    ["Sales Team", "sales"],
+    ["Engagement Team", "engagement"],
+    ["Marketing Team", "marketing"],
+  ]) {
+    assert.equal(houseIdentity(house("Studio", [], { teams: [team(name)] })), expected);
+  }
+});
+
+test("the team takes precedence over a renamed house, with bilingual title fallback", () => {
+  const design = house("Quality", [], { teams: [team(" creative   DESIGN team ")] });
+  assert.equal(houseIdentity(design), "design");
+  const unknown = [team("Illustration")];
+  assert.equal(
+    houseIdentity(house("Curriculum Development", [], { teams: unknown })),
+    "curriculum",
+  );
+  assert.equal(
+    houseIdentity(
+      house("Studio", [], {
+        name: { en: "", ar: "فريق الذكاء الاصطناعي" },
+        teams: unknown,
+      }),
+    ),
+    "ai",
+  );
+});
+
+test("partnerships, missing teams and unrelated names keep the original shield", () => {
+  assert.equal(houseIdentity(house("AI", [])), undefined);
+  assert.equal(houseIdentity(house("Mail", [], { teams: [team("Retail Team")] })), undefined);
+  assert.equal(houseIdentity(house("AI", [], { teams: [team("AI"), team("HR")] })), undefined);
 });
 
 test("figures speak about work until an auction is open", () => {

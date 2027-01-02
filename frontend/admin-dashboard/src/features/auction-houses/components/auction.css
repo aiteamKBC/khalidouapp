@@ -1297,6 +1297,12 @@
   min-height: 262px;
 }
 
+/* Give the illustrated crest room without moving the clock below the pennant. */
+.ah .house-card .banner-cloth:has(> .house-emblem) {
+  padding-block: 14px 52px;
+  row-gap: 6px;
+}
+
 /* ---------- polish ---------- */
 /* Inside a form the words start where the reader does; only its headings and drawings are centred. */
 .ah .publish-form .form-card > .hint {
