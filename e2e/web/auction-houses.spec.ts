@@ -29,6 +29,54 @@ const closeRound = async (page: Page) => {
   await expect(page.getByText("Auction closed", { exact: true })).toBeVisible();
 };
 
+test("houses: dictation from the board keeps Arabic text after a microphone error without publishing", async ({ browser }) => {
+  const { page, context, assertClean } = await manager(browser, "mona");
+  try {
+    // Use the real document permissions, but never the runner's device or an external speech service.
+    await page.addInitScript(() => {
+      let attempts = 0;
+      Object.defineProperty(window, "SpeechRecognition", { value: class {
+        onstart!: () => void;
+        onresult!: (event: unknown) => void;
+        onerror!: (event: unknown) => void;
+        onend!: () => void;
+        start() {
+          this.onstart();
+          if (++attempts === 1) {
+            this.onresult({ resultIndex: 0, results: [{ 0: { transcript: "مراجعة تصميم الصفحة" }, isFinal: true }] });
+          } else {
+            this.onerror({ error: "not-allowed" });
+            this.onend();
+          }
+        }
+        stop() { this.onend(); }
+        abort() { this.onend(); }
+      }});
+    });
+    const board = `/auction-houses/${houses().design.id}`;
+    await page.goto(board);
+    await page.getByRole("link", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: /Voice & AI draft/ }).click();
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().includes("/auction-houses/")) writes.push(r.url());
+    });
+    const start = page.getByRole("button", { name: "Start dictation" });
+    const text = page.getByLabel("Task instructions");
+    await start.click();
+    await page.getByRole("button", { name: "Stop dictation" }).click();
+    await expect(text).toHaveValue("مراجعة تصميم الصفحة");
+    await start.click();
+    await expect(page.getByText(/Microphone access blocked/)).toBeVisible();
+    await expect(text).toHaveValue("مراجعة تصميم الصفحة");
+    await expect(page.getByRole("button", { name: "Generate draft" })).toBeEnabled();
+    expect(writes).toEqual([]);
+    assertClean("task dictation");
+  } finally {
+    await context.close();
+  }
+});
+
 test("houses: a published task takes one sealed bid each, and a dearer bid wins only with a reason", async ({ browser }) => {
   const title = named("Event poster");
   const mona = await manager(browser, "mona");

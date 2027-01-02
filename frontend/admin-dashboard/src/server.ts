@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { documentPermissions } from "./lib/document-permissions";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -9,13 +10,14 @@ type ServerEntry = {
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
-function withSecurityHeaders(response: Response): Response {
+function withSecurityHeaders(response: Response, path = ""): Response {
   const headers = new Headers(response.headers);
   headers.set("x-content-type-options", "nosniff");
   headers.set("x-frame-options", "DENY");
   headers.set("referrer-policy", "strict-origin-when-cross-origin");
-  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=()");
-  if ((headers.get("content-type") ?? "").includes("text/html")) {
+  const html = (headers.get("content-type") ?? "").includes("text/html");
+  headers.set("permissions-policy", documentPermissions(path, html, response.status));
+  if (html) {
     // HTML references hashed immutable assets, so browsers must revalidate the
     // document after a deployment instead of reopening an old application
     // bundle whose requests can remain stuck on a retired API process.
@@ -72,7 +74,10 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
+      return withSecurityHeaders(
+        await normalizeCatastrophicSsrResponse(response),
+        new URL(request.url).pathname,
+      );
     } catch (error) {
       console.error(error);
       return withSecurityHeaders(

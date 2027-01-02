@@ -34,7 +34,12 @@ export function HouseBoardPage({ houseId, taskId }: { houseId: string; taskId?: 
       resetScroll: false,
     });
   const newTask = (
-    <Link to="/auction-houses/$houseId/new" params={{ houseId }} className="btn btn-solid">
+    <Link
+      reloadDocument
+      to="/auction-houses/$houseId/new"
+      params={{ houseId }}
+      className="btn btn-solid"
+    >
       <Plus size={17} />
       {t("New task", "مهمة جديدة")}
     </Link>
