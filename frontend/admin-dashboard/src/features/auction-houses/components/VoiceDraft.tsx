@@ -1,23 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
+import { Mic, Square } from "lucide-react";
+import { useDraftDictation } from "./useDraftDictation";
+export type { Engine } from "./useDraftDictation";
 import { useText } from "../kit/i18n";
 import { useTaskSuggestion, useBatchSuggestion } from "../queries/tasks";
 import type { BatchSuggestion, Preview } from "../model/plan";
 import "../kit/execution.css";
 
-type Speech = {
-  lang: string;
-  continuous: boolean;
-  onresult: (event: {
-    resultIndex: number;
-    results: ArrayLike<{ 0: { transcript: string } }>;
-  }) => void;
-  onerror: () => void;
-  onend: () => void;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-export type Engine = new () => Speech;
 export function VoiceDraft({
   house,
   apply,
@@ -30,65 +19,14 @@ export function VoiceDraft({
   const { t } = useText();
   const [text, set] = useState("");
   const [lang, language] = useState("ar-EG");
-  const [listening, listen] = useState(false);
-  const [problem, failed] = useState(false);
   const [expanded, toggle] = useState(false);
   const [last, remember] = useState("");
-  const active = useRef<Speech | null>(null);
+  const { supported, listening, phase, record, cancel, message, problem, interim } =
+    useDraftDictation(lang, set);
   const query = useTaskSuggestion(house);
   const drafts = useBatchSuggestion(house);
   const draft = query.data;
   const pending = query.isPending || drafts.isPending;
-  const host =
-    typeof window === "undefined"
-      ? undefined
-      : (window as Window & { SpeechRecognition?: Engine; webkitSpeechRecognition?: Engine });
-  const Engine = host?.SpeechRecognition ?? host?.webkitSpeechRecognition;
-  useEffect(
-    () => () => {
-      const mic = active.current;
-      active.current = null;
-      mic?.abort();
-    },
-    [],
-  );
-  const record = () => {
-    if (active.current) {
-      active.current.stop();
-      return;
-    }
-    if (!Engine) return;
-    failed(false);
-    try {
-      const mic = new Engine();
-      active.current = mic;
-      mic.lang = lang;
-      mic.continuous = true;
-      mic.onresult = (e) => {
-        if (active.current !== mic) return;
-        const next = Array.from(e.results)
-          .slice(e.resultIndex)
-          .map((row) => row[0].transcript)
-          .join(" ");
-        set((old) => (old + " " + next).trim().slice(0, 2000));
-      };
-      mic.onerror = () => {
-        if (active.current === mic) failed(true);
-      };
-      mic.onend = () => {
-        if (active.current === mic) {
-          listen(false);
-          active.current = null;
-        }
-      };
-      mic.start();
-      listen(true);
-    } catch {
-      failed(true);
-      active.current = null;
-      listen(false);
-    }
-  };
   const same = last === text.trim();
   return (
     <section className="execution-plan">
@@ -98,7 +36,7 @@ export function VoiceDraft({
           className="btn btn-quiet"
           aria-expanded={expanded}
           onClick={() => {
-            if (expanded) active.current?.stop();
+            if (expanded) cancel();
             toggle(!expanded);
           }}
         >
@@ -114,7 +52,7 @@ export function VoiceDraft({
               "قد يعالج المتصفح الصوت أونلاين. يرسل النص أدناه فقط إلى OpenAI عند طلب المسودة. تجنب المعلومات الحساسة.",
             )}
           </small>
-          {Engine && (
+          {supported && (
             <div className="crew-head">
               <select
                 aria-label={t("Speech language", "لغة الإملاء")}
@@ -126,21 +64,28 @@ export function VoiceDraft({
                 <option value="ar-EG">العربية · مصر</option>
                 <option value="en-US">English</option>
               </select>
-              <button type="button" className="btn btn-quiet" disabled={pending} onClick={record}>
-                {listening
-                  ? t("Stop dictation", "وقف الإملاء")
-                  : t("Start dictation", "ابدأ الإملاء")}
+              <button
+                type="button"
+                className={listening ? "btn btn-quiet" : "btn btn-solid"}
+                disabled={pending || phase === "stopping" || (!listening && text.length >= 2000)}
+                aria-pressed={listening}
+                onClick={record}
+              >
+                {listening ? <Square size={16} aria-hidden /> : <Mic size={18} aria-hidden />}
+                {phase === "stopping"
+                  ? t("Finishing…", "جار إنهاء الإملاء…")
+                  : listening
+                    ? t("Stop dictation", "وقف الإملاء")
+                    : t("Start dictation", "ابدأ الإملاء")}
               </button>
             </div>
           )}
-          {(!Engine || problem) && (
-            <small role="status">
-              {t(
-                "Type or use your keyboard’s dictation instead.",
-                "اكتب أو استخدم الإملاء من لوحة المفاتيح.",
-              )}
-            </small>
+          {message && (
+            <div role={problem ? "alert" : "status"} className={problem ? "crew-bad" : undefined}>
+              {message}
+            </div>
           )}
+          {interim && <small dir="auto">{interim}</small>}
           <textarea
             className="input"
             rows={4}

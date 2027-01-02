@@ -77,7 +77,12 @@ export function RoutinesPage({ houseId }: { houseId: string }) {
           art="banners"
           title={t("No routine tasks yet", "لا توجد مهام متكررة بعد")}
           action={
-            <Link to="/auction-houses/$houseId/new" params={{ houseId }} className="btn btn-solid">
+            <Link
+              reloadDocument
+              to="/auction-houses/$houseId/new"
+              params={{ houseId }}
+              className="btn btn-solid"
+            >
               <Plus size={17} />
               {t("New task", "مهمة جديدة")}
             </Link>
