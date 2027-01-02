@@ -285,7 +285,11 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             Kent Consultancy
           </div>
         </div>
-        {!onNavigate && <AdminLanguageButton className="ms-auto text-white" />}
+        {!onNavigate && (
+          <div className="asm-lang ms-auto shrink-0">
+            <AdminLanguageButton className="text-white" />
+          </div>
+        )}
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
