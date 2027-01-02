@@ -888,7 +888,23 @@ def employee_assessments(db: Session, access: AssessmentAccess, employee_id: UUI
                 .limit(50)
             )
         ]
+        _add_pause_time(db, company, data)
     return data
+
+
+def _add_pause_time(db: Session, company: UUID, data: dict) -> None:
+    """HR: screenshot-pause seconds used on each unfinished check-in (one query)."""
+    from app.services import assessment_survey
+
+    unfinished = {
+        row["id"]
+        for row in data["open_assessments"]
+        if row["status"] in {"assigned", "in_progress"}
+    }
+    used = assessment_survey.pause_seconds_used(db, company, [UUID(value) for value in unfinished])
+    for row in data["assessments"]:
+        if row["track"] == "open" and row["attempt_id"] in unfinished:
+            row["pause_seconds_used"] = used.get(UUID(row["attempt_id"]), 0)
 
 
 def _person_rows(db: Session, access: AssessmentAccess, employee: Employee) -> list[dict]:

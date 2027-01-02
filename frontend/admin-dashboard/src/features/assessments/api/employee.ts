@@ -7,15 +7,16 @@ import type {
   MyResults,
   PlanLanguage,
 } from "../model/contracts";
-import type {
-  CapturePause,
-  CapturePauseReason,
-  EmployeePlan,
-  ExamRequestCreate,
-  OpenOverviewView,
-  PageMetaView,
-  SurveyFormView,
-  SurveySubmit,
+import {
+  capturePauseBody,
+  type CapturePause,
+  type CapturePauseReason,
+  type EmployeePlan,
+  type ExamRequestCreate,
+  type OpenOverviewView,
+  type PageMetaView,
+  type SurveyFormView,
+  type SurveySubmit,
 } from "../model/employeeAssessments";
 import { apiFetch, apiFetchWithMeta, jsonBody, withQuery } from "./http";
 import { apiImageFile } from "@/api/client";
@@ -87,8 +88,17 @@ export const employeeSurveyFigure = (token: string, assetId: string, signal?: Ab
 export const employeeSurveySubmit = (token: string, body: SurveySubmit) =>
   apiFetch<{ answered: true }>(`${BASE}/survey/current/responses`, jsonBody("POST", body), token);
 
-export const employeeCapturePause = (token: string, reason: CapturePauseReason) =>
-  apiFetch<CapturePause>(`${BASE}/capture-pause`, jsonBody("POST", { reason }), token);
+/** `assignmentId` names the check-in on screen: each has its own pause allowance. */
+export const employeeCapturePause = (
+  token: string,
+  reason: CapturePauseReason,
+  assignmentId?: string,
+) =>
+  apiFetch<CapturePause>(
+    `${BASE}/capture-pause`,
+    jsonBody("POST", capturePauseBody(reason, assignmentId)),
+    token,
+  );
 
 export const employeeCapturePauseStatus = (token: string, reason: CapturePauseReason) =>
   apiFetch<CapturePause>(`${BASE}/capture-pause?reason=${encodeURIComponent(reason)}`, {}, token);

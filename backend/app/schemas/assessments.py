@@ -179,6 +179,9 @@ class SurveySubmit(HciInput):
 
 class CapturePauseInput(HciInput):
     reason: Literal["survey", "wellbeing"]
+    # The check-in on screen: each one has its own pause allowance. Pages
+    # loaded before this field existed do not send it.
+    assignment_id: UUID | None = None
 
 
 class OpenRollout(HciInput):

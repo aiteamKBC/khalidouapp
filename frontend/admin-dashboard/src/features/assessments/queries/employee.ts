@@ -248,6 +248,7 @@ export function usePlanLanguage(token: string) {
 export function useCapturePause(
   token: string,
   reason: CapturePauseReason | null,
+  assignmentId?: string,
 ): { gate: CapturePauseGate; capSeconds: number | null } {
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -278,7 +279,7 @@ export function useCapturePause(
     const onScreen = () => mayRenewPause(document.visibilityState, document.hasFocus());
     const pause = () => {
       if (!active || limited || !onScreen()) return;
-      void api.employeeCapturePause(tokenRef.current, reason).then(apply, failed);
+      void api.employeeCapturePause(tokenRef.current, reason, assignmentId).then(apply, failed);
     };
     const resume = (keepalive: boolean) =>
       void api.employeeCaptureResume(tokenRef.current, keepalive).catch(() => undefined);
@@ -315,6 +316,6 @@ export function useCapturePause(
       window.removeEventListener("pageshow", onShow);
       resume(false);
     };
-  }, [reason, token]);
+  }, [reason, token, assignmentId]);
   return { gate: capturePauseGate(reason, state), capSeconds };
 }

@@ -147,7 +147,7 @@ export const en = {
   pauseLimitTitle: "The questions are hidden now",
   pauseLimitBody: (minutes: number | null) =>
     `Screenshots can be paused for ${minutes ? `${minutes} minutes` : "a limited time"} in total for this, and that time is used up.`,
-  pauseSavedPlayer: "Answers already saved are kept.",
+  pauseSavedPlayer: "Answers already saved are kept. Ask HR for more time to finish.",
 
   // staff survey
   surveyTitle: "Monthly staff survey",
