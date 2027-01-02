@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { CalendarDays, Clock3, Fingerprint, Layers, Monitor, ListFilter } from "lucide-react";
 import { dayText } from "../model/personal";
@@ -23,8 +24,9 @@ export function SourcePicker({
   select: (mode: Mode) => void;
   personal?: boolean;
 }) {
+  const tx = useAdminText();
   return (
-    <div className="ao-switch" role="group" aria-label="Attendance source">
+    <div className="ao-switch" role="group" aria-label={tx("Attendance source")}>
       {(
         [
           ["overview", personal ? "Compare" : "Overview", Layers],
@@ -34,7 +36,7 @@ export function SourcePicker({
       ).map(([id, label, Icon]) => (
         <button key={id} type="button" aria-pressed={value === id} onClick={() => select(id)}>
           <Icon size={18} aria-hidden />
-          {label}
+          {tx.label(label)}
         </button>
       ))}
     </div>
@@ -42,24 +44,26 @@ export function SourcePicker({
 }
 
 export function ArrivalStatus({ day }: { day: Observation }) {
+  const tx = useAdminText();
   const a = day.arrival;
   const state = a?.status ?? (day.status === "future" ? "Upcoming" : "Unavailable");
   return (
     <span className="ao-state" data-state={state}>
-      {state}
+      {tx.label(state)}
       {a?.late ? " +" + exact(a.late) : ""}
     </span>
   );
 }
 
 export function TodayComparison({ day }: { day: Observation }) {
+  const tx = useAdminText();
   const a = day.arrival;
   return (
-    <section aria-label="Today" className="ao-today">
+    <section aria-label={tx("Today")} className="ao-today">
       <div>
         <span>
           <Fingerprint size={18} />
-          First punch today
+          {tx("First punch today")}
         </span>
         <strong>{a?.times[0] ?? "—"}</strong>
         <ArrivalStatus day={day} />
@@ -67,29 +71,29 @@ export function TodayComparison({ day }: { day: Observation }) {
       <div>
         <span>
           <Monitor size={18} />
-          Tracker start
+          {tx("Tracker start")}
         </span>
         <strong>{day.first?.slice(11, 19) ?? "—"}</strong>
         <span>
-          {labels[day.status][1]}
+          {tx.label(labels[day.status][1])}
           {day.status === "late" ? " +" + exact(day.late) : ""}
         </span>
       </div>
       <div>
         <span>
           <Clock3 size={18} />
-          Start gap
+          {tx("Start gap")}
         </span>
         <strong>{gapText(day)}</strong>
-        <span>Tracker minus punch</span>
+        <span>{tx("Tracker minus punch")}</span>
       </div>
       <div>
         <span>
           <CalendarDays size={18} />
-          Worked
+          {tx("Worked")}
         </span>
         <strong>{duration(day.worked)}</strong>
-        <span>Tracker hours</span>
+        <span>{tx("Tracker hours")}</span>
       </div>
     </section>
   );
@@ -119,6 +123,7 @@ export function AttendanceDays({
   onDay,
   personal,
 }: Props) {
+  const tx = useAdminText();
   const [filter, set] = useState<Focus>(initial);
   const totals = overview(days, today);
   const filtered = days
@@ -133,7 +138,7 @@ export function AttendanceDays({
     : ["all", "punched", "arrival", "tracker", "check"];
   return (
     <div className="ao-detail">
-      <div role="group" aria-label="Filter attendance days" className="ao-options">
+      <div role="group" aria-label={tx("Filter attendance days")} className="ao-options">
         {options.map((key) => (
           <button
             type="button"
@@ -141,7 +146,7 @@ export function AttendanceDays({
             aria-pressed={key === filter}
             onClick={() => set(key === filter ? "all" : key)}
           >
-            <span>{titles[key]}</span>
+            <span>{tx.label(titles[key])}</span>
             <strong>
               {key === "all"
                 ? days.length
@@ -156,14 +161,14 @@ export function AttendanceDays({
       </div>
       <p className="ao-caption" role="status">
         <ListFilter size={16} aria-hidden />
-        {titles[filter]} · {filtered.length} of {days.length} days · Late time is after grace
-        (h:mm:ss).
+        {tx.label(titles[filter])} · {filtered.length} {tx("of")} {days.length}{" "}
+        {tx("days · Late time is after grace (h:mm:ss).")}
       </p>
       {filtered.length === 0 ? (
         <p className="ao-empty">
-          No dates match.{" "}
+          {tx("No dates match.")}{" "}
           <button type="button" onClick={() => set("all")}>
-            Show all days
+            {tx("Show all days")}
           </button>
         </p>
       ) : (
@@ -181,48 +186,60 @@ export function AttendanceDays({
                       ? "Shift " + a.shift + " · " + a.grace + " min grace"
                       : day.start && !fingerprints
                         ? "Tracker shift " + day.start.slice(11, 16)
-                        : "No fixed start"}
+                        : tx("No fixed start")}
                   </span>
                   {onDay &&
                     day.status !== "future" &&
                     day.status !== "outside" &&
                     (!personal || times.length > 0) && (
                       <button type="button" onClick={() => onDay(day.date)}>
-                        {personal ? "See punches" : "Tracker details"}
+                        {personal ? tx("See punches") : tx("Tracker details")}
                       </button>
                     )}
                 </div>
                 <div>
-                  <span>First punch · Cairo</span>
+                  <span>{tx("First punch · Cairo")}</span>
                   <b>{times[0] ?? "—"}</b>
                   <ArrivalStatus day={day} />
-                  {!!a?.raw && <span>Raw late {exact(a.raw)}</span>}
+                  {!!a?.raw && (
+                    <span>
+                      {tx("Raw late")} {exact(a.raw)}
+                    </span>
+                  )}
                 </div>
                 <div>
-                  <span>Middle punches · {times.length} total</span>
+                  <span>
+                    {tx("Middle punches ·")} {times.length} {tx("total")}
+                  </span>
                   <b>{times.slice(1, -1).join(" · ") || "—"}</b>
                   <span>
-                    Last punch <b>{times.length > 1 ? times.at(-1) : "—"}</b>
+                    {tx("Last punch")} <b>{times.length > 1 ? times.at(-1) : "—"}</b>
                   </span>
                 </div>
                 {!fingerprints && (
                   <>
                     <div>
                       <span>
-                        Tracker start
+                        {tx("Tracker start")}
                         {day.zone && day.zone !== "Africa/Cairo" ? " · " + day.zone : ""}
                       </span>
                       <b>{day.first?.slice(11, 19) ?? "—"}</b>
                       <span className="ao-state" data-state={labels[day.status][1]}>
-                        {labels[day.status][1]}
+                        {tx.label(labels[day.status][1])}
                         {day.status === "late" ? " +" + exact(day.late) : ""}
                       </span>
-                      {!!day.raw && <span>Raw late {exact(day.raw)}</span>}
+                      {!!day.raw && (
+                        <span>
+                          {tx("Raw late")} {exact(day.raw)}
+                        </span>
+                      )}
                     </div>
                     <div>
-                      <span>Worked · h:mm</span>
+                      <span>{tx("Worked · h:mm")}</span>
                       <b>{duration(day.worked)}</b>
-                      <span>Gap {gapText(day)}</span>
+                      <span>
+                        {tx("Gap")} {gapText(day)}
+                      </span>
                       {flags.map((key) => (
                         <span key={key} className="ao-flag">
                           {reasons[key]}
@@ -237,10 +254,12 @@ export function AttendanceDays({
         </ol>
       )}
       <p className="ao-caption">
-        Middle punches may mark breaks. The last punch does not confirm checkout.{" "}
+        {tx("Middle punches may mark breaks. The last punch does not confirm checkout.")}{" "}
         {fingerprints
           ? ""
-          : "The gap compares the tracker start to the first punch on the same Cairo day. It does not affect pay."}
+          : tx(
+              "The gap compares the tracker start to the first punch on the same Cairo day. It does not affect pay.",
+            )}
       </p>
     </div>
   );

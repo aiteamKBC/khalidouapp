@@ -73,11 +73,7 @@ export function EmployeesPage({
   const tt = pickAdminStrings(language, tableEn, tableAr);
   const isHr = has(access, "assessments.results.all");
   return (
-    <AssessmentsPage
-      translated
-      title={t.title}
-      description={isHr ? t.descriptionHr : t.descriptionLeader}
-    >
+    <AssessmentsPage title={t.title} description={isHr ? t.descriptionHr : t.descriptionLeader}>
       <EmployeesList
         t={t}
         tr={tr}

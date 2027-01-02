@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { GraduationCap } from "lucide-react";
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/_app/devices/$deviceId")({
 });
 
 function DeviceDetailPage() {
+  const tx = useAdminText();
   const { deviceId } = Route.useParams();
   const auth = useAuth();
   const scope = auth.scopedTeamIds();
@@ -49,7 +51,8 @@ function DeviceDetailPage() {
     retry: retryTransientRequest,
   });
 
-  if (!device.data) return <div className="text-sm text-muted-foreground">Loading device...</div>;
+  if (!device.data)
+    return <div className="text-sm text-muted-foreground">{tx("Loading device...")}</div>;
   const employee = (employees.data ?? []).find((item) => item.id === device.data!.employeeId);
   const otherOnlineDevice = findOtherOnlineDeviceForEmployee(devices.data ?? [], device.data);
 
@@ -58,13 +61,13 @@ function DeviceDetailPage() {
       <BackButton fallbackHref="/devices" variant="ghost" size="sm" className="mb-2 -ml-2" />
       <PageHeader
         title={device.data.name}
-        description={employee ? `Assigned to ${employee.name}` : undefined}
+        description={employee ? tx("Assigned to {0}", employee.name) : undefined}
         actions={
           <div className="flex items-center gap-2">
             {canMarkExamDevice(auth.user, device.data) && (
               <Button variant="outline" size="sm" onClick={() => setMarking(true)}>
                 <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                {EXAM_DEVICE_TEXT.mark}
+                {tx.label(EXAM_DEVICE_TEXT.mark)}
               </Button>
             )}
             <StatusBadge status={device.data.status} />
@@ -79,17 +82,21 @@ function DeviceDetailPage() {
 
       {device.data.status === "offline" && otherOnlineDevice && (
         <Alert className="mb-4 border-success/40 bg-success/5">
-          <AlertTitle>{employee?.name ?? "This employee"} is online on another device</AlertTitle>
+          <AlertTitle>
+            {employee?.name ?? tx("This employee")} {tx("is online on another device")}
+          </AlertTitle>
           <AlertDescription>
-            {device.data.name} is offline, but {otherOnlineDevice.name} is reporting now. Employee
-            timesheets combine activity from all of their registered devices.
+            {device.data.name} {tx("is offline, but")} {otherOnlineDevice.name}{" "}
+            {tx(
+              "is reporting now. Employee timesheets combine activity from all of their registered devices.",
+            )}
           </AlertDescription>
         </Alert>
       )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Device information</CardTitle>
+          <CardTitle>{tx("Device information")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 text-sm">
           <Row k="Operating system" v={device.data.os} />

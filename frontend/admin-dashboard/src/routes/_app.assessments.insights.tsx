@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
@@ -11,9 +12,12 @@ const InsightsPage = lazy(() =>
 export const Route = createFileRoute("/_app/assessments/insights")({ component: InsightsRoute });
 
 function InsightsRoute() {
+  const tx = useAdminText();
   return (
     <Suspense
-      fallback={<p className="p-6 text-sm text-muted-foreground">Loading survey insights…</p>}
+      fallback={
+        <p className="p-6 text-sm text-muted-foreground">{tx("Loading survey insights…")}</p>
+      }
     >
       <InsightsPage />
     </Suspense>

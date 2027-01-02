@@ -1,3 +1,5 @@
+import { useAdminText } from "@/i18n/admin-text";
+import { AdminLocale } from "@/i18n/AdminLocale";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { managePortalHouses, usePortalManager } from "@/features/auction-houses/api/portal-manager";
@@ -26,13 +28,16 @@ function AppRoute() {
   }, [portal, houses]);
   if (portal && houses) return <Outlet />;
   return (
-    <AdminSessionGate>
-      <AppLayout />
-    </AdminSessionGate>
+    <AdminLocale>
+      <AdminSessionGate>
+        <AppLayout />
+      </AdminSessionGate>
+    </AdminLocale>
   );
 }
 
 function AppLayout() {
+  const tx = useAdminText();
   const { can } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const requiredPermission = requiredPermissionForPath(pathname);
@@ -42,15 +47,17 @@ function AppLayout() {
         <div className="grid min-h-[70vh] place-items-center px-4 text-center">
           <div className="max-w-md">
             <ShieldX className="mx-auto h-12 w-12 text-muted-foreground" />
-            <h1 className="mt-4 text-2xl font-semibold">Access denied</h1>
+            <h1 className="mt-4 text-2xl font-semibold">{tx("Access denied")}</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              You do not have permission to view this page. Ask an administrator if you need access.
+              {tx(
+                "You do not have permission to view this page. Ask an administrator if you need access.",
+              )}
             </p>
             <Link
               to="/profile"
               className="mt-5 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
             >
-              Go to my profile
+              {tx("Go to my profile")}
             </Link>
           </div>
         </div>

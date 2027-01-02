@@ -1,6 +1,7 @@
 // Live staff-survey parts shared by the insights page and the schedule:
 // open/closed badge, "N answered of M eligible", "Close survey now", and the
 // AI reading card (owner request of 13 Dec 2026, parts A and B).
+import { useAdminText } from "@/i18n/admin-text";
 import { useState, type ReactNode } from "react";
 import { RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -37,8 +38,9 @@ import { Badge, ErrorNote } from "./AdminParts";
 import { formatDay, formatWhen } from "./admin-ui";
 
 export function LiveBadge({ status, closesAt }: { status: "open" | "closed"; closesAt: string }) {
+  const tx = useAdminText();
   const badge = liveBadge(status, closesAt, formatDay);
-  return <Badge status={badge.tone} label={badge.label} />;
+  return <Badge status={badge.tone} label={tx.label(badge.label)} />;
 }
 
 export function AnsweredCount({
@@ -60,43 +62,46 @@ type ClosingWindow = {
 
 /** HR only. Confirms before closing; the server refuses a window that is not open. */
 export function CloseSurveyButton({ window }: { window: ClosingWindow }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState(false);
   const actions = useSurveyLiveActions();
   const close = () =>
     actions.close.mutate(window.id, {
       onSuccess: () => {
-        toast.success(`The ${window.period} survey is closed.`);
+        toast.success(tx("The {0} survey is closed.", window.period));
         setOpen(false);
       },
       onError: (error) =>
         toast.error(
           errorCode(error) === "SURVEY_NOT_OPEN"
-            ? "This survey has already closed."
-            : errorMessage(error, "Couldn't close the survey."),
+            ? tx("This survey has already closed.")
+            : errorMessage(error, tx("Couldn't close the survey.")),
         ),
     });
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        Close survey now
+        {tx("Close survey now")}
       </Button>
       {open ? (
         <Dialog open onOpenChange={(value) => (!value ? setOpen(false) : undefined)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Close the {window.period} survey now?</DialogTitle>
+              <DialogTitle>
+                {tx("Close the")} {window.period} {tx("survey now?")}
+              </DialogTitle>
               <DialogDescription>
-                Nobody can answer after this, and it can't be reopened.{" "}
-                {answeredText(window.participation_count, window.eligible_count)} so far. The AI
-                reading of the final results is written in the background.
+                {tx("Nobody can answer after this, and it can't be reopened.")}{" "}
+                {answeredText(window.participation_count, window.eligible_count)}{" "}
+                {tx("so far. The AI reading of the final results is written in the background.")}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setOpen(false)}>
-                Keep it open
+                {tx("Keep it open")}
               </Button>
               <Button variant="destructive" loading={actions.close.isPending} onClick={close}>
-                Close survey now
+                {tx("Close survey now")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -121,16 +126,17 @@ export function ReadingCard({
   canAnalyse: boolean;
   onCreateAction: (action: SurveyReadingAction) => void;
 }) {
+  const tx = useAdminText();
   const reading = useSurveyReading(windowId, windowStatus);
   const actions = useSurveyLiveActions();
   const analyse = () =>
     actions.analyse.mutate(windowId, {
-      onSuccess: () => toast.success("Analysis asked for. It appears here in a few minutes."),
+      onSuccess: () => toast.success(tx("Analysis asked for. It appears here in a few minutes.")),
       onError: (error) =>
         toast.error(
           errorCode(error) === "SURVEY_READING_TOO_SOON"
-            ? "An analysis was asked for less than a minute ago. Try again shortly."
-            : errorMessage(error, "Couldn't ask for an analysis."),
+            ? tx("An analysis was asked for less than a minute ago. Try again shortly.")
+            : errorMessage(error, tx("Couldn't ask for an analysis.")),
         ),
     });
   const data = reading.data;
@@ -143,13 +149,14 @@ export function ReadingCard({
         <div>
           <h2 id="survey-ai-title" className="flex items-center gap-2 text-sm font-semibold">
             <span className="asm-ai-tag">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Written by AI
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {tx("Written by AI")}
             </span>
-            Reading of these results
+            {tx("Reading of these results")}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Made only from the averages and counts below, never from anyone's answers. Check it
-            against the tables before you act on it.
+            {tx(
+              "Made only from the averages and counts below, never from anyone's answers. Check it against the tables before you act on it.",
+            )}
           </p>
         </div>
         {canAnalyse ? (
@@ -160,19 +167,19 @@ export function ReadingCard({
             loading={actions.analyse.isPending}
             onClick={analyse}
           >
-            <RefreshCw className="h-4 w-4" /> Analyse again
+            <RefreshCw className="h-4 w-4" /> {tx("Analyse again")}
           </Button>
         ) : null}
       </div>
       <div className="px-5 py-4">
         {reading.isPending ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Loading the AI reading…
+            {tx("Loading the AI reading…")}
           </p>
         ) : reading.isError && !data ? (
           <ErrorNote
             error={reading.error}
-            subject="the AI reading"
+            subject={tx("the AI reading")}
             retry={() => void reading.refetch()}
           />
         ) : data ? (
@@ -192,30 +199,41 @@ function ReadingBody({
   labels: SurveyDimensionLabel[];
   onCreateAction: (action: SurveyReadingAction) => void;
 }) {
+  const tx = useAdminText();
   const empty = readingStateText(reading);
   const labelFor = (key: string) => dimensionLabel(key, labels);
   const notes: string[] = [];
   if (reading.pending)
     notes.push(
       reading.pending.state === "running"
-        ? "A new reading is being written now."
-        : "A new reading is waiting to be written.",
+        ? tx("A new reading is being written now.")
+        : tx("A new reading is waiting to be written."),
     );
   if (reading.state === "ready" && reading.responses_since)
     notes.push(
-      `${reading.responses_since} ${reading.responses_since === 1 ? "response has" : "responses have"} arrived since this reading.`,
+      tx(
+        reading.responses_since === 1
+          ? "{0} response has arrived since this reading."
+          : "{0} responses have arrived since this reading.",
+        reading.responses_since,
+      ),
     );
   if (reading.last_failure)
-    notes.push(`The latest attempt failed: ${readingErrorText(reading.last_failure.error_code)}`);
+    notes.push(
+      tx(
+        "The latest attempt failed: {0}",
+        tx.label(readingErrorText(reading.last_failure.error_code)),
+      ),
+    );
   if (!reading.configured && reading.state === "ready")
-    notes.push("AI reading is no longer set up on the server, so this one won't be updated.");
+    notes.push(tx("AI reading is no longer set up on the server, so this one won't be updated."));
   if (!reading.result || reading.state !== "ready")
     return (
       <div>
         {empty ? (
           <>
-            <p className="text-sm font-medium">{empty.title}</p>
-            <p className="mt-1 max-w-prose text-sm text-muted-foreground">{empty.body}</p>
+            <p className="text-sm font-medium">{tx.label(empty.title)}</p>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">{tx.label(empty.body)}</p>
           </>
         ) : null}
         <Notes notes={notes} />
@@ -226,14 +244,17 @@ function ReadingBody({
   return (
     <div className="grid gap-4">
       <p className="asm-ai-meta">
-        <span>Written {formatWhen(reading.generated_at)}</span>
         <span>
-          Covers {reading.response_count} {reading.response_count === 1 ? "response" : "responses"}
+          {tx("Written")} {tx.time(formatWhen(reading.generated_at))}
+        </span>
+        <span>
+          {tx("Covers")} {reading.response_count}{" "}
+          {reading.response_count === 1 ? tx("response") : tx("responses")}
         </span>
         {result.dropped > 0 ? (
           <span>
-            {result.dropped} {result.dropped === 1 ? "point was" : "points were"} left out because
-            they cited figures that don't exist
+            {result.dropped} {result.dropped === 1 ? tx("point was") : tx("points were")}{" "}
+            {tx("left out because they cited figures that don't exist")}
           </span>
         ) : null}
       </p>
@@ -244,8 +265,9 @@ function ReadingBody({
             aria-hidden="true"
           />
           <p>
-            Based on very little data: fewer than 5 responses. Treat it as a first impression, not a
-            finding.
+            {tx(
+              "Based on very little data: fewer than 5 responses. Treat it as a first impression, not a finding.",
+            )}
           </p>
         </div>
       ) : null}
@@ -254,8 +276,8 @@ function ReadingBody({
       {sections.length > 0 ? (
         <div className="asm-ai-sections">
           {sections.map((section) => (
-            <section key={section.key} aria-label={section.title}>
-              <h3 className="asm-ai-heading">{section.title}</h3>
+            <section key={section.key} aria-label={tx.label(section.title)}>
+              <h3 className="asm-ai-heading">{tx.label(section.title)}</h3>
               {result[section.key].map((point, index) => (
                 <Point key={index} point={point} labelFor={labelFor} />
               ))}
@@ -264,15 +286,15 @@ function ReadingBody({
         </div>
       ) : null}
       {result.actions.length > 0 ? (
-        <section aria-label="Suggested actions">
-          <h3 className="asm-ai-heading">Suggested actions</h3>
+        <section aria-label={tx("Suggested actions")}>
+          <h3 className="asm-ai-heading">{tx("Suggested actions")}</h3>
           {result.actions.map((action, index) => (
             <Point key={index} point={action} labelFor={labelFor}>
               <span className="text-xs text-muted-foreground">
-                {PRIORITY_TEXT[action.priority]}
+                {tx.label(PRIORITY_TEXT[action.priority])}
               </span>
               <Button size="sm" variant="outline" onClick={() => onCreateAction(action)}>
-                Create action
+                {tx("Create action")}
               </Button>
             </Point>
           ))}
@@ -280,7 +302,7 @@ function ReadingBody({
       ) : null}
       {sections.length === 0 && result.actions.length === 0 && !result.summary ? (
         <p className="text-sm text-muted-foreground">
-          The AI found nothing it could support from these figures.
+          {tx("The AI found nothing it could support from these figures.")}
         </p>
       ) : null}
     </div>
@@ -307,6 +329,7 @@ function Point({
   labelFor: (key: string) => string;
   children?: ReactNode;
 }) {
+  const tx = useAdminText();
   const weakest = weakestEvidence(point);
   return (
     <div className="asm-ai-point">
@@ -314,8 +337,8 @@ function Point({
         <h4>{point.title}</h4>
         {point.detail ? <p>{point.detail}</p> : null}
         <p className="asm-ai-evidence">
-          Rests on {evidenceText(point, labelFor)}
-          {weakest !== null && weakest < 5 ? " (thin evidence)" : ""}
+          {tx("Rests on")} {evidenceText(point, labelFor)}
+          {weakest !== null && weakest < 5 ? " " + tx("(thin evidence)") : ""}
         </p>
       </div>
       {children ? <div className="asm-ai-point-actions">{children}</div> : null}

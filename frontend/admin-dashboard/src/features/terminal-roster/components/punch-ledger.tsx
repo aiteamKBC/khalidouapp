@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Download, Fingerprint, RefreshCw, Upload, Search } from "lucide-react";
@@ -25,13 +26,14 @@ type LedgerProps = {
 };
 
 export function PunchLedger(props: LedgerProps) {
+  const tx = useAdminText();
   const [report, show] = useState(props.dashboard ?? !!props.employeeId);
   return (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap gap-2">
         {props.onBack && (
           <Button variant="ghost" onClick={props.onBack}>
-            <ArrowLeft /> Fingerprint directory
+            <ArrowLeft /> {tx("Fingerprint directory")}
           </Button>
         )}
         <Button
@@ -39,14 +41,14 @@ export function PunchLedger(props: LedgerProps) {
           variant={report ? "default" : "outline"}
           onClick={() => show(true)}
         >
-          Dashboard
+          {tx("Dashboard")}
         </Button>
         <Button
           aria-pressed={!report}
           variant={!report ? "default" : "outline"}
           onClick={() => show(false)}
         >
-          Punch log
+          {tx("Punch log")}
         </Button>
       </div>
       {report ? (
@@ -58,6 +60,7 @@ export function PunchLedger(props: LedgerProps) {
   );
 }
 function Log({ employeeId, onWorkday }: LedgerProps) {
+  const tx = useAdminText();
   const { can } = useAuth();
   const { query, result, busy, run, error, receipt } = useLedger(employeeId);
   const [search, setSearch] = useState("");
@@ -76,21 +79,23 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
         <div className="space-y-1">
           <h2 className="text-xl font-semibold flex gap-2 items-center">
             <Fingerprint className="text-primary" />
-            Fingerprint attendance
+            {tx("Fingerprint attendance")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            Cairo time · Fingerprints from 30 Dec 2026 · Separate from tracked work and payroll
+            {tx(
+              "Cairo time · Fingerprints from 30 Dec 2026 · Separate from tracked work and payroll",
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {!month && onWorkday && (
             <Button variant="outline" disabled={busy} onClick={() => onWorkday(query.period)}>
-              View tracker for this day
+              {tx("View tracker for this day")}
             </Button>
           )}
           <Button variant="outline" disabled={busy} onClick={() => void run(query)}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
-            Refresh
+            {tx("Refresh")}
           </Button>
           {!employeeId && can(permissions.peopleManage) && (
             <Button
@@ -102,26 +107,29 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
               }}
             >
               <Upload />
-              Import CSV
+              {tx("Import CSV")}
             </Button>
           )}
           <Button disabled={busy || !result?.total} onClick={() => void run(query, "export")}>
             <Download />
-            Export Excel
+            {tx("Export Excel")}
           </Button>
         </div>
       </div>
       <div className="flex flex-wrap gap-4 rounded-xl border bg-card px-5 py-4 items-center justify-between">
         <div>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Recorded punches</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {tx("Recorded punches")}
+          </p>
           <p className="text-2xl tabular-nums font-semibold">
             {result ? result.total.toLocaleString() : "—"}
           </p>
         </div>
         <SyncHealth status={result} failed={!!error} />
         <div className="text-xs text-muted-foreground max-w-sm">
-          Repeats within 5 seconds of the first punch are grouped. A missing punch does not
-          establish absence or checkout.
+          {tx(
+            "Repeats within 5 seconds of the first punch are grouped. A missing punch does not establish absence or checkout.",
+          )}
         </div>
       </div>
       {error && (
@@ -152,7 +160,7 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
                   );
               }}
             >
-              Day
+              {tx("Day")}
             </Button>
             <Button
               variant={month ? "default" : "outline"}
@@ -162,10 +170,10 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
                 if (!month) go(query.period.slice(0, 7));
               }}
             >
-              Month
+              {tx("Month")}
             </Button>
             <Input
-              aria-label="Attendance period"
+              aria-label={tx("Attendance period")}
               type={month ? "month" : "date"}
               value={query.period}
               min={month ? "2026-12" : "2026-12-26"}
@@ -189,13 +197,13 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
                 maxLength={80}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search punches"
-                placeholder="Employee or terminal ID"
+                aria-label={tx("Search punches")}
+                placeholder={tx("Employee or terminal ID")}
               />
               <Button
                 type="submit"
                 variant="outline"
-                aria-label="Filter punches"
+                aria-label={tx("Filter punches")}
                 size="icon"
                 disabled={busy}
               >
@@ -206,7 +214,7 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
         </div>
         {regular && <p className="px-4 py-3 text-sm font-medium bg-muted/50">{regular}</p>}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-start text-sm">
             <thead className="border-y bg-muted/60 text-xs text-muted-foreground">
               <tr>
                 {[
@@ -219,7 +227,7 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
                   "Source",
                 ].map((title) => (
                   <th key={title} className="whitespace-nowrap px-4 py-3">
-                    {title}
+                    {tx.label(title)}
                   </th>
                 ))}
               </tr>
@@ -244,17 +252,17 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
                         <bdi>{row.employee}</bdi>
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">Unassigned</span>
+                      <span className="text-muted-foreground">{tx("Unassigned")}</span>
                     )}
                   </td>
                   <td className="p-4 whitespace-nowrap">
-                    {row.position} of {row.punches}
+                    {row.position} {tx("of")} {row.punches}
                     {row.punches === 1 && (
-                      <span className="ml-2 text-xs text-amber-700">Single punch</span>
+                      <span className="ml-2 text-xs text-amber-700">{tx("Single punch")}</span>
                     )}
                   </td>
                   <td className="p-4">{row.kind}</td>
-                  <td className="p-4">{row.origin === "import" ? "HR import" : "MB20"}</td>
+                  <td className="p-4">{row.origin === "import" ? tx("HR import") : "MB20"}</td>
                 </tr>
               ))}
             </tbody>
@@ -263,11 +271,11 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
         {result && !result.rows.length && (!regular || month) && (
           <div className="space-y-2 p-9 text-center">
             <Fingerprint className="mx-auto text-muted-foreground" size={32} />
-            <p className="font-medium">No punches received for this period</p>
+            <p className="font-medium">{tx("No punches received for this period")}</p>
             <p className="text-sm text-muted-foreground">
               {employeeId
-                ? "Only verified profile links are shown here."
-                : "Check the date, filter and terminal connection."}
+                ? tx("Only verified profile links are shown here.")
+                : tx("Check the date, filter and terminal connection.")}
             </p>
           </div>
         )}
@@ -278,16 +286,16 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
             disabled={busy || query.page === 1}
             onClick={() => void run({ ...query, page: query.page - 1 })}
           >
-            Previous
+            {tx("Previous")}
           </Button>{" "}
-          Page {query.page}
+          {tx("Page")} {query.page}
           <Button
             variant="outline"
             size="sm"
             disabled={busy || !result?.more}
             onClick={() => void run({ ...query, page: query.page + 1 })}
           >
-            Next
+            {tx("Next")}
           </Button>
         </div>
       </div>
@@ -299,10 +307,11 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
       >
         {preview && (
           <DialogContent>
-            <DialogTitle>Import missing punches</DialogTitle>
+            <DialogTitle>{tx("Import missing punches")}</DialogTitle>
             <DialogDescription>
-              Choose a CSV from this MB20, in Cairo time. Use up to 2,000 rows from 30 Dec 2026
-              onward. Only the three fields below are accepted. Existing punches are skipped.
+              {tx(
+                "Choose a CSV from this MB20, in Cairo time. Use up to 2,000 rows from 30 Dec 2026 onward. Only the three fields below are accepted. Existing punches are skipped.",
+              )}
             </DialogDescription>
             <code className="rounded-lg bg-muted p-3 text-sm">
               number,occurred_at,kind
@@ -313,20 +322,20 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
               type="file"
               accept=".csv"
               disabled={busy}
-              aria-label="Attendance CSV"
+              aria-label={tx("Attendance CSV")}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 stage([]);
                 fail("");
                 if (!file) return;
                 if (file.size > 512000) {
-                  fail("Use a file smaller than 500 KB.");
+                  fail(tx("Use a file smaller than 500 KB."));
                   return;
                 }
                 try {
                   stage(readPunches(await file.text()));
                 } catch (err) {
-                  fail(err instanceof Error ? err.message : "Check your CSV.");
+                  fail(err instanceof Error ? err.message : tx("Check your CSV."));
                 }
               }}
             />
@@ -337,13 +346,14 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
             )}
             {!!preview.length && (
               <p>
-                {preview.length} rows · {new Set(preview.map((r) => r.number)).size} terminal IDs ·
-                First row #{preview[0].number} at {preview[0].occurred_at.replace("T", " ")}
+                {preview.length} {tx("rows ·")} {new Set(preview.map((r) => r.number)).size}{" "}
+                {tx("terminal IDs · First row #")}
+                {preview[0].number} {tx("at")} {preview[0].occurred_at.replace("T", " ")}
               </p>
             )}
             <DialogFooter>
               <Button variant="outline" disabled={busy} onClick={() => stage(undefined)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 disabled={busy || !preview.length}
@@ -356,7 +366,7 @@ function Log({ employeeId, onWorkday }: LedgerProps) {
                   stage(undefined);
                 }}
               >
-                Confirm import
+                {tx("Confirm import")}
               </Button>
             </DialogFooter>
           </DialogContent>

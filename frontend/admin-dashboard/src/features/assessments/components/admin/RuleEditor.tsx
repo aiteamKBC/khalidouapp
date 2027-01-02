@@ -1,6 +1,7 @@
 // The rule editor: who gets a test, how and when. Simple by default (who and
 // how); "More options" folds away exceptions, conditions, parts, timing,
 // repeats and reminders. The server re-checks everything it is sent.
+import { useAdminText } from "@/i18n/admin-text";
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -89,6 +90,7 @@ export function RuleEditorDialog({
   close: () => void;
   onSaved?: (rule: Rule) => void;
 }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const isHr = Boolean(access?.is_hr);
   const ledTeamIds = access?.leader_team_ids ?? [];
@@ -128,7 +130,7 @@ export function RuleEditorDialog({
     ledTeamIds,
     instrumentId: instrument?.id,
   });
-  if (!instrument) problems.unshift("Choose a test.");
+  if (!instrument) problems.unshift(tx("Choose a test."));
 
   const audienceReady =
     audienceProblem(draft.audience) === null &&
@@ -185,10 +187,10 @@ export function RuleEditorDialog({
     const done = (result: Rule) => {
       toast.success(
         rule
-          ? "Rule saved."
+          ? tx("Rule saved.")
           : result.delivery === "assigned"
-            ? "Saved. The test is being given to everyone it reaches."
-            : "Saved. Everyone it reaches can now find the test.",
+            ? tx("Saved. The test is being given to everyone it reaches.")
+            : tx("Saved. Everyone it reaches can now find the test."),
       );
       setConfirm(null);
       onSaved?.(result);
@@ -201,7 +203,7 @@ export function RuleEditorDialog({
         return;
       }
       setConfirm(null);
-      setServerError(ruleErrorText(error, "Couldn't save the rule."));
+      setServerError(ruleErrorText(error, tx("Couldn't save the rule.")));
     };
     if (rule)
       actions.update.mutate(
@@ -219,18 +221,18 @@ export function RuleEditorDialog({
     <Dialog open onOpenChange={(open) => (!open && !saving ? close() : undefined)}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
         <DialogHeader>
-          <DialogTitle>{rule ? "Edit who gets this test" : "Who is this for?"}</DialogTitle>
+          <DialogTitle>{rule ? tx("Edit who gets this test") : tx("Who is this for?")}</DialogTitle>
           <DialogDescription>
             {instrument
               ? `${instrument.title} (${instrument.code}).`
-              : "Choose a test, then who gets it and how."}{" "}
-            Archived, inactive and not-hired people never get it.
+              : tx("Choose a test, then who gets it and how.")}{" "}
+            {tx("Archived, inactive and not-hired people never get it.")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-5">
           {!rule && !test ? (
-            <Field label="Test">
+            <Field label={tx("Test")}>
               <TestPicker
                 value={picked}
                 onChange={(next) => {
@@ -242,18 +244,20 @@ export function RuleEditorDialog({
             </Field>
           ) : null}
 
-          <Section title="Who">
+          <Section title={tx("Who")}>
             <RadioGroup
               value={who}
               onValueChange={(value) => chooseWho(value as WhoChoice)}
               className="flex flex-wrap gap-x-5 gap-y-2"
-              aria-label="Who gets it"
+              aria-label={tx("Who gets it")}
             >
               {conditionChoices(isHr, true).map((entry) => (
-                <RadioOption key={entry.type} value={entry.type} label={entry.label} />
+                <RadioOption key={entry.type} value={entry.type} label={tx.label(entry.label)} />
               ))}
-              <RadioOption value="saved" label="A saved audience" />
-              {more || who === "custom" ? <RadioOption value="custom" label="Custom" /> : null}
+              <RadioOption value="saved" label={tx("A saved audience")} />
+              {more || who === "custom" ? (
+                <RadioOption value="custom" label={tx("Custom")} />
+              ) : null}
             </RadioGroup>
             {draft.useSaved ? (
               <SavedAudiencePicker
@@ -263,7 +267,7 @@ export function RuleEditorDialog({
               />
             ) : who === "custom" || more ? (
               <p className="text-xs text-muted-foreground">
-                Set who exactly under More options below: groups, conditions and exceptions.
+                {tx("Set who exactly under More options below: groups, conditions and exceptions.")}
               </p>
             ) : (
               <ConditionValue
@@ -279,7 +283,7 @@ export function RuleEditorDialog({
             )}
           </Section>
 
-          <Section title="How">
+          <Section title={tx("How")}>
             <RadioGroup
               value={draft.delivery}
               onValueChange={(value) => {
@@ -287,7 +291,7 @@ export function RuleEditorDialog({
                 set({ delivery: value as Delivery });
               }}
               className="grid gap-2 sm:grid-cols-2"
-              aria-label="How they get it"
+              aria-label={tx("How they get it")}
             >
               {(["on_request", "assigned"] as const).map((value) => (
                 <label
@@ -296,7 +300,7 @@ export function RuleEditorDialog({
                 >
                   <RadioGroupItem value={value} className="mt-0.5" />
                   <span>
-                    <span className="font-medium">{DELIVERY_TEXT[value]}</span>
+                    <span className="font-medium">{tx.label(DELIVERY_TEXT[value])}</span>
                     <span className="block text-xs text-muted-foreground">
                       {DELIVERY_HINT[value]}
                     </span>
@@ -315,7 +319,7 @@ export function RuleEditorDialog({
               onClick={() => setMore((open) => !open)}
             >
               {more ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-              More options
+              {tx("More options")}
             </button>
             {more ? (
               <div className="mt-3 grid gap-5">
@@ -330,8 +334,9 @@ export function RuleEditorDialog({
                   />
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    A saved audience is used as it is. Choose another option under Who to add
-                    exceptions or conditions.
+                    {tx(
+                      "A saved audience is used as it is. Choose another option under Who to add exceptions or conditions.",
+                    )}
                   </p>
                 )}
                 <TimingFields
@@ -350,7 +355,7 @@ export function RuleEditorDialog({
             role="alert"
             className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
           >
-            <p className="font-medium">Before you can save</p>
+            <p className="font-medium">{tx("Before you can save")}</p>
             <ul className="mt-1 grid list-disc gap-0.5 ps-5">
               {problems.map((problem) => (
                 <li key={problem}>{problem}</li>
@@ -375,10 +380,10 @@ export function RuleEditorDialog({
           />
           <div className="flex gap-2">
             <Button variant="outline" onClick={close} disabled={saving}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button loading={saving} onClick={() => save()}>
-              {rule ? "Save changes" : "Save"}
+              {rule ? tx("Save changes") : tx("Save")}
             </Button>
           </div>
         </DialogFooter>
@@ -445,15 +450,17 @@ function ReachLine({
   openList: () => void;
   saveAs?: () => void;
 }) {
+  const tx = useAdminText();
   let body: ReactNode;
-  if (!ready) body = <span>Finish choosing who this is for to see how many it reaches.</span>;
-  else if (reach.isPending && !reach.data) body = <span role="status">Counting…</span>;
+  if (!ready)
+    body = <span>{tx("Finish choosing who this is for to see how many it reaches.")}</span>;
+  else if (reach.isPending && !reach.data) body = <span role="status">{tx("Counting…")}</span>;
   else if (reach.isError)
     body = (
       <span role="alert" className="text-destructive">
-        {ruleErrorText(reach.error, "Couldn't count who this reaches.")}{" "}
+        {tx.label(ruleErrorText(reach.error, tx("Couldn't count who this reaches.")))}{" "}
         <button type="button" className="underline" onClick={() => void reach.refetch()}>
-          Try again
+          {tx("Try again")}
         </button>
       </span>
     );
@@ -462,15 +469,15 @@ function ReachLine({
     body = (
       <>
         <span>
-          This reaches <b>{count}</b> {count === 1 ? "person" : "people"}
-          {reach.settling || reach.isFetching ? " (updating…)" : ""}
+          {tx("This reaches")} <b>{count}</b> {count === 1 ? tx("person") : tx("people")}
+          {reach.settling || reach.isFetching ? " " + tx("(updating…)") : ""}
         </span>
         <button type="button" className="asm-more" onClick={openList}>
-          See the list
+          {tx("See the list")}
         </button>
         {saveAs ? (
           <button type="button" className="asm-more" onClick={saveAs}>
-            Save as audience
+            {tx("Save as audience")}
           </button>
         ) : null}
       </>
@@ -497,19 +504,20 @@ function ConditionValue({
   onChange,
   ...rest
 }: ValueProps & { condition: Condition; onChange: (condition: Condition) => void }) {
+  const tx = useAdminText();
   const { options, optionsFailed, retryOptions } = rest;
   const teams = options?.teams;
   const loading = (
     <p className="text-sm text-muted-foreground">
       {optionsFailed ? (
         <>
-          Couldn't load the choices.{" "}
+          {tx("Couldn't load the choices.")}{" "}
           <button type="button" className="underline" onClick={retryOptions}>
-            Try again
+            {tx("Try again")}
           </button>
         </>
       ) : (
-        "Loading choices…"
+        tx("Loading choices…")
       )}
     </p>
   );
@@ -517,17 +525,17 @@ function ConditionValue({
     case "everyone":
       return (
         <p className="text-sm text-muted-foreground">
-          Every current employee. Candidates are never included.
+          {tx("Every current employee. Candidates are never included.")}
         </p>
       );
     case "teams":
       return teams ? (
         <Checks
-          label="Teams"
+          label={tx("Teams")}
           all={teams.map((team) => ({ value: team.id, label: team.name }))}
           chosen={condition.team_ids}
           onChange={(team_ids) => onChange({ type: "teams", team_ids })}
-          empty="You have no teams to choose from."
+          empty={tx("You have no teams to choose from.")}
         />
       ) : (
         loading
@@ -561,7 +569,7 @@ function ConditionValue({
           }))}
           chosen={condition.values}
           onChange={(values) => onChange({ type: condition.type, values })}
-          empty={`No ${label.toLowerCase()} are recorded on employee profiles yet.`}
+          empty={tx("No {0} are recorded on employee profiles yet.", label.toLowerCase())}
         />
       );
     }
@@ -574,22 +582,22 @@ function ConditionValue({
               onChange({ ...condition, role: role as "members" | "leaders" })
             }
           >
-            <SelectTrigger aria-label="Members or leaders" className="w-56">
+            <SelectTrigger aria-label={tx("Members or leaders")} className="w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="members">Team members</SelectItem>
-              <SelectItem value="leaders">Team leaders</SelectItem>
+              <SelectItem value="members">{tx("Team members")}</SelectItem>
+              <SelectItem value="leaders">{tx("Team leaders")}</SelectItem>
             </SelectContent>
           </Select>
           {teams ? (
             <Checks
-              label="Of these teams"
+              label={tx("Of these teams")}
               all={teams.map((team) => ({ value: team.id, label: team.name }))}
               chosen={condition.team_ids ?? []}
               onChange={(team_ids) => onChange({ ...condition, team_ids })}
-              empty="You have no teams to choose from."
-              hint={rest.isHr ? "Leave every team unticked for all teams." : undefined}
+              empty={tx("You have no teams to choose from.")}
+              hint={rest.isHr ? tx("Leave every team unticked for all teams.") : undefined}
             />
           ) : (
             loading
@@ -599,8 +607,8 @@ function ConditionValue({
     case "joined_within_days":
       return (
         <NumberField
-          label="Started in the last"
-          unit="days"
+          label={tx("Started in the last")}
+          unit={tx("days")}
           value={condition.days}
           onChange={(days) => onChange({ type: "joined_within_days", days })}
         />
@@ -608,8 +616,8 @@ function ConditionValue({
     case "employed_over_months":
       return (
         <NumberField
-          label="Employed for more than"
-          unit="months"
+          label={tx("Employed for more than")}
+          unit={tx("months")}
           value={condition.months}
           onChange={(months) => onChange({ type: "employed_over_months", months })}
         />
@@ -623,23 +631,23 @@ function ConditionValue({
               onChange({ type: "candidates", scope: scope as "all" | "teams" | "positions" })
             }
           >
-            <SelectTrigger aria-label="Which candidates" className="w-64">
+            <SelectTrigger aria-label={tx("Which candidates")} className="w-64">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All open candidates</SelectItem>
-              <SelectItem value="teams">Candidates for some teams</SelectItem>
-              <SelectItem value="positions">Candidates for some positions</SelectItem>
+              <SelectItem value="all">{tx("All open candidates")}</SelectItem>
+              <SelectItem value="teams">{tx("Candidates for some teams")}</SelectItem>
+              <SelectItem value="positions">{tx("Candidates for some positions")}</SelectItem>
             </SelectContent>
           </Select>
           {condition.scope === "teams" ? (
             teams ? (
               <Checks
-                label="Teams applied to"
+                label={tx("Teams applied to")}
                 all={teams.map((team) => ({ value: team.id, label: team.name }))}
                 chosen={condition.team_ids ?? []}
                 onChange={(team_ids) => onChange({ ...condition, team_ids })}
-                empty="No teams to choose from."
+                empty={tx("No teams to choose from.")}
               />
             ) : (
               loading
@@ -648,13 +656,13 @@ function ConditionValue({
           {condition.scope === "positions" ? (
             options ? (
               <Checks
-                label="Positions"
+                label={tx("Positions")}
                 all={[
                   ...new Set([...(options.positions ?? []), ...(condition.positions ?? [])]),
                 ].map((value) => ({ value, label: value }))}
                 chosen={condition.positions ?? []}
                 onChange={(positions) => onChange({ ...condition, positions })}
-                empty="No positions are recorded on candidates yet."
+                empty={tx("No positions are recorded on candidates yet.")}
               />
             ) : (
               loading
@@ -737,6 +745,7 @@ function NumberField({
 
 /** Search by name or paste a list of emails. Leaders see their teams' people only. */
 function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
+  const tx = useAdminText();
   const people = usePickerPeople();
   const [search, setSearch] = useState("");
   const [pasting, setPasting] = useState(false);
@@ -760,12 +769,16 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
     const { emails, invalid } = parseEmails(pasted);
     const { ids: found, missing } = matchEmails(emails, people.data ?? []);
     onChange([...new Set([...ids, ...found])]);
-    const notes = [`Added ${found.length} ${found.length === 1 ? "person" : "people"}.`];
+    const notes = [tx("Added {0} {1}.", found.length, found.length === 1 ? "person" : "people")];
     if (missing.length)
       notes.push(
-        `Nobody you can assign has ${missing.length === 1 ? "this email" : "these emails"}: ${missing.join(", ")}.`,
+        tx(
+          "Nobody you can assign has {0}: {1}.",
+          missing.length === 1 ? "this email" : "these emails",
+          missing.join(", "),
+        ),
       );
-    if (invalid.length) notes.push(`Not an email: ${invalid.join(", ")}.`);
+    if (invalid.length) notes.push(tx("Not an email: {0}.", invalid.join(", ")));
     setPasteNote(notes.join(" "));
     if (!missing.length && !invalid.length) {
       setPasted("");
@@ -775,16 +788,16 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
   if (people.isError)
     return (
       <p className="text-sm text-destructive">
-        Couldn't load people.{" "}
+        {tx("Couldn't load people.")}{" "}
         <button type="button" className="underline" onClick={() => void people.refetch()}>
-          Try again
+          {tx("Try again")}
         </button>
       </p>
     );
   return (
     <div className="grid gap-2">
       {ids.length > 0 ? (
-        <ul className="asm-chips" aria-label="Chosen people">
+        <ul className="asm-chips" aria-label={tx("Chosen people")}>
           {ids.map((id) => {
             const name =
               byId.get(id)?.name ?? (people.isPending ? "Loading…" : "Someone you can't see");
@@ -793,7 +806,7 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
                 {name}
                 <button
                   type="button"
-                  aria-label={`Remove ${name}`}
+                  aria-label={tx("Remove {0}", name)}
                   onClick={() => onChange(ids.filter((value) => value !== id))}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -806,21 +819,24 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
       <div className="flex flex-wrap items-center gap-2">
         <Input
           className="w-64"
-          aria-label="Find a person"
-          placeholder={people.isPending ? "Loading people…" : "Find by name or email"}
+          aria-label={tx("Find a person")}
+          placeholder={people.isPending ? tx("Loading people…") : tx("Find by name or email")}
           disabled={people.isPending}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
         <button type="button" className="asm-more" onClick={() => setPasting((open) => !open)}>
-          Paste emails
+          {tx("Paste emails")}
         </button>
       </div>
       {term ? (
         matches.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Nobody else matches “{search.trim()}”.</p>
+          <p className="text-xs text-muted-foreground">
+            {tx("Nobody else matches “")}
+            {search.trim()}”.
+          </p>
         ) : (
-          <div className="asm-matches" role="listbox" aria-label="Matching people">
+          <div className="asm-matches" role="listbox" aria-label={tx("Matching people")}>
             {matches.map((person) => (
               <button
                 key={person.id}
@@ -843,14 +859,14 @@ function PeoplePicker({ ids, onChange }: { ids: string[]; onChange: (ids: string
         <div className="grid gap-2">
           <Textarea
             rows={3}
-            aria-label="Emails to add"
-            placeholder="One or more emails, separated by commas, spaces or new lines"
+            aria-label={tx("Emails to add")}
+            placeholder={tx("One or more emails, separated by commas, spaces or new lines")}
             value={pasted}
             onChange={(event) => setPasted(event.target.value)}
           />
           <div>
             <Button size="sm" variant="outline" disabled={!pasted.trim()} onClick={addPasted}>
-              Add these people
+              {tx("Add these people")}
             </Button>
           </div>
         </div>
@@ -873,29 +889,32 @@ function SavedAudiencePicker({
   onChange: (id: string) => void;
   state: ReturnType<typeof useSavedAudiences>;
 }) {
+  const tx = useAdminText();
   if (state.isPending)
-    return <p className="text-sm text-muted-foreground">Loading saved audiences…</p>;
+    return <p className="text-sm text-muted-foreground">{tx("Loading saved audiences…")}</p>;
   if (state.isError)
     return (
       <p className="text-sm text-destructive">
-        Couldn't load saved audiences.{" "}
+        {tx("Couldn't load saved audiences.")}{" "}
         <button type="button" className="underline" onClick={() => void state.refetch()}>
-          Try again
+          {tx("Try again")}
         </button>
       </p>
     );
   if (state.data.length === 0)
     return (
       <p className="text-sm text-muted-foreground">
-        No saved audiences yet. HR can save any audience from this editor with “Save as audience”.
+        {tx(
+          "No saved audiences yet. HR can save any audience from this editor with “Save as audience”.",
+        )}
       </p>
     );
   const chosen = state.data.find((entry) => entry.id === value);
   return (
     <div className="grid gap-1">
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger aria-label="Saved audience" className="w-72">
-          <SelectValue placeholder="Choose a saved audience" />
+        <SelectTrigger aria-label={tx("Saved audience")} className="w-72">
+          <SelectValue placeholder={tx("Choose a saved audience")} />
         </SelectTrigger>
         <SelectContent>
           {state.data.map((entry) => (
@@ -920,6 +939,7 @@ function AudienceParts({
   audience: AudienceDefinition;
   onChange: (audience: AudienceDefinition) => void;
 }) {
+  const tx = useAdminText();
   const total = audience.include.length + audience.exclude.length;
   const setPart = (kind: "include" | "exclude", index: number, clause: Clause | null) => {
     const list = [...audience[kind]];
@@ -938,15 +958,15 @@ function AudienceParts({
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
-        <p className="text-sm font-semibold">Who gets it</p>
+        <p className="text-sm font-semibold">{tx("Who gets it")}</p>
         <p className="text-xs text-muted-foreground">
-          A person gets it when they match every condition in at least one group.
+          {tx("A person gets it when they match every condition in at least one group.")}
         </p>
         {audience.include.map((clause, index) => (
           <div key={`in-${index}`} className="grid gap-2">
-            {index > 0 ? <p className="asm-or">or</p> : null}
+            {index > 0 ? <p className="asm-or">{tx("or")}</p> : null}
             <PartEditor
-              title={audience.include.length > 1 ? `Group ${index + 1}` : "Group"}
+              title={audience.include.length > 1 ? tx("Group {0}", index + 1) : tx("Group")}
               clause={clause}
               onChange={(next) => setPart("include", index, next)}
               removable={audience.include.length > 1}
@@ -956,15 +976,15 @@ function AudienceParts({
         ))}
         <div>
           <Button size="sm" variant="outline" disabled={total >= 10} onClick={() => add("include")}>
-            <Plus className="h-4 w-4" /> Or another group
+            <Plus className="h-4 w-4" /> {tx("Or another group")}
           </Button>
         </div>
       </div>
       <div className="grid gap-2">
-        <p className="text-sm font-semibold">Except</p>
+        <p className="text-sm font-semibold">{tx("Except")}</p>
         {audience.exclude.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            No exceptions. Everyone who matches gets it.
+            {tx("No exceptions. Everyone who matches gets it.")}
           </p>
         ) : (
           audience.exclude.map((clause, index) => (
@@ -981,7 +1001,7 @@ function AudienceParts({
         )}
         <div>
           <Button size="sm" variant="outline" disabled={total >= 10} onClick={() => add("exclude")}>
-            <Plus className="h-4 w-4" /> Add an exception
+            <Plus className="h-4 w-4" /> {tx("Add an exception")}
           </Button>
         </div>
       </div>
@@ -1003,6 +1023,7 @@ function PartEditor({
   removable: boolean;
   kind?: "include" | "except";
 }) {
+  const tx = useAdminText();
   const choices = conditionChoices(rest.isHr);
   const setCondition = (index: number, condition: Condition | null) => {
     const conditions = [...clause.conditions];
@@ -1019,9 +1040,9 @@ function PartEditor({
             size="sm"
             variant="ghost"
             onClick={() => onChange(null)}
-            aria-label={`Remove ${title}`}
+            aria-label={tx("Remove {0}", title)}
           >
-            <Trash2 className="h-4 w-4" /> Remove
+            <Trash2 className="h-4 w-4" /> {tx("Remove")}
           </Button>
         ) : null}
       </div>
@@ -1031,13 +1052,15 @@ function PartEditor({
             value={condition.type}
             onValueChange={(type) => setCondition(index, emptyCondition(type as ConditionType))}
           >
-            <SelectTrigger aria-label={`Condition ${index + 1}`}>
+            <SelectTrigger aria-label={tx("Condition {0}", index + 1)}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {choices.map((choice) => (
                 <SelectItem key={choice.type} value={choice.type}>
-                  {index > 0 ? `and ${choice.label.toLowerCase()}` : choice.label}
+                  {index > 0
+                    ? tx("and {0}", tx.label(choice.label).toLowerCase())
+                    : tx.label(choice.label)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -1051,7 +1074,7 @@ function PartEditor({
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Remove condition ${index + 1}`}
+              aria-label={tx("Remove condition {0}", index + 1)}
               onClick={() => setCondition(index, null)}
             >
               <X className="h-4 w-4" />
@@ -1070,7 +1093,7 @@ function PartEditor({
             onChange({ conditions: [...clause.conditions, emptyCondition("job_title")] })
           }
         >
-          <Plus className="h-4 w-4" /> And another condition
+          <Plus className="h-4 w-4" /> {tx("And another condition")}
         </Button>
       </div>
     </div>
@@ -1084,22 +1107,23 @@ export function DueFields({
   draft: RuleDraft;
   set: (patch: Partial<RuleDraft>) => void;
 }) {
+  const tx = useAdminText();
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <Field label="Due">
+      <Field label={tx("Due")}>
         <Select value={draft.dueMode} onValueChange={(value) => set({ dueMode: value as DueMode })}>
-          <SelectTrigger aria-label="Due" className="w-56">
+          <SelectTrigger aria-label={tx("Due")} className="w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">No due date</SelectItem>
-            <SelectItem value="date">On a date</SelectItem>
-            <SelectItem value="days">Some days after it is given</SelectItem>
+            <SelectItem value="none">{tx("No due date")}</SelectItem>
+            <SelectItem value="date">{tx("On a date")}</SelectItem>
+            <SelectItem value="days">{tx("Some days after it is given")}</SelectItem>
           </SelectContent>
         </Select>
       </Field>
       {draft.dueMode === "date" ? (
-        <Field label="Due on" htmlFor="rule-due-on">
+        <Field label={tx("Due on")} htmlFor="rule-due-on">
           <Input
             id="rule-due-on"
             type="date"
@@ -1110,7 +1134,7 @@ export function DueFields({
         </Field>
       ) : null}
       {draft.dueMode === "days" ? (
-        <Field label="Days to finish" htmlFor="rule-due-days">
+        <Field label={tx("Days to finish")} htmlFor="rule-due-days">
           <Input
             id="rule-due-days"
             inputMode="numeric"
@@ -1135,6 +1159,7 @@ function TimingFields({
   excludeId?: string;
   afterPassInitial: { id: string; code: string; title: string } | null;
 }) {
+  const tx = useAdminText();
   // Only the id, code and title of the chosen test are shown or sent.
   const [afterPass, setAfterPass] = useState<PickedTest | null>(() =>
     afterPassInitial ? { ...afterPassInitial, track: "exam", kind: "exam" } : null,
@@ -1142,9 +1167,13 @@ function TimingFields({
   const joinCompany = draft.repeat === "on_join_company";
   return (
     <div className="grid gap-4">
-      <p className="text-sm font-semibold">When</p>
+      <p className="text-sm font-semibold">{tx("When")}</p>
       <div className="flex flex-wrap gap-3">
-        <Field label="Available from" htmlFor="rule-from" hint="Leave empty to start now.">
+        <Field
+          label={tx("Available from")}
+          htmlFor="rule-from"
+          hint={tx("Leave empty to start now.")}
+        >
           <Input
             id="rule-from"
             type="date"
@@ -1153,7 +1182,11 @@ function TimingFields({
             onChange={(event) => set({ availableFrom: event.target.value })}
           />
         </Field>
-        <Field label="Available until" htmlFor="rule-until" hint="Leave empty for no end.">
+        <Field
+          label={tx("Available until")}
+          htmlFor="rule-until"
+          hint={tx("Leave empty for no end.")}
+        >
           <Input
             id="rule-until"
             type="date"
@@ -1164,22 +1197,22 @@ function TimingFields({
         </Field>
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Repeat">
+        <Field label={tx("Repeat")}>
           <Select value={draft.repeat} onValueChange={(value) => set({ repeat: value as Repeat })}>
-            <SelectTrigger aria-label="Repeat" className="w-80">
+            <SelectTrigger aria-label={tx("Repeat")} className="w-80">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {(Object.keys(REPEAT_TEXT) as Repeat[]).map((value) => (
                 <SelectItem key={value} value={value}>
-                  {REPEAT_TEXT[value]}
+                  {tx.label(REPEAT_TEXT[value])}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
         {draft.repeat === "every_months" ? (
-          <Field label="Every how many months" htmlFor="rule-months">
+          <Field label={tx("Every how many months")} htmlFor="rule-months">
             <Input
               id="rule-months"
               inputMode="numeric"
@@ -1191,9 +1224,9 @@ function TimingFields({
         ) : null}
       </div>
       {draft.repeat === "after_pass" ? (
-        <Field label="Test they must pass first">
+        <Field label={tx("Test they must pass first")}>
           <TestPicker
-            label="Test to pass first"
+            label={tx("Test to pass first")}
             value={afterPass}
             excludeId={excludeId}
             onChange={(next) => {
@@ -1211,19 +1244,19 @@ function TimingFields({
           onCheckedChange={(checked) => set({ includeFuture: checked === true })}
         />
         <span>
-          Also apply to people who match later
+          {tx("Also apply to people who match later")}
           <span className="block text-xs text-muted-foreground">
             {joinCompany
-              ? "Always on when the test is for new joiners."
-              : "For example someone who joins one of these teams next month."}
+              ? tx("Always on when the test is for new joiners.")
+              : tx("For example someone who joins one of these teams next month.")}
           </span>
         </span>
       </label>
       {draft.delivery === "assigned" ? (
         <div className="grid gap-2">
-          <p className="text-sm font-semibold">Reminders</p>
+          <p className="text-sm font-semibold">{tx("Reminders")}</p>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <label htmlFor="rule-remind">Remind them</label>
+            <label htmlFor="rule-remind">{tx("Remind them")}</label>
             <Input
               id="rule-remind"
               inputMode="numeric"
@@ -1232,7 +1265,7 @@ function TimingFields({
               value={draft.remindDaysBefore}
               onChange={(event) => set({ remindDaysBefore: event.target.value.replace(/\D/g, "") })}
             />
-            <span>days before it is due</span>
+            <span>{tx("days before it is due")}</span>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -1240,13 +1273,15 @@ function TimingFields({
               disabled={draft.dueMode === "none"}
               onCheckedChange={(checked) => set({ remindOverdue: checked === true })}
             />
-            Remind them once when it is overdue
+            {tx("Remind them once when it is overdue")}
           </label>
           {draft.dueMode === "none" ? (
-            <p className="text-xs text-muted-foreground">Set a due date to send reminders.</p>
+            <p className="text-xs text-muted-foreground">
+              {tx("Set a due date to send reminders.")}
+            </p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Employees only; candidates never get reminders.
+              {tx("Employees only; candidates never get reminders.")}
             </p>
           )}
         </div>
@@ -1266,6 +1301,7 @@ function PeopleListDialog({
   instrumentId?: string;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const list = useAudiencePeople(choice, instrumentId, page, search, true);
@@ -1275,15 +1311,15 @@ function PeopleListDialog({
       <DialogContent className="max-h-[85vh] max-w-xl overflow-auto">
         <DialogHeader>
           <DialogTitle>
-            {list.data ? `Who this reaches (${list.data.count})` : "Who this reaches"}
+            {list.data ? tx("Who this reaches ({0})", list.data.count) : tx("Who this reaches")}
           </DialogTitle>
           <DialogDescription>
-            {list.data?.phrase ?? "As of now. It updates as people join, move or leave."}
+            {list.data?.phrase ?? tx("As of now. It updates as people join, move or leave.")}
           </DialogDescription>
         </DialogHeader>
         <Input
-          aria-label="Search the list"
-          placeholder="Search by name"
+          aria-label={tx("Search the list")}
+          placeholder={tx("Search by name")}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -1292,18 +1328,20 @@ function PeopleListDialog({
         />
         {list.isPending ? (
           <p role="status" className="py-4 text-sm text-muted-foreground">
-            Loading the list…
+            {tx("Loading the list…")}
           </p>
         ) : list.isError && !list.data ? (
           <p role="alert" className="py-4 text-sm text-destructive">
-            {ruleErrorText(list.error, "Couldn't load the list.")}{" "}
+            {tx.label(ruleErrorText(list.error, tx("Couldn't load the list.")))}{" "}
             <button type="button" className="underline" onClick={() => void list.refetch()}>
-              Try again
+              {tx("Try again")}
             </button>
           </p>
         ) : people && people.items.length === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">
-            {search.trim() ? "Nobody in this audience matches that name." : "Nobody matches yet."}
+            {search.trim()
+              ? tx("Nobody in this audience matches that name.")
+              : tx("Nobody matches yet.")}
           </p>
         ) : people ? (
           <>
@@ -1316,7 +1354,7 @@ function PeopleListDialog({
                   <span>
                     {person.name}
                     {person.kind === "candidate" ? (
-                      <span className="ms-2 text-xs text-muted-foreground">Candidate</span>
+                      <span className="ms-2 text-xs text-muted-foreground">{tx("Candidate")}</span>
                     ) : null}
                   </span>
                   <span className="text-xs text-muted-foreground">{person.email ?? ""}</span>
@@ -1336,7 +1374,7 @@ function PeopleListDialog({
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Close
+            {tx("Close")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1353,6 +1391,7 @@ function SaveAudienceDialog({
   close: () => void;
   saved: (id: string) => void;
 }) {
+  const tx = useAdminText();
   const actions = useSavedAudienceActions();
   const [name, setName] = useState("");
   const submit = () =>
@@ -1360,7 +1399,7 @@ function SaveAudienceDialog({
       { name: name.trim(), definition: audience },
       {
         onSuccess: (entry) => {
-          toast.success(`Saved as “${entry.name}”. It's now chosen for this rule.`);
+          toast.success(tx("Saved as “{0}”. It's now chosen for this rule.", entry.name));
           saved(entry.id);
         },
       },
@@ -1369,32 +1408,33 @@ function SaveAudienceDialog({
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Save as audience</DialogTitle>
+          <DialogTitle>{tx("Save as audience")}</DialogTitle>
           <DialogDescription>
-            Reuse this group of people in other rules. Rules keep their own copy if you change or
-            remove it later.
+            {tx(
+              "Reuse this group of people in other rules. Rules keep their own copy if you change or remove it later.",
+            )}
           </DialogDescription>
         </DialogHeader>
-        <Field label="Name" htmlFor="audience-name">
+        <Field label={tx("Name")} htmlFor="audience-name">
           <Input
             id="audience-name"
             maxLength={80}
-            placeholder="For example: All coaches"
+            placeholder={tx("For example: All coaches")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
         {actions.create.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {ruleErrorText(actions.create.error, "Couldn't save the audience.")}
+            {tx.label(ruleErrorText(actions.create.error, tx("Couldn't save the audience.")))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button disabled={!name.trim()} loading={actions.create.isPending} onClick={submit}>
-            Save audience
+            {tx("Save audience")}
           </Button>
         </DialogFooter>
       </DialogContent>

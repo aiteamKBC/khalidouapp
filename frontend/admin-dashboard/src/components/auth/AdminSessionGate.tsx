@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState, type ReactNode } from "react";
 import { Navigate, useRouterState } from "@tanstack/react-router";
 import { Loader2, WifiOff } from "lucide-react";
@@ -6,6 +7,7 @@ import { adminLoginReturn } from "@/lib/admin-navigation";
 
 /** Preserve admin sign-in and transient session recovery for HR pages. */
 export function AdminSessionGate({ children }: { children: ReactNode }) {
+  const tx = useAdminText();
   const { user, loading, restoreStatus, retryRestore } = useAuth();
   const href = useRouterState({
     select: ({ location }) =>
@@ -19,7 +21,7 @@ export function AdminSessionGate({ children }: { children: ReactNode }) {
           className="flex flex-col items-center gap-3 text-sm font-semibold text-muted-foreground"
         >
           <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-primary" />
-          Loading your workspace...
+          {tx("Loading your workspace...")}
         </div>
       </div>
     );
@@ -29,18 +31,18 @@ export function AdminSessionGate({ children }: { children: ReactNode }) {
       <div className="grid min-h-screen place-items-center bg-background px-4 text-center">
         <div className="max-w-md">
           <WifiOff aria-hidden="true" className="mx-auto h-12 w-12 text-muted-foreground" />
-          <h1 className="mt-4 text-2xl font-semibold">Can’t reach the server</h1>
+          <h1 className="mt-4 text-2xl font-semibold">{tx("Can’t reach the server")}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            We couldn’t restore your session because the server is unreachable. Your sign-in is
-            still saved — this will retry automatically, or you can retry now. No need to sign in
-            again.
+            {tx(
+              "We couldn’t restore your session because the server is unreachable. Your sign-in is still saved — this will retry automatically, or you can retry now. No need to sign in again.",
+            )}
           </p>
           <button
             type="button"
             onClick={retryRestore}
             className="mt-5 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
           >
-            Try again
+            {tx("Try again")}
           </button>
         </div>
       </div>

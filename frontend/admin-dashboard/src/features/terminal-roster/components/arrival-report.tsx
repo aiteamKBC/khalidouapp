@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, RefreshCw, Fingerprint } from "lucide-react";
@@ -19,6 +20,7 @@ function showDetails(node: HTMLDivElement | null) {
 }
 
 function Roster({ rows }: { rows: Arrivals[] }) {
+  const tx = useAdminText();
   const [selected, choose] = useState<string>();
   const person = rows.find((r) => r.id === selected);
   return (
@@ -27,7 +29,7 @@ function Roster({ rows }: { rows: Arrivals[] }) {
         className="ar-scroll"
         tabIndex={0}
         role="region"
-        aria-label="Employee fingerprint totals"
+        aria-label={tx("Employee fingerprint totals")}
       >
         <table>
           <thead>
@@ -46,7 +48,7 @@ function Roster({ rows }: { rows: Arrivals[] }) {
                 "Profile",
               ].map((l) => (
                 <th scope="col" key={l}>
-                  {l}
+                  {tx.label(l)}
                 </th>
               ))}
             </tr>
@@ -66,7 +68,7 @@ function Roster({ rows }: { rows: Arrivals[] }) {
                       <bdi>{r.name}</bdi>
                     </button>
                   </th>
-                  <td>{r.number ?? "No link"}</td>
+                  <td>{r.number ?? tx("No link")}</td>
                   <td>{t.days}</td>
                   <td>{t.taps}</td>
                   <td>{t.on_time}</td>
@@ -83,7 +85,7 @@ function Roster({ rows }: { rows: Arrivals[] }) {
                         search={{ tab: "fingerprints" }}
                         className="underline"
                       >
-                        Profile
+                        {tx("Profile")}
                       </Link>
                     )}
                   </td>
@@ -103,6 +105,7 @@ function Roster({ rows }: { rows: Arrivals[] }) {
 }
 
 export function ArrivalReport(owner: ReportOwner) {
+  const tx = useAdminText();
   const today = cairoDate();
   const [filter, apply] = useState(() => recentDays(today));
   const [draft, edit] = useState(filter);
@@ -123,18 +126,18 @@ export function ArrivalReport(owner: ReportOwner) {
   return (
     <section
       className={"ar-panel " + (owner.token ? "ar-portal" : "")}
-      aria-label="Fingerprint dashboard"
+      aria-label={tx("Fingerprint dashboard")}
       aria-busy={isFetching}
     >
       <div className="ar-top">
         <Fingerprint size={22} />
-        <h2>Fingerprint dashboard</h2>
+        <h2>{tx("Fingerprint dashboard")}</h2>
         <span>
-          {filter.start} – {filter.end} · Cairo time
+          {filter.start} – {filter.end} {tx("· Cairo time")}
         </span>
         <button
           type="button"
-          aria-label="Refresh fingerprint report"
+          aria-label={tx("Refresh fingerprint report")}
           disabled={isFetching}
           onClick={() => void refetch()}
         >
@@ -149,18 +152,18 @@ export function ArrivalReport(owner: ReportOwner) {
       >
         {team && (
           <label>
-            Employee or terminal ID
+            {tx("Employee or terminal ID")}
             <input
               type="search"
               maxLength={80}
-              placeholder="Name, code or ID"
+              placeholder={tx("Name, code or ID")}
               value={draft.search}
               onChange={(e) => edit({ ...draft, search: e.target.value })}
             />
           </label>
         )}
         <label>
-          From
+          {tx("From")}
           <input
             type="date"
             min="1901-01-01"
@@ -171,7 +174,7 @@ export function ArrivalReport(owner: ReportOwner) {
           />
         </label>
         <label>
-          Through
+          {tx("Through")}
           <input
             type="date"
             min="1901-01-01"
@@ -182,38 +185,43 @@ export function ArrivalReport(owner: ReportOwner) {
           />
         </label>
         <button className="ar-go" type="submit" disabled={!changed || !valid}>
-          Apply dates
+          {tx("Apply dates")}
         </button>
         <button type="button" onClick={() => change(recentDays(today))}>
-          Last 30 days
+          {tx("Last 30 days")}
         </button>
       </form>
       {!valid ? (
-        <p role="alert">Select 1 to 62 days through today.</p>
+        <p role="alert">{tx("Select 1 to 62 days through today.")}</p>
       ) : (
-        changed && <p role="status">Apply dates to update the report.</p>
+        changed && <p role="status">{tx("Apply dates to update the report.")}</p>
       )}
       <p>
-        First punch sets lateness against the shift start and grace period. The last punch does not
-        confirm checkout. Middle punches may indicate breaks.
+        {tx(
+          "First punch sets lateness against the shift start and grace period. The last punch does not confirm checkout. Middle punches may indicate breaks.",
+        )}
       </p>
       {filter.start < "2026-12-30" && (
-        <p>Fingerprint history begins 30 Dec 2026. Earlier dates are excluded from totals.</p>
+        <p>
+          {tx("Fingerprint history begins 30 Dec 2026. Earlier dates are excluded from totals.")}
+        </p>
       )}
       {isError ? (
         <p role="alert">
-          {error.message || "Report unavailable."}{" "}
+          {error.message || tx("Report unavailable.")}{" "}
           <button type="button" onClick={() => void refetch()}>
-            Try again
+            {tx("Try again")}
           </button>
         </p>
       ) : !data ? (
-        <p role="status">Loading fingerprints…</p>
+        <p role="status">{tx("Loading fingerprints…")}</p>
       ) : !data.rows.length ? (
-        <p role="status">No employees found.</p>
+        <p role="status">{tx("No employees found.")}</p>
       ) : team ? (
         <>
-          <p>Select a name to see each day below. Missing punches do not confirm absence.</p>
+          <p>
+            {tx("Select a name to see each day below. Missing punches do not confirm absence.")}
+          </p>
           <Roster key={JSON.stringify(filter)} rows={data.rows} />
         </>
       ) : (
@@ -226,15 +234,17 @@ export function ArrivalReport(owner: ReportOwner) {
             disabled={changed || filter.page === 1 || isFetching}
             onClick={() => change({ ...filter, page: filter.page - 1 })}
           >
-            Previous
+            {tx("Previous")}
           </button>
-          <span>Page {filter.page}</span>
+          <span>
+            {tx("Page")} {filter.page}
+          </span>
           <button
             type="button"
             disabled={changed || !data?.more || isFetching}
             onClick={() => change({ ...filter, page: filter.page + 1 })}
           >
-            Next
+            {tx("Next")}
           </button>
         </div>
       )}

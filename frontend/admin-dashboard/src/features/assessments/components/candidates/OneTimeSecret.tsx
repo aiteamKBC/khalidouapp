@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Copy, EyeOff } from "lucide-react";
 import { Button } from "@/components/admin/button";
@@ -38,6 +39,7 @@ function Slip({ value, label, forWhom }: { value: string; label: string; forWhom
 }
 
 function CopyButton({ value, what }: { value: string; what: string }) {
+  const tx = useAdminText();
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   useEffect(() => {
     if (!copied) return;
@@ -56,13 +58,13 @@ function CopyButton({ value, what }: { value: string; what: string }) {
     <>
       <Button variant="outline" onClick={() => void copy()}>
         {copied === "yes" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-        {copied === "yes" ? "Copied" : `Copy ${what}`}
+        {copied === "yes" ? tx("Copied") : tx("Copy {0}", what)}
       </Button>
       <span className="sr-only" aria-live="polite">
         {copied === "yes"
-          ? `${what} copied`
+          ? tx("{0} copied", what)
           : copied === "failed"
-            ? `Couldn't copy. Select the ${what} and copy it by hand.`
+            ? tx("Couldn't copy. Select the {0} and copy it by hand.", what)
             : ""}
       </span>
     </>
@@ -91,29 +93,36 @@ export function PasswordPanel({
   fresh: boolean;
   onClose: () => void;
 }) {
+  const tx = useAdminText();
   return (
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent className="max-w-lg" onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>
-            {fresh ? `${candidateName} is added` : `New password for ${candidateName}`}
+            {fresh ? tx("{0} is added", candidateName) : tx("New password for {0}", candidateName)}
           </DialogTitle>
           <DialogDescription>
-            He opens the exam link in any browser and signs in with his email and this password.
-            Give it to him at the interview.
+            {tx(
+              "He opens the exam link in any browser and signs in with his email and this password. Give it to him at the interview.",
+            )}
           </DialogDescription>
         </DialogHeader>
-        <Slip value={password} label="Temporary password" forWhom="Temporary password" />
+        <Slip value={password} label={tx("Temporary password")} forWhom="Temporary password" />
         <ShownOnce>
-          <b>Shown once.</b> It will not be shown again or emailed. If it's lost, create a new one;
-          the old one then stops working.
+          <b>{tx("Shown once.")}</b>{" "}
+          {tx(
+            "It will not be shown again or emailed. If it's lost, create a new one; the old one then stops working.",
+          )}
           {fresh
             ? null
-            : " The password he had before no longer works, and any exam session he had open has ended."}
+            : " " +
+              tx(
+                "The password he had before no longer works, and any exam session he had open has ended.",
+              )}
         </ShownOnce>
         <DialogFooter className="gap-2 sm:justify-between">
           <CopyButton value={password} what="password" />
-          <Button onClick={onClose}>Done, hide the password</Button>
+          <Button onClick={onClose}>{tx("Done, hide the password")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

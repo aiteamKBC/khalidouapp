@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -58,16 +59,18 @@ type Open =
 type Secret = { kind: "password"; value: string } | null;
 
 function BackLink() {
+  const tx = useAdminText();
   return (
     <Button variant="outline" asChild>
       <Link to="/assessments/candidates">
-        <ArrowLeft className="h-4 w-4" /> All candidates
+        <ArrowLeft className="h-4 w-4" /> {tx("All candidates")}
       </Link>
     </Button>
   );
 }
 
 export function CandidateDetailPage({ candidateId }: { candidateId: string }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const hr = canManageCandidates(access);
   const query = useCandidate(candidateId);
@@ -75,9 +78,9 @@ export function CandidateDetailPage({ candidateId }: { candidateId: string }) {
 
   if (query.isPending) {
     return (
-      <AssessmentsPage title="Candidate" actions={<BackLink />}>
+      <AssessmentsPage title={tx("Candidate")} actions={<BackLink />}>
         <p role="status" className="py-6 text-sm text-muted-foreground">
-          Loading the candidate…
+          {tx("Loading the candidate…")}
         </p>
       </AssessmentsPage>
     );
@@ -85,15 +88,15 @@ export function CandidateDetailPage({ candidateId }: { candidateId: string }) {
   if (!detail) {
     const missing = errorStatus(query.error) === 404 || errorStatus(query.error) === 403;
     return (
-      <AssessmentsPage title="Candidate" actions={<BackLink />}>
+      <AssessmentsPage title={tx("Candidate")} actions={<BackLink />}>
         {missing ? (
-          <Empty title="This candidate isn't available">
+          <Empty title={tx("This candidate isn't available")}>
             {candidateErrorText(errorCode(query.error), undefined)}
           </Empty>
         ) : (
           <ErrorNote
             error={query.error}
-            subject="the candidate"
+            subject={tx("the candidate")}
             retry={() => void query.refetch()}
           />
         )}
@@ -124,6 +127,7 @@ function CandidateView({
   staleError: unknown;
   refetch: () => void;
 }) {
+  const tx = useAdminText();
   const actions = useCandidateActions(detail.id);
   const issuePassword = useIssuePassword(detail.id);
   const navigate = useNavigate();
@@ -168,42 +172,44 @@ function CandidateView({
       title={detail.name}
       description={
         hr
-          ? "Interview testing. He signs in only at the exam link and never sees a score."
-          : "Read-only. Candidate for one of your teams."
+          ? tx("Interview testing. He signs in only at the exam link and never sees a score.")
+          : tx("Read-only. Candidate for one of your teams.")
       }
       actions={<BackLink />}
     >
       {stale ? (
-        <ErrorNote error={staleError} subject="the candidate" retry={refetch} stale />
+        <ErrorNote error={staleError} subject={tx("the candidate")} retry={refetch} stale />
       ) : null}
 
       <div className="cand-detail">
         <Card className="p-0">
           <div className="cand-section-head">
             <div>
-              <h2>Exams and results</h2>
+              <h2>{tx("Exams and results")}</h2>
               <p className="text-xs text-muted-foreground">
-                Scores are out of 10.{" "}
+                {tx("Scores are out of 10.")}{" "}
                 {hr
-                  ? "Open an exam\u2019s answers to see each question, the answer given and the correct answer."
-                  : "Open an exam\u2019s answers to see each question and the answer given."}
+                  ? tx(
+                      "Open an exam’s answers to see each question, the answer given and the correct answer.",
+                    )
+                  : tx("Open an exam’s answers to see each question and the answer given.")}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <ReportLink employeeId={detail.id} />
               {hr && decidedOpen ? (
                 <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "add-exam" })}>
-                  <Plus className="h-4 w-4" /> Add exam
+                  <Plus className="h-4 w-4" /> {tx("Add exam")}
                 </Button>
               ) : null}
             </div>
           </div>
           {detail.assessments.length === 0 ? (
             <div className="p-4">
-              <Empty title="No exams assigned">
+              <Empty title={tx("No exams assigned")}>
                 {hr && decidedOpen
-                  ? "Add the exams he should take at the interview."
-                  : "Nothing was assigned to him."}
+                  ? tx("Add the exams he should take at the interview.")
+                  : tx("Nothing was assigned to him.")}
               </Empty>
             </div>
           ) : (
@@ -211,7 +217,7 @@ function CandidateView({
               <PersonAssessmentsTable
                 rows={detail.assessments}
                 mode="person"
-                caption={`Exams of ${detail.name}`}
+                caption={tx("Exams of {0}", detail.name)}
                 actions={(row) => {
                   const exam = detail.exams.find((entry) => entry.request_id === row.request_id);
                   const removable = hr && decidedOpen && row.can_remove ? exam : undefined;
@@ -225,7 +231,7 @@ function CandidateView({
                           variant="ghost"
                           onClick={() => setOpen({ kind: "remove-exam", exam: removable })}
                         >
-                          <Trash2 className="h-4 w-4" /> Remove exam
+                          <Trash2 className="h-4 w-4" /> {tx("Remove exam")}
                         </Button>
                       ) : null}
                       {exemptable ? <ExitExemptionAction row={row} /> : null}
@@ -240,36 +246,36 @@ function CandidateView({
         <div className="cand-rail">
           <Card className="p-0">
             <div className="cand-section-head">
-              <h2>Details</h2>
+              <h2>{tx("Details")}</h2>
               {hr && decidedOpen ? (
                 <Button size="sm" variant="ghost" onClick={() => setOpen({ kind: "edit" })}>
-                  <Pencil className="h-4 w-4" /> Edit
+                  <Pencil className="h-4 w-4" /> {tx("Edit")}
                 </Button>
               ) : null}
             </div>
             <dl className="cand-facts">
-              <dt>Position</dt>
+              <dt>{tx("Position")}</dt>
               <dd>{detail.position}</dd>
-              <dt>Team applied to</dt>
-              <dd>{detail.applied_team?.name ?? "None"}</dd>
-              <dt>Interview</dt>
+              <dt>{tx("Team applied to")}</dt>
+              <dd>{detail.applied_team?.name ?? tx("None")}</dd>
+              <dt>{tx("Interview")}</dt>
               <dd>{dayText(detail.interview_date)}</dd>
               {hr ? (
                 <>
-                  <dt>Email</dt>
+                  <dt>{tx("Email")}</dt>
                   <dd>{detail.email ?? "—"}</dd>
-                  <dt>Phone</dt>
+                  <dt>{tx("Phone")}</dt>
                   <dd>{detail.phone || "—"}</dd>
-                  <dt>Candidate no.</dt>
+                  <dt>{tx("Candidate no.")}</dt>
                   <dd>{detail.employee_code ?? "—"}</dd>
                 </>
               ) : null}
-              <dt>Outcome</dt>
+              <dt>{tx("Outcome")}</dt>
               <dd>
-                <Badge status={outcome.tone} label={outcome.label} />
+                <Badge status={outcome.tone} label={tx.label(outcome.label)} />
                 {detail.outcome_at ? (
                   <span className="ml-2 text-xs text-muted-foreground">
-                    {formatDay(detail.outcome_at)}
+                    {tx.time(formatDay(detail.outcome_at))}
                   </span>
                 ) : null}
               </dd>
@@ -279,24 +285,37 @@ function CandidateView({
           {hr && decidedOpen ? (
             <Card className="p-0">
               <div className="cand-section-head">
-                <h2>Sign-in at the exam link</h2>
+                <h2>{tx("Sign-in at the exam link")}</h2>
               </div>
               <div className="cand-rail-body">
                 <p>
                   {untaken === 0
-                    ? "Closed: every assigned exam is submitted. Add an exam to let him sign in again."
+                    ? tx(
+                        "Closed: every assigned exam is submitted. Add an exam to let him sign in again.",
+                      )
                     : signInOpen
-                      ? `Open until ${formatDay(detail.account_expires_at)} (${days.label} left), or until his last exam is submitted.`
-                      : `Closed since ${formatDay(detail.account_expires_at)}. Extend it to let him sign in again.`}
+                      ? tx(
+                          "Open until {0} ({1} left), or until his last exam is submitted.",
+                          tx.time(formatDay(detail.account_expires_at)),
+                          days.label,
+                        )
+                      : tx(
+                          "Closed since {0}. Extend it to let him sign in again.",
+                          tx.time(formatDay(detail.account_expires_at)),
+                        )}
                 </p>
                 <p className="cand-quiet">
-                  He signs in at the exam link with his email and temporary password, then picks
-                  each exam from his list. No code is needed.
+                  {tx(
+                    "He signs in at the exam link with his email and temporary password, then picks each exam from his list. No code is needed.",
+                  )}
                 </p>
                 <p className="cand-quiet">
                   {detail.password_issued_at
-                    ? `Temporary password created ${formatWhen(detail.password_issued_at)}.`
-                    : "No temporary password yet."}
+                    ? tx(
+                        "Temporary password created {0}.",
+                        tx.time(formatWhen(detail.password_issued_at)),
+                      )
+                    : tx("No temporary password yet.")}
                 </p>
                 {secretError && open === null ? (
                   <p role="alert" className="text-sm text-destructive">
@@ -309,10 +328,10 @@ function CandidateView({
                     variant="outline"
                     onClick={() => setOpen({ kind: "reset-password" })}
                   >
-                    <RefreshCw className="h-4 w-4" /> Reset password
+                    <RefreshCw className="h-4 w-4" /> {tx("Reset password")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "extend" })}>
-                    <CalendarPlus className="h-4 w-4" /> Extend
+                    <CalendarPlus className="h-4 w-4" /> {tx("Extend")}
                   </Button>
                 </div>
               </div>
@@ -322,41 +341,45 @@ function CandidateView({
           {hr ? (
             <Card className="p-0">
               <div className="cand-section-head">
-                <h2>Decision</h2>
+                <h2>{tx("Decision")}</h2>
               </div>
               <div className="cand-rail-body">
                 {decidedOpen ? (
                   <>
                     <p className="cand-quiet">
-                      Record the outcome after the interview. Hiring makes him an employee; not
-                      hired closes his sign-in.
+                      {tx(
+                        "Record the outcome after the interview. Hiring makes him an employee; not hired closes his sign-in.",
+                      )}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         size="sm"
                         onClick={() => setOpen({ kind: "outcome", outcome: "hired" })}
                       >
-                        <UserCheck className="h-4 w-4" /> Mark hired
+                        <UserCheck className="h-4 w-4" /> {tx("Mark hired")}
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => setOpen({ kind: "outcome", outcome: "not_hired" })}
                       >
-                        <UserX className="h-4 w-4" /> Mark not hired
+                        <UserX className="h-4 w-4" /> {tx("Mark not hired")}
                       </Button>
                     </div>
                   </>
                 ) : detail.outcome === "hired" ? (
                   <p>
-                    Hired {formatDay(detail.outcome_at)}. He is an employee now; manage him from
-                    People.
+                    {tx("Hired")} {tx.time(formatDay(detail.outcome_at))}
+                    {tx(". He is an employee now; manage him from People.")}
                   </p>
                 ) : (
                   <p>
-                    Not hired {formatDay(detail.outcome_at)}.{" "}
+                    {tx("Not hired")} {tx.time(formatDay(detail.outcome_at))}.{" "}
                     {detail.delete_after
-                      ? `His details are deleted automatically on ${formatDay(detail.delete_after)}.`
+                      ? tx(
+                          "His details are deleted automatically on {0}.",
+                          tx.time(formatDay(detail.delete_after)),
+                        )
                       : ""}
                   </p>
                 )}
@@ -368,7 +391,7 @@ function CandidateView({
                       className="text-destructive"
                       onClick={() => setOpen({ kind: "delete" })}
                     >
-                      <Trash2 className="h-4 w-4" /> Delete candidate now
+                      <Trash2 className="h-4 w-4" /> {tx("Delete candidate now")}
                     </Button>
                   </div>
                 ) : null}

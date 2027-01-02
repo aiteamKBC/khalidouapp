@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -80,6 +81,7 @@ export function TestItemsEditor({
   problems: EditorProblem[];
   upload: (file: File) => Promise<{ id: string }>;
 }) {
+  const tx = useAdminText();
   const [index, setIndex] = useState(0);
   const [newKind, setNewKind] = useState<ItemKind>("single_choice");
   const items = draft.items;
@@ -113,7 +115,7 @@ export function TestItemsEditor({
     <div className="grid gap-4">
       <div className="asm-editor">
         <Card className="p-2">
-          <nav className="asm-item-list" aria-label="Questions">
+          <nav className="asm-item-list" aria-label={tx("Questions")}>
             {items.map((item, position) => (
               <button
                 key={position}
@@ -123,17 +125,17 @@ export function TestItemsEditor({
                 onClick={() => setIndex(position)}
               >
                 <b>{item.original_id || "?"}</b>
-                <span className="truncate">{item.prompt || "Untitled question"}</span>
+                <span className="truncate">{item.prompt || tx("Untitled question")}</span>
               </button>
             ))}
             {items.length === 0 ? (
-              <p className="p-2 text-sm text-muted-foreground">No questions yet.</p>
+              <p className="p-2 text-sm text-muted-foreground">{tx("No questions yet.")}</p>
             ) : null}
           </nav>
           {!readOnly ? (
             <div className="mt-2 grid gap-2 border-t border-border pt-2">
               <Select value={newKind} onValueChange={(value) => setNewKind(value as ItemKind)}>
-                <SelectTrigger aria-label="Type of new question">
+                <SelectTrigger aria-label={tx("Type of new question")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -145,7 +147,7 @@ export function TestItemsEditor({
                 </SelectContent>
               </Select>
               <Button size="sm" variant="outline" onClick={add}>
-                <Plus className="h-4 w-4" /> Add question
+                <Plus className="h-4 w-4" /> {tx("Add question")}
               </Button>
             </div>
           ) : null}
@@ -154,10 +156,12 @@ export function TestItemsEditor({
         {current ? (
           <Card className="p-5">
             <fieldset disabled={readOnly} className="grid gap-4">
-              <legend className="sr-only">Question {current.original_id}</legend>
+              <legend className="sr-only">
+                {tx("Question")} {current.original_id}
+              </legend>
               <div className="flex flex-wrap items-end gap-3">
                 <div className="w-28">
-                  <Field label="ID" htmlFor="item-id">
+                  <Field label={tx("ID")} htmlFor="item-id">
                     <Input
                       id="item-id"
                       value={current.original_id}
@@ -167,13 +171,13 @@ export function TestItemsEditor({
                   </Field>
                 </div>
                 <div className="w-56">
-                  <Field label="Type">
+                  <Field label={tx("Type")}>
                     <Select
                       value={current.kind}
                       onValueChange={(kind) => update(withKind(current, kind as ItemKind))}
                       disabled={readOnly}
                     >
-                      <SelectTrigger aria-label="Question type">
+                      <SelectTrigger aria-label={tx("Question type")}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -187,7 +191,7 @@ export function TestItemsEditor({
                   </Field>
                 </div>
                 <div className="min-w-40 flex-1">
-                  <Field label="Section (display group)" htmlFor="item-section">
+                  <Field label={tx("Section (display group)")} htmlFor="item-section">
                     <Input
                       id="item-section"
                       value={current.section}
@@ -200,7 +204,7 @@ export function TestItemsEditor({
                     <Button
                       size="icon"
                       variant="ghost"
-                      aria-label="Move up"
+                      aria-label={tx("Move up")}
                       onClick={() => move(-1)}
                       disabled={at === 0}
                     >
@@ -209,7 +213,7 @@ export function TestItemsEditor({
                     <Button
                       size="icon"
                       variant="ghost"
-                      aria-label="Move down"
+                      aria-label={tx("Move down")}
                       onClick={() => move(1)}
                       disabled={at === items.length - 1}
                     >
@@ -218,7 +222,7 @@ export function TestItemsEditor({
                     <Button
                       size="icon"
                       variant="ghost"
-                      aria-label="Delete question"
+                      aria-label={tx("Delete question")}
                       onClick={remove}
                     >
                       <Trash2 />
@@ -228,7 +232,7 @@ export function TestItemsEditor({
               </div>
 
               <div className={`grid gap-3 ${arabic ? "md:grid-cols-2" : ""}`}>
-                <Field label="Question (English)" htmlFor="item-prompt">
+                <Field label={tx("Question (English)")} htmlFor="item-prompt">
                   <Textarea
                     id="item-prompt"
                     rows={4}
@@ -237,7 +241,7 @@ export function TestItemsEditor({
                   />
                 </Field>
                 {arabic ? (
-                  <Field label="Question (Arabic)" htmlFor="item-prompt-ar">
+                  <Field label={tx("Question (Arabic)")} htmlFor="item-prompt-ar">
                     <Textarea
                       id="item-prompt-ar"
                       dir="rtl"
@@ -252,27 +256,27 @@ export function TestItemsEditor({
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label="Shared passage">
+                <Field label={tx("Shared passage")}>
                   <Select
                     value={current.passage_id ?? NONE}
                     onValueChange={(value) => update({ passage_id: value === NONE ? null : value })}
                     disabled={readOnly}
                   >
-                    <SelectTrigger aria-label="Shared passage">
+                    <SelectTrigger aria-label={tx("Shared passage")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NONE}>No passage</SelectItem>
+                      <SelectItem value={NONE}>{tx("No passage")}</SelectItem>
                       {draft.passages.map((passage) => (
                         <SelectItem key={passage.id} value={passage.id}>
-                          {passage.id}: {passage.text.slice(0, 40) || "empty"}
+                          {passage.id}: {passage.text.slice(0, 40) || tx("empty")}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </Field>
                 <ImageField
-                  label="Image on the question"
+                  label={tx("Image on the question")}
                   assetId={current.stimulus_asset_id}
                   readOnly={readOnly}
                   upload={upload}
@@ -281,14 +285,14 @@ export function TestItemsEditor({
               </div>
 
               <TableField
-                label="Table in the question"
+                label={tx("Table in the question")}
                 table={current.table}
                 readOnly={readOnly}
                 onChange={(table) => update({ table })}
               />
               {arabic && current.table ? (
                 <TableField
-                  label="Arabic table"
+                  label={tx("Arabic table")}
                   rtl
                   table={current.table_ar}
                   readOnly={readOnly}
@@ -310,8 +314,8 @@ export function TestItemsEditor({
 
               {current.kind === "numeric_entry" ? (
                 <Field
-                  label="Answer format"
-                  hint="Exact accepts whole numbers and fractions such as 3/4."
+                  label={tx("Answer format")}
+                  hint={tx("Exact accepts whole numbers and fractions such as 3/4.")}
                 >
                   <Select
                     value={current.numeric_format}
@@ -320,12 +324,14 @@ export function TestItemsEditor({
                     }
                     disabled={readOnly}
                   >
-                    <SelectTrigger aria-label="Answer format" className="w-64">
+                    <SelectTrigger aria-label={tx("Answer format")} className="w-64">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="exact">Exact (whole number or fraction)</SelectItem>
-                      <SelectItem value="two_decimal">Two decimal places</SelectItem>
+                      <SelectItem value="exact">
+                        {tx("Exact (whole number or fraction)")}
+                      </SelectItem>
+                      <SelectItem value="two_decimal">{tx("Two decimal places")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -343,8 +349,16 @@ export function TestItemsEditor({
                     setItems(result.items);
                     toast.success(
                       result.skipped
-                        ? `Labels copied to ${result.copied} questions; ${result.skipped} with a different scale were left as they were.`
-                        : `Labels copied to ${result.copied} ${result.copied === 1 ? "question" : "questions"}.`,
+                        ? tx(
+                            "Labels copied to {0} questions; {1} with a different scale were left as they were.",
+                            result.copied,
+                            result.skipped,
+                          )
+                        : tx(
+                            "Labels copied to {0} {1}.",
+                            result.copied,
+                            result.copied === 1 ? "question" : "questions",
+                          ),
                     );
                   }}
                 />
@@ -352,7 +366,9 @@ export function TestItemsEditor({
 
               {current.kind === "free_text" ? (
                 <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
-                  A person marks this answer from the Marking screen before the result is released.
+                  {tx(
+                    "A person marks this answer from the Marking screen before the result is released.",
+                  )}
                 </p>
               ) : null}
 
@@ -364,8 +380,8 @@ export function TestItemsEditor({
         ) : (
           <Card className="p-6 text-sm text-muted-foreground">
             {readOnly
-              ? "This test has no questions."
-              : "Pick a question type and add the first question."}
+              ? tx("This test has no questions.")
+              : tx("Pick a question type and add the first question.")}
           </Card>
         )}
       </div>
@@ -380,9 +396,10 @@ export function TestItemsEditor({
 }
 
 export function ProblemList({ problems }: { problems: EditorProblem[] }) {
+  const tx = useAdminText();
   if (problems.length === 0) return null;
   return (
-    <ul className="grid gap-1 text-sm" aria-label="Problems">
+    <ul className="grid gap-1 text-sm" aria-label={tx("Problems")}>
       {problems.map((problem, index) => (
         <li
           key={index}
@@ -390,7 +407,7 @@ export function ProblemList({ problems }: { problems: EditorProblem[] }) {
         >
           {problem.item_id ? <b>{problem.item_id}: </b> : null}
           {problem.message}
-          {problem.level === "warning" ? " (warning)" : ""}
+          {problem.level === "warning" ? " " + tx("(warning)") : ""}
         </li>
       ))}
     </ul>
@@ -412,6 +429,7 @@ function ChoicesField({
   upload: (file: File) => Promise<{ id: string }>;
   onChange: (choices: EditorChoice[]) => void;
 }) {
+  const tx = useAdminText();
   const list = useRef<HTMLDivElement>(null);
   // After a move, focus stays on the same button of the option that moved.
   const [focus, setFocus] = useState<string | null>(null);
@@ -434,17 +452,19 @@ function ChoicesField({
     const next = moveChoice(choices, index, delta);
     onChange(next);
     setFocus(`${index + delta}:${delta < 0 ? "up" : "down"}`);
-    setSaid(`Option moved to ${next[index + delta].id}.`);
+    setSaid(tx("Option moved to {0}.", next[index + delta].id));
   };
   const remove = (index: number) => {
     onChange(removeChoice(choices, index));
-    setSaid(`Option ${choices[index].id} removed; the options after it moved up a letter.`);
+    setSaid(tx("Option {0} removed; the options after it moved up a letter.", choices[index].id));
   };
   return (
     <div className="grid gap-2" ref={list}>
       <p className="text-xs font-medium text-muted-foreground">
-        Options, {MIN_CHOICES} to {MAX_CHOICES} (the correct one is set in Answer keys). Leave an
-        option&apos;s text empty when the question&apos;s picture shows it.
+        {tx("Options,")} {MIN_CHOICES} {tx("to")} {MAX_CHOICES}{" "}
+        {tx(
+          "(the correct one is set in Answer keys). Leave an option's text empty when the question's picture shows it.",
+        )}
       </p>
       {choices.map((choice, index) => {
         const empty = !choice.text.trim();
@@ -461,7 +481,7 @@ function ChoicesField({
               <b className="pt-2 text-center text-[var(--admin-plum-2)]">{choice.id}</b>
               <div className="grid gap-1">
                 <Input
-                  aria-label={`Option ${choice.id} in English`}
+                  aria-label={tx("Option {0} in English", choice.id)}
                   aria-describedby={empty ? hintId : undefined}
                   value={choice.text}
                   onChange={(event) => set(index, { text: event.target.value })}
@@ -471,14 +491,14 @@ function ChoicesField({
                     id={hintId}
                     className={`text-xs ${hasPicture ? "text-muted-foreground" : "text-destructive"}`}
                   >
-                    Letter only: the picture shows this option
-                    {hasPicture ? "." : ". Add an image on the question first."}
+                    {tx("Letter only: the picture shows this option")}
+                    {hasPicture ? "." : tx(". Add an image on the question first.")}
                   </span>
                 ) : null}
               </div>
               {arabic ? (
                 <Input
-                  aria-label={`Option ${choice.id} in Arabic`}
+                  aria-label={tx("Option {0} in Arabic", choice.id)}
                   dir="rtl"
                   lang="ar"
                   className="asm-rtl"
@@ -492,7 +512,7 @@ function ChoicesField({
                     size="icon"
                     variant="ghost"
                     data-move="up"
-                    aria-label={`Move option ${choice.id} up`}
+                    aria-label={tx("Move option {0} up", choice.id)}
                     disabled={index === 0}
                     onClick={() => move(index, -1)}
                   >
@@ -502,7 +522,7 @@ function ChoicesField({
                     size="icon"
                     variant="ghost"
                     data-move="down"
-                    aria-label={`Move option ${choice.id} down`}
+                    aria-label={tx("Move option {0} down", choice.id)}
                     disabled={index === choices.length - 1}
                     onClick={() => move(index, 1)}
                   >
@@ -511,11 +531,11 @@ function ChoicesField({
                   <Button
                     size="icon"
                     variant="ghost"
-                    aria-label={`Remove option ${choice.id}`}
+                    aria-label={tx("Remove option {0}", choice.id)}
                     disabled={choices.length <= MIN_CHOICES}
                     title={
                       choices.length <= MIN_CHOICES
-                        ? `A question needs at least ${MIN_CHOICES} options`
+                        ? tx("A question needs at least {0} options", MIN_CHOICES)
                         : undefined
                     }
                     onClick={() => remove(index)}
@@ -526,7 +546,7 @@ function ChoicesField({
               ) : null}
             </div>
             <ImageField
-              label={`Image for option ${choice.id}`}
+              label={tx("Image for option {0}", choice.id)}
               compact
               assetId={choice.stimulus_asset_id}
               readOnly={readOnly}
@@ -543,14 +563,16 @@ function ChoicesField({
           className="justify-self-start"
           disabled={choices.length >= MAX_CHOICES}
           title={
-            choices.length >= MAX_CHOICES ? `At most ${MAX_CHOICES} options (A to H)` : undefined
+            choices.length >= MAX_CHOICES
+              ? tx("At most {0} options (A to H)", MAX_CHOICES)
+              : undefined
           }
           onClick={() => {
             onChange(addChoice(choices));
-            setSaid(`Option ${String.fromCharCode(65 + choices.length)} added.`);
+            setSaid(tx("Option {0} added.", String.fromCharCode(65 + choices.length)));
           }}
         >
-          <Plus className="h-4 w-4" /> Add option
+          <Plus className="h-4 w-4" /> {tx("Add option")}
         </Button>
       ) : null}
       <p className="sr-only" aria-live="polite">
@@ -576,6 +598,7 @@ function ScaleField({
   update: (patch: Partial<EditorItem>) => void;
   copyToAll: () => void;
 }) {
+  const tx = useAdminText();
   const labels = item.scale_labels ?? { min: "", max: "", min_ar: "", max_ar: "" };
   const count = pointCount(item.scale_min, item.scale_max);
   const everyPoint = labelsEveryPoint(labels);
@@ -592,7 +615,7 @@ function ScaleField({
       <div className="flex flex-wrap gap-3">
         {(["scale_min", "scale_max"] as const).map((key) => (
           <div key={key} className="w-32">
-            <Field label={key === "scale_min" ? "Lowest point" : "Highest point"}>
+            <Field label={key === "scale_min" ? tx("Lowest point") : tx("Highest point")}>
               <Select
                 value={String(item[key] ?? "")}
                 onValueChange={(value) => {
@@ -607,7 +630,9 @@ function ScaleField({
                   });
                 }}
               >
-                <SelectTrigger aria-label={key === "scale_min" ? "Lowest point" : "Highest point"}>
+                <SelectTrigger
+                  aria-label={key === "scale_min" ? tx("Lowest point") : tx("Highest point")}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -626,7 +651,7 @@ function ScaleField({
             checked={item.allow_na}
             onCheckedChange={(checked) => update({ allow_na: checked === true })}
           />
-          Offer "Not applicable" (left out of averages)
+          {tx('Offer "Not applicable" (left out of averages)')}
         </label>
       </div>
       <label className="flex items-center gap-2 text-sm">
@@ -635,13 +660,13 @@ function ScaleField({
           onCheckedChange={(on) =>
             setLabels(on ? withEveryPoint(labels, count, arabic) : withEndsOnly(labels))
           }
-          aria-label="Label every point"
+          aria-label={tx("Label every point")}
         />
-        Label every point
+        {tx("Label every point")}
         <span className="text-xs text-muted-foreground">
           {everyPoint
-            ? "Each number shows its own label. Turn off to keep only the two ends."
-            : "Off: only the lowest and highest points are named."}
+            ? tx("Each number shows its own label. Turn off to keep only the two ends.")
+            : tx("Off: only the lowest and highest points are named.")}
         </span>
       </label>
       {everyPoint ? (
@@ -654,25 +679,25 @@ function ScaleField({
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Low end in words" htmlFor="scale-min">
+          <Field label={tx("Low end in words")} htmlFor="scale-min">
             <Input
               id="scale-min"
-              placeholder="Never"
+              placeholder={tx("Never")}
               value={labels.min}
               onChange={(event) => setEnd("min", event.target.value, false)}
             />
           </Field>
-          <Field label="High end in words" htmlFor="scale-max">
+          <Field label={tx("High end in words")} htmlFor="scale-max">
             <Input
               id="scale-max"
-              placeholder="Always"
+              placeholder={tx("Always")}
               value={labels.max}
               onChange={(event) => setEnd("max", event.target.value, false)}
             />
           </Field>
           {arabic ? (
             <>
-              <Field label="Low end in Arabic" htmlFor="scale-min-ar">
+              <Field label={tx("Low end in Arabic")} htmlFor="scale-min-ar">
                 <Input
                   id="scale-min-ar"
                   dir="rtl"
@@ -682,7 +707,7 @@ function ScaleField({
                   onChange={(event) => setEnd("min", event.target.value, true)}
                 />
               </Field>
-              <Field label="High end in Arabic" htmlFor="scale-max-ar">
+              <Field label={tx("High end in Arabic")} htmlFor="scale-max-ar">
                 <Input
                   id="scale-max-ar"
                   dir="rtl"
@@ -702,27 +727,32 @@ function ScaleField({
             size="sm"
             variant="outline"
             disabled={otherScales === 0}
-            title={otherScales === 0 ? "This is the only scale question in the test" : undefined}
+            title={
+              otherScales === 0 ? tx("This is the only scale question in the test") : undefined
+            }
             onClick={() => setConfirmCopy(true)}
           >
-            Copy these labels to every scale question in this test
+            {tx("Copy these labels to every scale question in this test")}
           </Button>
         </div>
       ) : null}
       <Dialog open={confirmCopy} onOpenChange={setConfirmCopy}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Copy these labels to every scale question?</DialogTitle>
+            <DialogTitle>{tx("Copy these labels to every scale question?")}</DialogTitle>
             <DialogDescription>
-              The point labels of {otherScales} other scale{" "}
-              {otherScales === 1 ? "question" : "questions"} in this test will be replaced with
-              these{arabic ? ", English and Arabic" : ""}. Scales with a different number of points
-              are left as they are. Nothing is saved until you save the draft.
+              {tx("The point labels of")} {otherScales} {tx("other scale")}{" "}
+              {otherScales === 1 ? tx("question") : tx("questions")}{" "}
+              {tx("in this test will be replaced with these")}
+              {arabic ? tx(", English and Arabic") : ""}
+              {tx(
+                ". Scales with a different number of points are left as they are. Nothing is saved until you save the draft.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmCopy(false)}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button
               onClick={() => {
@@ -730,7 +760,7 @@ function ScaleField({
                 copyToAll();
               }}
             >
-              Copy labels
+              {tx("Copy labels")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -753,6 +783,7 @@ function PointLabelRows({
   arabic: boolean;
   onChange: (index: number, text: string, arabic: boolean) => void;
 }) {
+  const tx = useAdminText();
   const english = labels.points ?? [];
   const translated = labels.points_ar ?? [];
   const endName = (index: number) =>
@@ -760,12 +791,12 @@ function PointLabelRows({
   return (
     <fieldset className="asm-point-labels" data-arabic={arabic || undefined}>
       <legend className="text-xs font-medium text-muted-foreground">
-        Point labels (the first and last are the scale's two ends)
+        {tx("Point labels (the first and last are the scale's two ends)")}
       </legend>
       <div className="asm-point-head" aria-hidden="true">
-        <span>Point</span>
-        <span>English</span>
-        {arabic ? <span>Arabic</span> : null}
+        <span>{tx("Point")}</span>
+        <span>{tx("English")}</span>
+        {arabic ? <span>{tx("Arabic")}</span> : null}
       </div>
       {Array.from({ length: count }, (_, index) => {
         const point = low + index;
@@ -774,16 +805,16 @@ function PointLabelRows({
           <div key={point} className="asm-point-row" data-end={end ? true : undefined}>
             <span className="asm-point-number">
               {point}
-              {end ? <small>{index === 0 ? "Low end" : "High end"}</small> : null}
+              {end ? <small>{index === 0 ? tx("Low end") : tx("High end")}</small> : null}
             </span>
             <Input
-              aria-label={`Label for point ${point}${end ? `, the ${end}` : ""}`}
+              aria-label={tx("Label for point {0}{1}", point, end ? `, the ${end}` : "")}
               value={english[index] ?? ""}
               onChange={(event) => onChange(index, event.target.value, false)}
             />
             {arabic ? (
               <Input
-                aria-label={`Arabic label for point ${point}`}
+                aria-label={tx("Arabic label for point {0}", point)}
                 dir="rtl"
                 lang="ar"
                 className="asm-rtl"
@@ -813,11 +844,12 @@ function ImageField({
   onChange: (id: string | null) => void;
   compact?: boolean;
 }) {
+  const tx = useAdminText();
   const [busy, setBusy] = useState(false);
   const pick = async (file: File | undefined) => {
     if (!file) return;
     if (!/^image\/(png|jpeg)$/.test(file.type)) {
-      toast.error("Use a PNG or JPEG image.");
+      toast.error(tx("Use a PNG or JPEG image."));
       return;
     }
     setBusy(true);
@@ -825,7 +857,7 @@ function ImageField({
       const asset = await upload(file);
       onChange(asset.id);
     } catch (error) {
-      toast.error(errorMessage(error, "Couldn't upload the image."));
+      toast.error(errorMessage(error, tx("Couldn't upload the image.")));
     } finally {
       setBusy(false);
     }
@@ -838,7 +870,7 @@ function ImageField({
           <TestImage assetId={assetId} alt={label} />
           {!readOnly ? (
             <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
-              Remove image
+              {tx("Remove image")}
             </Button>
           ) : null}
         </div>
@@ -846,10 +878,10 @@ function ImageField({
         <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted">
           <ImagePlus className="h-4 w-4" />
           {busy
-            ? "Uploading…"
+            ? tx("Uploading…")
             : compact
-              ? `Add ${label.toLowerCase()}`
-              : "Add image (PNG or JPEG, up to 8 MB)"}
+              ? tx("Add {0}", label.toLowerCase())
+              : tx("Add image (PNG or JPEG, up to 8 MB)")}
           <input
             type="file"
             accept="image/png,image/jpeg"
@@ -862,7 +894,7 @@ function ImageField({
           />
         </label>
       ) : compact ? null : (
-        <span className="text-sm text-muted-foreground">No image</span>
+        <span className="text-sm text-muted-foreground">{tx("No image")}</span>
       )}
     </div>
   );
@@ -883,6 +915,7 @@ function TableField({
   rtl?: boolean;
   seed?: TableBlock;
 }) {
+  const tx = useAdminText();
   if (!table)
     return readOnly ? null : (
       <Button
@@ -893,15 +926,15 @@ function TableField({
           onChange(seed ? blankTable(seed.headers.length, seed.rows.length) : blankTable())
         }
       >
-        <Plus className="h-4 w-4" /> Add {label.toLowerCase()}
+        <Plus className="h-4 w-4" /> {tx("Add")} {label.toLowerCase()}
       </Button>
     );
   return (
     <div className="grid gap-2 rounded-md border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">
-          {label} ({table.headers.length} of {TABLE_MAX_COLUMNS} columns, {table.rows.length} of{" "}
-          {TABLE_MAX_ROWS} rows)
+          {label} ({table.headers.length} {tx("of")} {TABLE_MAX_COLUMNS} {tx("columns,")}{" "}
+          {table.rows.length} {tx("of")} {TABLE_MAX_ROWS} {tx("rows)")}
         </span>
         {!readOnly ? (
           <div className="flex gap-1">
@@ -911,7 +944,7 @@ function TableField({
               disabled={table.headers.length >= TABLE_MAX_COLUMNS}
               onClick={() => onChange(addColumn(table))}
             >
-              Add column
+              {tx("Add column")}
             </Button>
             <Button
               size="sm"
@@ -919,10 +952,10 @@ function TableField({
               disabled={table.rows.length >= TABLE_MAX_ROWS}
               onClick={() => onChange(addRow(table))}
             >
-              Add row
+              {tx("Add row")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
-              Remove table
+              {tx("Remove table")}
             </Button>
           </div>
         ) : null}
@@ -935,7 +968,7 @@ function TableField({
                 <th key={column} className="p-0.5">
                   <div className="flex items-center gap-0.5">
                     <Input
-                      aria-label={`Header ${column + 1}`}
+                      aria-label={tx("Header {0}", column + 1)}
                       className={`font-semibold ${rtl ? "asm-rtl" : ""}`}
                       maxLength={500}
                       value={header}
@@ -944,7 +977,7 @@ function TableField({
                     {!readOnly && table.headers.length > 1 ? (
                       <button
                         type="button"
-                        aria-label={`Remove column ${column + 1}`}
+                        aria-label={tx("Remove column {0}", column + 1)}
                         className="p-1 text-muted-foreground"
                         onClick={() => onChange(removeColumn(table, column))}
                       >
@@ -962,7 +995,7 @@ function TableField({
                 {row.map((cell, column) => (
                   <td key={column} className="p-0.5">
                     <Input
-                      aria-label={`Row ${rowIndex + 1}, column ${column + 1}`}
+                      aria-label={tx("Row {0}, column {1}", rowIndex + 1, column + 1)}
                       className={rtl ? "asm-rtl" : ""}
                       maxLength={500}
                       value={cell}
@@ -976,7 +1009,7 @@ function TableField({
                   <td>
                     <button
                       type="button"
-                      aria-label={`Remove row ${rowIndex + 1}`}
+                      aria-label={tx("Remove row {0}", rowIndex + 1)}
                       className="p-1 text-muted-foreground"
                       onClick={() => onChange(removeRow(table, rowIndex))}
                     >
@@ -1004,15 +1037,16 @@ function PassagesField({
   readOnly: boolean;
   onChange: (passages: Passage[]) => void;
 }) {
+  const tx = useAdminText();
   const set = (id: string, patch: Partial<Passage>) =>
     onChange(passages.map((passage) => (passage.id === id ? { ...passage, ...patch } : passage)));
   return (
     <Card className="p-5">
       <div className="mb-3 flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold">Shared passages</h3>
+          <h3 className="text-sm font-semibold">{tx("Shared passages")}</h3>
           <p className="text-xs text-muted-foreground">
-            A passage stays pinned above every question that points to it.
+            {tx("A passage stays pinned above every question that points to it.")}
           </p>
         </div>
         {!readOnly ? (
@@ -1023,11 +1057,13 @@ function PassagesField({
               onChange([...passages, { id: nextPassageId(passages), text: "", text_ar: "" }])
             }
           >
-            <Plus className="h-4 w-4" /> Add passage
+            <Plus className="h-4 w-4" /> {tx("Add passage")}
           </Button>
         ) : null}
       </div>
-      {passages.length === 0 ? <p className="text-sm text-muted-foreground">No passages.</p> : null}
+      {passages.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{tx("No passages.")}</p>
+      ) : null}
       <fieldset disabled={readOnly} className="grid gap-3">
         {passages.map((passage) => (
           <div
@@ -1036,14 +1072,14 @@ function PassagesField({
           >
             <b className="pt-2 text-sm">{passage.id}</b>
             <Textarea
-              aria-label={`Passage ${passage.id} in English`}
+              aria-label={tx("Passage {0} in English", passage.id)}
               rows={4}
               value={passage.text}
               onChange={(event) => set(passage.id, { text: event.target.value })}
             />
             {arabic ? (
               <Textarea
-                aria-label={`Passage ${passage.id} in Arabic`}
+                aria-label={tx("Passage {0} in Arabic", passage.id)}
                 dir="rtl"
                 lang="ar"
                 className="asm-rtl"
@@ -1056,7 +1092,7 @@ function PassagesField({
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label={`Remove passage ${passage.id}`}
+                aria-label={tx("Remove passage {0}", passage.id)}
                 onClick={() => onChange(passages.filter((entry) => entry.id !== passage.id))}
               >
                 <Trash2 />

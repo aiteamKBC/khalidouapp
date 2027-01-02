@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/_app/reports")({
 });
 
 function ReportsPage() {
+  const tx = useAdminText();
   const { scopedTeamIds, can } = useAuth();
   const scope = scopedTeamIds();
   const [from, setFrom] = useState("");
@@ -69,8 +71,8 @@ function ReportsPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Reports"
-        description="Aggregated productivity insights."
+        title={tx("Reports")}
+        description={tx("Aggregated productivity insights.")}
         actions={
           can("reports.export") ? (
             <>
@@ -82,7 +84,7 @@ function ReportsPage() {
                 }
               >
                 <Download className="h-4 w-4 mr-2" />
-                Export CSV
+                {tx("Export CSV")}
               </Button>
             </>
           ) : undefined
@@ -91,8 +93,12 @@ function ReportsPage() {
 
       <Card className="p-4 mb-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <DateInput value={from} onChange={(e) => setFrom(e.target.value)} placeholder="From" />
-          <DateInput value={to} onChange={(e) => setTo(e.target.value)} placeholder="To" />
+          <DateInput
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            placeholder={tx("From")}
+          />
+          <DateInput value={to} onChange={(e) => setTo(e.target.value)} placeholder={tx("To")} />
           <Select
             value={teamId}
             onValueChange={(value) => {
@@ -101,10 +107,10 @@ function ReportsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Team" />
+              <SelectValue placeholder={tx("Team")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All teams</SelectItem>
+              <SelectItem value="all">{tx("All teams")}</SelectItem>
               {(teams.data ?? []).map((t) => (
                 <SelectItem key={t.id} value={t.id}>
                   {t.name}
@@ -114,10 +120,10 @@ function ReportsPage() {
           </Select>
           <Select value={empId} onValueChange={setEmpId}>
             <SelectTrigger>
-              <SelectValue placeholder="Employee" />
+              <SelectValue placeholder={tx("Employee")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All employees</SelectItem>
+              <SelectItem value="all">{tx("All employees")}</SelectItem>
               {(emps.data ?? []).map((e) => (
                 <SelectItem key={e.id} value={e.id}>
                   {e.name}
@@ -134,19 +140,19 @@ function ReportsPage() {
               setEmpId("all");
             }}
           >
-            Reset
+            {tx("Reset")}
           </Button>
         </div>
       </Card>
 
       {(totals.isPending || teams.isPending) && (
         <Card className="mb-4 p-6 text-sm text-muted-foreground" role="status">
-          Loading selected report…
+          {tx("Loading selected report…")}
         </Card>
       )}
       {(totals.isError || teams.isError) && (
         <Card className="mb-4 flex items-center justify-between gap-4 p-6" role="alert">
-          <p className="text-sm font-semibold">Reports could not be loaded</p>
+          <p className="text-sm font-semibold">{tx("Reports could not be loaded")}</p>
           <Button
             variant="outline"
             onClick={() => {
@@ -154,17 +160,17 @@ function ReportsPage() {
               if (teams.isError) void teams.refetch();
             }}
           >
-            Retry reports
+            {tx("Retry reports")}
           </Button>
         </Card>
       )}
       {emps.isError && (
         <Card className="mb-4 flex items-center justify-between gap-4 p-4">
           <p className="text-sm text-muted-foreground">
-            Employee filter options could not be loaded.
+            {tx("Employee filter options could not be loaded.")}
           </p>
           <Button variant="outline" onClick={() => void emps.refetch()}>
-            Retry employee filters
+            {tx("Retry employee filters")}
           </Button>
         </Card>
       )}
@@ -173,30 +179,30 @@ function ReportsPage() {
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
             <StatCard
-              label="Tracked time"
-              value={formatDurationSeconds(report.totalSeconds)}
+              label={tx("Tracked time")}
+              value={tx.time(formatDurationSeconds(report.totalSeconds))}
               icon={Clock}
               tone="info"
             />
             <StatCard
-              label="Active"
-              value={formatDurationSeconds(report.activeSeconds)}
+              label={tx("Active")}
+              value={tx.time(formatDurationSeconds(report.activeSeconds))}
               icon={Activity}
               tone="success"
             />
             <StatCard
-              label="Idle"
-              value={formatDurationSeconds(report.idleSeconds)}
+              label={tx("Idle")}
+              value={tx.time(formatDurationSeconds(report.idleSeconds))}
               icon={Coffee}
               tone="warning"
             />
-            <StatCard label="Screenshots" value={report.screenshots} icon={Camera} />
+            <StatCard label={tx("Screenshots")} value={report.screenshots} icon={Camera} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Hours by team</CardTitle>
+                <CardTitle>{tx("Hours by team")}</CardTitle>
               </CardHeader>
               <CardContent className="h-72">
                 <ResponsiveContainer>
@@ -220,15 +226,15 @@ function ReportsPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Active vs idle</CardTitle>
+                <CardTitle>{tx("Active vs idle")}</CardTitle>
               </CardHeader>
               <CardContent className="h-72">
                 <ResponsiveContainer>
                   <PieChart>
                     <Pie
                       data={[
-                        { name: "Active", value: report.activeVsIdle.active },
-                        { name: "Idle", value: report.activeVsIdle.idle },
+                        { name: tx("Active"), value: report.activeVsIdle.active },
+                        { name: tx("Idle"), value: report.activeVsIdle.idle },
                       ]}
                       dataKey="value"
                       nameKey="name"
@@ -255,7 +261,7 @@ function ReportsPage() {
 
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Hours by employee</CardTitle>
+                <CardTitle>{tx("Hours by employee")}</CardTitle>
               </CardHeader>
               <CardContent className="h-80">
                 <ResponsiveContainer>

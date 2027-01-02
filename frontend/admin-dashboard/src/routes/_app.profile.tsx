@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -26,6 +27,7 @@ function readImage(file: File): Promise<string> {
 }
 
 function ProfilePage() {
+  const tx = useAdminText();
   const navigate = useNavigate();
   const { user, updateProfile, changePassword, logout } = useAuth();
   const [name, setName] = useState(user?.name ?? "");
@@ -42,7 +44,7 @@ function ProfilePage() {
     try {
       setAvatarUrl(await readImage(file));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Invalid image.");
+      toast.error(error instanceof Error ? error.message : tx("Invalid image."));
     }
   }
 
@@ -51,9 +53,9 @@ function ProfilePage() {
     setSaving(true);
     try {
       await updateProfile({ name, avatarUrl });
-      toast.success("Profile updated");
+      toast.success(tx("Profile updated"));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update profile.");
+      toast.error(error instanceof Error ? error.message : tx("Could not update profile."));
     } finally {
       setSaving(false);
     }
@@ -62,21 +64,21 @@ function ProfilePage() {
   async function savePassword(event: FormEvent) {
     event.preventDefault();
     if (newPassword.length < 8) {
-      toast.error("The new password must be at least 8 characters.");
+      toast.error(tx("The new password must be at least 8 characters."));
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("The new passwords do not match.");
+      toast.error(tx("The new passwords do not match."));
       return;
     }
     setChangingPassword(true);
     try {
       await changePassword(currentPassword, newPassword);
       await logout();
-      toast.success("Password changed. Sign in again with your new password.");
+      toast.success(tx("Password changed. Sign in again with your new password."));
       await navigate({ to: "/login", search: { resetToken: undefined } });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not change password.");
+      toast.error(error instanceof Error ? error.message : tx("Could not change password."));
     } finally {
       setChangingPassword(false);
     }
@@ -84,11 +86,14 @@ function ProfilePage() {
 
   return (
     <div className="studio-page-narrow space-y-6">
-      <PageHeader title="My Profile" description="Update your identity and account security." />
+      <PageHeader
+        title={tx("My Profile")}
+        description={tx("Update your identity and account security.")}
+      />
       <Card className="overflow-hidden border-primary/10">
         <div className="h-24 bg-gradient-to-r from-[#211b48] via-[#4b1d52] to-[#e5185d]" />
         <CardHeader>
-          <CardTitle>Profile details</CardTitle>
+          <CardTitle>{tx("Profile details")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form className="space-y-5" onSubmit={save}>
@@ -101,7 +106,7 @@ function ProfilePage() {
                 <Button type="button" variant="outline" asChild>
                   <label className="cursor-pointer">
                     <Camera className="mr-2 h-4 w-4" />
-                    Choose photo
+                    {tx("Choose photo")}
                     <input
                       className="hidden"
                       type="file"
@@ -112,13 +117,13 @@ function ProfilePage() {
                 </Button>
                 {avatarUrl && (
                   <Button type="button" variant="ghost" onClick={() => setAvatarUrl(null)}>
-                    Remove
+                    {tx("Remove")}
                   </Button>
                 )}
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="profile-name">Name</Label>
+              <Label htmlFor="profile-name">{tx("Name")}</Label>
               <Input
                 id="profile-name"
                 value={name}
@@ -127,21 +132,21 @@ function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Email</Label>
+              <Label>{tx("Email")}</Label>
               <Input value={user?.email ?? ""} disabled />
             </div>
-            <Button disabled={saving}>{saving ? "Saving..." : "Save profile"}</Button>
+            <Button disabled={saving}>{saving ? tx("Saving...") : tx("Save profile")}</Button>
           </form>
         </CardContent>
       </Card>
       <Card className="border-primary/10">
         <CardHeader>
-          <CardTitle>Change password</CardTitle>
+          <CardTitle>{tx("Change password")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={savePassword}>
             <div className="space-y-1.5">
-              <Label htmlFor="current-password">Current password</Label>
+              <Label htmlFor="current-password">{tx("Current password")}</Label>
               <PasswordInput
                 id="current-password"
                 autoComplete="current-password"
@@ -151,7 +156,7 @@ function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="new-password">New password</Label>
+              <Label htmlFor="new-password">{tx("New password")}</Label>
               <PasswordInput
                 id="new-password"
                 autoComplete="new-password"
@@ -162,7 +167,7 @@ function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="confirm-password">Confirm new password</Label>
+              <Label htmlFor="confirm-password">{tx("Confirm new password")}</Label>
               <PasswordInput
                 id="confirm-password"
                 autoComplete="new-password"
@@ -173,7 +178,7 @@ function ProfilePage() {
               />
             </div>
             <Button disabled={changingPassword}>
-              {changingPassword ? "Changing..." : "Change password"}
+              {changingPassword ? tx("Changing...") : tx("Change password")}
             </Button>
           </form>
         </CardContent>

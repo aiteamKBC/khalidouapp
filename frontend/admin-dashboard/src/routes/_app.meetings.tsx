@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Images, X } from "lucide-react";
@@ -95,6 +96,7 @@ function currentDurationSeconds(meeting: MeetingRecord, nowMs: number): number {
 }
 
 function MeetingsPage() {
+  const tx = useAdminText();
   const { user } = useAuth();
   const { language } = useAdminLanguage();
   const queryClient = useQueryClient();
@@ -130,7 +132,9 @@ function MeetingsPage() {
       setReviewing((current) => ({ ...current, [id]: nextStatus }));
     },
     onSuccess: async (_, variables) => {
-      toast.success(variables.nextStatus === "approved" ? "Meeting approved" : "Meeting rejected");
+      toast.success(
+        variables.nextStatus === "approved" ? tx("Meeting approved") : tx("Meeting rejected"),
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["meetings"] }),
         queryClient.invalidateQueries({ queryKey: ["attendance"] }),
@@ -141,7 +145,7 @@ function MeetingsPage() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to review meeting"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to review meeting")),
     onSettled: (_, __, variables) => {
       setReviewing((current) => {
         const next = { ...current };
@@ -155,9 +159,9 @@ function MeetingsPage() {
     return (
       <div className="grid min-h-[60vh] place-items-center px-4 text-center">
         <div>
-          <h1 className="text-2xl font-semibold">Access denied</h1>
+          <h1 className="text-2xl font-semibold">{tx("Access denied")}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Only an administrator, HR, or a team leader can review meetings.
+            {tx("Only an administrator, HR, or a team leader can review meetings.")}
           </p>
         </div>
       </div>
@@ -169,21 +173,23 @@ function MeetingsPage() {
   return (
     <div>
       <PageHeader
-        title="Meetings"
-        description="Review desktop Meeting Mode periods. A meeting can be approved or rejected once it has ended; approving pays the covered in-shift time once, rejecting reverts to the underlying activity."
+        title={tx("Meetings")}
+        description={tx(
+          "Review desktop Meeting Mode periods. A meeting can be approved or rejected once it has ended; approving pays the covered in-shift time once, rejecting reverts to the underlying activity.",
+        )}
         actions={
           <Select
             value={status}
             onValueChange={(value) => setStatus(value as MeetingStatus | "all")}
           >
             <SelectTrigger className="w-40">
-              <SelectValue placeholder="Status" />
+              <SelectValue placeholder={tx("Status")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="rejected">Rejected</SelectItem>
-              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="pending">{tx("Pending")}</SelectItem>
+              <SelectItem value="approved">{tx("Approved")}</SelectItem>
+              <SelectItem value="rejected">{tx("Rejected")}</SelectItem>
+              <SelectItem value="all">{tx("All")}</SelectItem>
             </SelectContent>
           </Select>
         }
@@ -192,26 +198,26 @@ function MeetingsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Meeting</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Time</TableHead>
-              <TableHead>Duration</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Employee")}</TableHead>
+              <TableHead>{tx("Meeting")}</TableHead>
+              <TableHead>{tx("Date")}</TableHead>
+              <TableHead>{tx("Time")}</TableHead>
+              <TableHead>{tx("Duration")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {meetings.isLoading ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
-                  Loading meetings…
+                  {tx("Loading meetings…")}
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
-                  No meetings to review.
+                  {tx("No meetings to review.")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -230,28 +236,32 @@ function MeetingsPage() {
                         {meetingLabel(meeting, language)}
                       </div>
                       <div className="mt-1 text-[11px] font-semibold text-muted-foreground">
-                        Evidence:{" "}
-                        {meeting.workSessionId ? "linked tracking session" : "desktop record"}
-                        {meeting.deviceName ? ` on ${meeting.deviceName}` : ""}
+                        {tx("Evidence:")}{" "}
+                        {meeting.workSessionId
+                          ? tx("linked tracking session")
+                          : tx("desktop record")}
+                        {meeting.deviceName ? " " + tx("on {0}", meeting.deviceName) : ""}
                       </div>
                     </TableCell>
-                    <TableCell>{formatDate(meeting.workDate)}</TableCell>
+                    <TableCell>{tx.time(formatDate(meeting.workDate))}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm">
-                      {formatClock(meeting.startedAt)}
+                      {tx.time(formatClock(meeting.startedAt))}
                       {" – "}
-                      {meeting.endedAt ? formatClock(meeting.endedAt) : "ongoing"}
+                      {meeting.endedAt ? tx.time(formatClock(meeting.endedAt)) : tx("ongoing")}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {formatDurationSeconds(currentDurationSeconds(meeting, nowMs))}
+                      {tx.time(formatDurationSeconds(currentDurationSeconds(meeting, nowMs)))}
                       {isActive && (
-                        <span className="ml-1 text-[11px] text-muted-foreground">so far</span>
+                        <span className="ml-1 text-[11px] text-muted-foreground">
+                          {tx("so far")}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell>
                       <span
                         className={`inline-flex w-fit items-center rounded px-2 py-1 text-xs font-medium ${lifecycle.className}`}
                       >
-                        {lifecycle.label}
+                        {tx.label(lifecycle.label)}
                       </span>
                     </TableCell>
                     <TableCell className="text-right">
@@ -260,10 +270,10 @@ function MeetingsPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => setScreenshotMeeting(meeting)}
-                          title="View screenshots captured during this meeting"
+                          title={tx("View screenshots captured during this meeting")}
                         >
                           <Images className="mr-1 h-4 w-4" />
-                          Screenshots
+                          {tx("Screenshots")}
                         </Button>
                         {canDecide ? (
                           <>
@@ -276,7 +286,7 @@ function MeetingsPage() {
                               }
                             >
                               <Check className="mr-1 h-4 w-4" />
-                              {pending === "approved" ? "Approving…" : "Approve"}
+                              {pending === "approved" ? tx("Approving…") : tx("Approve")}
                             </Button>
                             <Button
                               size="sm"
@@ -287,15 +297,15 @@ function MeetingsPage() {
                               }
                             >
                               <X className="mr-1 h-4 w-4" />
-                              {pending === "rejected" ? "Rejecting…" : "Reject"}
+                              {pending === "rejected" ? tx("Rejecting…") : tx("Reject")}
                             </Button>
                           </>
                         ) : (
                           <span className="text-xs text-muted-foreground">
                             {isActive
-                              ? "Ends before review"
+                              ? tx("Ends before review")
                               : meeting.reviewedByName
-                                ? `By ${meeting.reviewedByName}`
+                                ? tx("By {0}", meeting.reviewedByName)
                                 : "—"}
                           </span>
                         )}
@@ -324,6 +334,7 @@ function MeetingScreenshotsDialog({
   meeting: MeetingRecord | null;
   onClose: () => void;
 }) {
+  const tx = useAdminText();
   const shots = useQuery({
     queryKey: ["meetings", "screenshots", meeting?.id],
     queryFn: ({ signal }) => listMeetingScreenshots(meeting!.id, signal),
@@ -336,21 +347,27 @@ function MeetingScreenshotsDialog({
     <Dialog open={Boolean(meeting)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Screenshots during “{meeting?.title}”</DialogTitle>
+          <DialogTitle>
+            {tx("Screenshots during “")}
+            {meeting?.title}”
+          </DialogTitle>
           <DialogDescription>
-            Existing captures taken by the desktop agent while the meeting was recorded. No new
-            screenshots are triggered by this review.
+            {tx(
+              "Existing captures taken by the desktop agent while the meeting was recorded. No new screenshots are triggered by this review.",
+            )}
           </DialogDescription>
         </DialogHeader>
         {shots.isLoading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">Loading screenshots…</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            {tx("Loading screenshots…")}
+          </p>
         ) : shots.isError ? (
           <p className="py-10 text-center text-sm text-destructive">
-            Could not load screenshots for this meeting.
+            {tx("Could not load screenshots for this meeting.")}
           </p>
         ) : items.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            No screenshots were captured during this meeting’s time range.
+            {tx("No screenshots were captured during this meeting’s time range.")}
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -361,16 +378,16 @@ function MeetingScreenshotsDialog({
                 target="_blank"
                 rel="noreferrer"
                 className="group overflow-hidden rounded-md border"
-                title="Open full screenshot"
+                title={tx("Open full screenshot")}
               >
                 <img
                   src={shot.thumbnailUrl}
-                  alt={`Screenshot at ${formatClock(shot.capturedAt)}`}
+                  alt={tx("Screenshot at {0}", formatClock(shot.capturedAt))}
                   className="h-32 w-full object-cover transition group-hover:opacity-90"
                   loading="lazy"
                 />
                 <div className="flex items-center justify-between px-2 py-1 text-[11px] text-muted-foreground">
-                  <span>{formatClock(shot.capturedAt)}</span>
+                  <span>{tx.time(formatClock(shot.capturedAt))}</span>
                   {shot.displayName && <span className="truncate">{shot.displayName}</span>}
                 </div>
               </a>

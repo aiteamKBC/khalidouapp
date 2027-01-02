@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { FlaskConical, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -61,17 +62,22 @@ const planError = (error: unknown, fallback: string) =>
 import { formatDay, formatWhen } from "./admin-ui";
 
 export function PlansPage() {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const teams = useTeamOptions();
   const [teamId, setTeamId] = useState(() => access?.leader_team_ids[0] ?? "");
   return (
     <AssessmentsPage
-      title="Development plans"
-      description="Each team's criteria guide a one-month plan per employee. You review and edit a plan before the employee and HR see it."
+      title={tx("Development plans")}
+      description={tx(
+        "Each team's criteria guide a one-month plan per employee. You review and edit a plan before the employee and HR see it.",
+      )}
       actions={
         <Select value={teamId} onValueChange={setTeamId}>
-          <SelectTrigger aria-label="Team" className="w-56">
-            <SelectValue placeholder={teams.isPending ? "Loading teams…" : "Choose a team"} />
+          <SelectTrigger aria-label={tx("Team")} className="w-56">
+            <SelectValue
+              placeholder={teams.isPending ? tx("Loading teams…") : tx("Choose a team")}
+            />
           </SelectTrigger>
           <SelectContent>
             {(teams.data ?? []).map((team) => (
@@ -84,12 +90,12 @@ export function PlansPage() {
       }
     >
       {!teamId ? (
-        <Empty title="Choose a team">Criteria and plans are kept per team.</Empty>
+        <Empty title={tx("Choose a team")}>{tx("Criteria and plans are kept per team.")}</Empty>
       ) : (
         <Tabs key={teamId} defaultValue="plans">
           <TabsList className="mb-3">
-            <TabsTrigger value="plans">Team plans</TabsTrigger>
-            <TabsTrigger value="criteria">Development criteria</TabsTrigger>
+            <TabsTrigger value="plans">{tx("Team plans")}</TabsTrigger>
+            <TabsTrigger value="criteria">{tx("Development criteria")}</TabsTrigger>
           </TabsList>
           <TabsContent value="plans">
             <TeamPlans teamId={teamId} />
@@ -106,9 +112,10 @@ export function PlansPage() {
 // ---- criteria ------------------------------------------------------------------
 
 function CriteriaPanel({ teamId }: { teamId: string }) {
+  const tx = useAdminText();
   const criteria = useCriteria(teamId);
   return (
-    <QueryState query={criteria} subject="development criteria">
+    <QueryState query={criteria} subject={tx("development criteria")}>
       {(data) => (
         <CriteriaForm key={`${teamId}:${data.current.version}`} teamId={teamId} data={data} />
       )}
@@ -117,6 +124,7 @@ function CriteriaPanel({ teamId }: { teamId: string }) {
 }
 
 function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
+  const tx = useAdminText();
   const actions = useCriteriaActions(teamId);
   const employees = useEmployeeOptions();
   const [body, setBody] = useState(data.current.body);
@@ -130,56 +138,64 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
       <Card className="p-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold">Criteria for this team</h2>
+            <h2 className="text-sm font-semibold">{tx("Criteria for this team")}</h2>
             <p className="text-xs text-muted-foreground">
               {data.current.version === 0
-                ? "Not saved yet: this is the default text."
-                : `Version ${data.current.version}${data.current.is_default ? " (the default text)" : ""}${data.current.author ? `, by ${data.current.author}` : ""}, ${formatDay(data.current.created_at)}.`}{" "}
-              Write it like instructions: what matters in this role, what to focus on first.
+                ? tx("Not saved yet: this is the default text.")
+                : tx(
+                    "Version {0}{1}{2}, {3}.",
+                    data.current.version,
+                    data.current.is_default ? " (the default text)" : "",
+                    data.current.author ? `, by ${data.current.author}` : "",
+                    tx.time(formatDay(data.current.created_at)),
+                  )}{" "}
+              {tx("Write it like instructions: what matters in this role, what to focus on first.")}
             </p>
           </div>
         </div>
         <Textarea
-          aria-label="Development criteria"
+          aria-label={tx("Development criteria")}
           rows={16}
           value={body}
           maxLength={20000}
           onChange={(event) => setBody(event.target.value)}
         />
         <p className="mt-2 text-xs text-muted-foreground">
-          The AI only ever receives passed levels, scores and exams not yet taken. It never sees
-          questions, answer keys, individual answers, survey or wellbeing data, or tracking data.
+          {tx(
+            "The AI only ever receives passed levels, scores and exams not yet taken. It never sees questions, answer keys, individual answers, survey or wellbeing data, or tracking data.",
+          )}
         </p>
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setConfirmReset(true)}>
-            <RotateCcw className="h-4 w-4" /> Reset to default
+            <RotateCcw className="h-4 w-4" /> {tx("Reset to default")}
           </Button>
           <Button
             disabled={!dirty || !body.trim()}
             loading={actions.save.isPending}
             onClick={() =>
               actions.save.mutate(body, {
-                onSuccess: () => toast.success("Criteria saved as a new version."),
-                onError: (error) => toast.error(errorMessage(error, "Couldn't save the criteria.")),
+                onSuccess: () => toast.success(tx("Criteria saved as a new version.")),
+                onError: (error) =>
+                  toast.error(errorMessage(error, tx("Couldn't save the criteria."))),
               })
             }
           >
-            Save criteria
+            {tx("Save criteria")}
           </Button>
         </div>
       </Card>
 
       <div className="grid content-start gap-4">
         <Card className="p-5">
-          <h2 className="text-sm font-semibold">Test on an employee</h2>
+          <h2 className="text-sm font-semibold">{tx("Test on an employee")}</h2>
           <p className="text-xs text-muted-foreground">
-            Generates a plan from the text above without saving it or showing it to anyone.
+            {tx("Generates a plan from the text above without saving it or showing it to anyone.")}
           </p>
           <div className="mt-3 flex gap-2">
             <Select value={employeeId} onValueChange={setEmployeeId}>
-              <SelectTrigger aria-label="Employee" className="flex-1">
+              <SelectTrigger aria-label={tx("Employee")} className="flex-1">
                 <SelectValue
-                  placeholder={employees.isPending ? "Loading…" : "Choose a team member"}
+                  placeholder={employees.isPending ? tx("Loading…") : tx("Choose a team member")}
                 />
               </SelectTrigger>
               <SelectContent>
@@ -208,28 +224,29 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
                 )
               }
             >
-              <FlaskConical className="h-4 w-4" /> Test
+              <FlaskConical className="h-4 w-4" /> {tx("Test")}
             </Button>
           </div>
           {trial ? (
             <div className="mt-4 border-t border-border pt-3">
               {trial.status === "error" ? (
                 <p role="alert" className="text-sm text-destructive">
-                  {planErrorText(trial.error_code)}
+                  {tx.label(planErrorText(trial.error_code))}
                 </p>
               ) : (
                 <>
                   <PlanView plan={trial.plan} />
                   {trial.note_for_team_leader ? (
                     <p className="mt-3 text-xs text-muted-foreground">
-                      Note for you: {trial.note_for_team_leader}
+                      {tx("Note for you:")} {trial.note_for_team_leader}
                     </p>
                   ) : null}
                   {trial.dropped_exams > 0 ? (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {trial.dropped_exams} suggested{" "}
-                      {trial.dropped_exams === 1 ? "exam was" : "exams were"} removed because the
-                      employee can't request {trial.dropped_exams === 1 ? "it" : "them"} yet.
+                      {trial.dropped_exams} {tx("suggested")}{" "}
+                      {trial.dropped_exams === 1 ? tx("exam was") : tx("exams were")}{" "}
+                      {tx("removed because the employee can't request")}{" "}
+                      {trial.dropped_exams === 1 ? tx("it") : tx("them")} {tx("yet.")}
                     </p>
                   ) : null}
                 </>
@@ -238,27 +255,27 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
           ) : null}
         </Card>
         <Card className="p-5">
-          <h2 className="text-sm font-semibold">Version history</h2>
+          <h2 className="text-sm font-semibold">{tx("Version history")}</h2>
           <ol className="mt-2 grid gap-1 text-sm">
             {[...data.versions]
               .sort((a, b) => b.version - a.version)
               .map((version) => (
                 <li key={version.version} className="flex justify-between gap-2">
                   <span>
-                    Version {version.version}
-                    {version.is_default ? " (default text)" : ""}
-                    {version.version === data.current.version ? " (current)" : ""}
+                    {tx("Version")} {version.version}
+                    {version.is_default ? " " + tx("(default text)") : ""}
+                    {version.version === data.current.version ? " " + tx("(current)") : ""}
                   </span>
                   <span className="text-muted-foreground">
                     {version.author ? `${version.author}, ` : ""}
-                    {formatWhen(version.created_at)}
+                    {tx.time(formatWhen(version.created_at))}
                   </span>
                 </li>
               ))}
           </ol>
           {data.versions.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
-              No saved versions. The default text applies.
+              {tx("No saved versions. The default text applies.")}
             </p>
           ) : null}
         </Card>
@@ -268,29 +285,31 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
         <Dialog open onOpenChange={(open) => (!open ? setConfirmReset(false) : undefined)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Reset to the default criteria?</DialogTitle>
+              <DialogTitle>{tx("Reset to the default criteria?")}</DialogTitle>
               <DialogDescription>
-                Saves the default text as a new version. Earlier versions stay in the history.
+                {tx(
+                  "Saves the default text as a new version. Earlier versions stay in the history.",
+                )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirmReset(false)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 loading={actions.reset.isPending}
                 onClick={() =>
                   actions.reset.mutate(undefined, {
                     onSuccess: () => {
-                      toast.success("Criteria reset to the default.");
+                      toast.success(tx("Criteria reset to the default."));
                       setConfirmReset(false);
                     },
                     onError: (error) =>
-                      toast.error(planError(error, "Couldn't reset the criteria.")),
+                      toast.error(planError(error, tx("Couldn't reset the criteria."))),
                   })
                 }
               >
-                Reset to default
+                {tx("Reset to default")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -303,6 +322,7 @@ function CriteriaForm({ teamId, data }: { teamId: string; data: DevCriteria }) {
 // ---- plans ---------------------------------------------------------------------
 
 function TeamPlans({ teamId }: { teamId: string }) {
+  const tx = useAdminText();
   const [period, setPeriod] = useState(() => periodOf(Date.now()));
   const [page, setPage] = useState(1);
   const plans = usePlans(teamId, period, page);
@@ -313,13 +333,14 @@ function TeamPlans({ teamId }: { teamId: string }) {
   const members = (employees.data ?? []).filter((employee) => employee.teamIds.includes(teamId));
   const generate = (employeeId: string) =>
     actions.generate.mutate(employeeId, {
-      onSuccess: () => toast.success("Generating the plan. It appears here as a draft when ready."),
-      onError: (error) => toast.error(planError(error, "Couldn't start the plan.")),
+      onSuccess: () =>
+        toast.success(tx("Generating the plan. It appears here as a draft when ready.")),
+      onError: (error) => toast.error(planError(error, tx("Couldn't start the plan."))),
     });
   return (
     <>
       <Card className="mb-3 flex flex-wrap items-end justify-between gap-3 p-4">
-        <Field label="Month" htmlFor="plan-period">
+        <Field label={tx("Month")} htmlFor="plan-period">
           <Input
             id="plan-period"
             type="month"
@@ -333,8 +354,8 @@ function TeamPlans({ teamId }: { teamId: string }) {
         </Field>
         <div className="flex gap-2">
           <Select value={generateFor} onValueChange={setGenerateFor}>
-            <SelectTrigger aria-label="Employee to generate for" className="w-56">
-              <SelectValue placeholder="Choose a team member" />
+            <SelectTrigger aria-label={tx("Employee to generate for")} className="w-56">
+              <SelectValue placeholder={tx("Choose a team member")} />
             </SelectTrigger>
             <SelectContent>
               {members.map((employee) => (
@@ -349,17 +370,19 @@ function TeamPlans({ teamId }: { teamId: string }) {
             loading={actions.generate.isPending}
             onClick={() => generate(generateFor)}
           >
-            <Sparkles className="h-4 w-4" /> Generate now
+            <Sparkles className="h-4 w-4" /> {tx("Generate now")}
           </Button>
         </div>
       </Card>
       <Card className="p-0">
-        <QueryState query={plans} subject="team plans">
+        <QueryState query={plans} subject={tx("team plans")}>
           {({ data: rows, meta }) =>
             rows.length === 0 ? (
               <div className="p-4">
-                <Empty title="No plans for this month">
-                  Plans are generated on the 1st, after each exam result, or when you generate one.
+                <Empty title={tx("No plans for this month")}>
+                  {tx(
+                    "Plans are generated on the 1st, after each exam result, or when you generate one.",
+                  )}
                 </Empty>
               </div>
             ) : (
@@ -367,10 +390,10 @@ function TeamPlans({ teamId }: { teamId: string }) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Employee</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Language</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead>{tx("Employee")}</TableHead>
+                      <TableHead>{tx("Status")}</TableHead>
+                      <TableHead>{tx("Language")}</TableHead>
+                      <TableHead className="text-right">{tx("Actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -380,25 +403,25 @@ function TeamPlans({ teamId }: { teamId: string }) {
                         <TableCell>
                           <Badge
                             status={PLAN_STATUS[plan.status].tone}
-                            label={PLAN_STATUS[plan.status].label}
+                            label={tx.label(PLAN_STATUS[plan.status].label)}
                           />
                           {plan.status === "error" ? (
                             <div className="mt-1 max-w-sm text-xs text-destructive">
-                              {planErrorText(plan.error_code)}
+                              {tx.label(planErrorText(plan.error_code))}
                             </div>
                           ) : null}
                           {plan.published_at ? (
                             <div className="mt-1 text-xs text-muted-foreground">
-                              Published {formatDay(plan.published_at)}
+                              {tx("Published")} {tx.time(formatDay(plan.published_at))}
                             </div>
                           ) : null}
                         </TableCell>
                         <TableCell className="text-sm">
                           {plan.language === "both"
-                            ? "Arabic and English"
+                            ? tx("Arabic and English")
                             : plan.language === "ar"
-                              ? "Arabic"
-                              : "English"}
+                              ? tx("Arabic")
+                              : tx("English")}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex gap-2">
@@ -409,12 +432,12 @@ function TeamPlans({ teamId }: { teamId: string }) {
                                 loading={actions.generate.isPending}
                                 onClick={() => generate(plan.employee.id)}
                               >
-                                Try again
+                                {tx("Try again")}
                               </Button>
                             ) : null}
                             {plan.status === "draft" || plan.status === "published" ? (
                               <Button size="sm" onClick={() => setOpenId(plan.id)}>
-                                {plan.status === "draft" ? "Review" : "View"}
+                                {plan.status === "draft" ? tx("Review") : tx("View")}
                               </Button>
                             ) : null}
                           </div>
@@ -437,11 +460,12 @@ function TeamPlans({ teamId }: { teamId: string }) {
 }
 
 function PlanDialog({ id, close }: { id: string; close: () => void }) {
+  const tx = useAdminText();
   const plan = usePlan(id, true);
   return (
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
-        <QueryState query={plan} subject="the plan">
+        <QueryState query={plan} subject={tx("the plan")}>
           {(data) => <PlanEditor key={`${data.id}:${data.revision}`} plan={data} close={close} />}
         </QueryState>
       </DialogContent>
@@ -454,6 +478,7 @@ const MIN_ACTIONS = 3;
 const MAX_ACTIONS = 6;
 
 function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
+  const tx = useAdminText();
   const actions = usePlanActions();
   const languages = (["en", "ar"] as const).filter((language) => plan.plan?.[language]);
   const [language, setLanguage] = useState<"en" | "ar">(languages[0] ?? "en");
@@ -489,35 +514,38 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
         () => {
           setDirty(false);
           if (then) then();
-          else toast.success("Plan saved.");
+          else toast.success(tx("Plan saved."));
         },
-        (error) => toast.error(planError(error, "Couldn't save the plan.")),
+        (error) => toast.error(planError(error, tx("Couldn't save the plan."))),
       );
   const publish = () =>
     actions.publish.mutateAsync({ id: plan.id, revision: plan.revision }).then(
       () => {
-        toast.success(`Published. ${plan.employee.name} and HR can see it now.`);
+        toast.success(tx("Published. {0} and HR can see it now.", plan.employee.name));
         close();
       },
-      (error) => toast.error(planError(error, "Couldn't publish the plan.")),
+      (error) => toast.error(planError(error, tx("Couldn't publish the plan."))),
     );
   return (
     <>
       <DialogHeader>
         <DialogTitle>
-          {plan.employee.name}: plan for {formatMonth(plan.period)}
+          {plan.employee.name}
+          {tx(": plan for")} {formatMonth(plan.period)}
         </DialogTitle>
         <DialogDescription>
           {editable
-            ? "Edit anything that doesn't fit, then publish. The note for you is never shown to the employee."
-            : "Published plans are read-only. A new plan replaces this one next month."}
+            ? tx(
+                "Edit anything that doesn't fit, then publish. The note for you is never shown to the employee.",
+              )
+            : tx("Published plans are read-only. A new plan replaces this one next month.")}
         </DialogDescription>
       </DialogHeader>
       {languages.length > 1 ? (
         <div
           className="inline-flex w-fit rounded-lg border border-border p-0.5"
           role="group"
-          aria-label="Plan language"
+          aria-label={tx("Plan language")}
         >
           {languages.map((value) => (
             <button
@@ -527,7 +555,7 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
               className={`rounded-md px-3 py-1 text-sm ${language === value ? "bg-primary text-primary-foreground" : ""}`}
               onClick={() => setLanguage(value)}
             >
-              {value === "en" ? "English" : "العربية"}
+              {value === "en" ? tx("English") : "العربية"}
             </button>
           ))}
         </div>
@@ -538,7 +566,7 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
         dir={language === "ar" ? "rtl" : undefined}
         lang={language}
       >
-        <Field label="Summary" htmlFor="plan-summary">
+        <Field label={tx("Summary")} htmlFor="plan-summary">
           <Textarea
             id="plan-summary"
             rows={3}
@@ -548,7 +576,7 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
           />
         </Field>
         <div className="grid gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">Focus areas</h3>
+          <h3 className="text-xs font-medium text-muted-foreground">{tx("Focus areas")}</h3>
           {body.focus_areas.map((area, index) => (
             <div
               key={index}
@@ -556,10 +584,10 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
             >
               <span className="text-sm font-medium">
                 {area.subject}
-                {area.target_level ? ` (to level ${area.target_level})` : ""}
+                {area.target_level ? " " + tx("(to level {0})", area.target_level) : ""}
               </span>
               <Input
-                aria-label={`Why ${area.subject}`}
+                aria-label={tx("Why {0}", area.subject)}
                 className={language === "ar" ? "asm-rtl" : ""}
                 value={area.why}
                 onChange={(event) =>
@@ -575,21 +603,22 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
           ))}
         </div>
         <div className="grid gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">Exams to request</h3>
+          <h3 className="text-xs font-medium text-muted-foreground">{tx("Exams to request")}</h3>
           {body.exams_to_request.length === 0 ? (
-            <p className="text-sm text-muted-foreground">None this month.</p>
+            <p className="text-sm text-muted-foreground">{tx("None this month.")}</p>
           ) : null}
           {body.exams_to_request.map((exam, index) => (
             <div key={index} className="flex items-center justify-between gap-2 text-sm">
               <span>
                 {exam.exam}
-                {exam.level ? `, level ${exam.level}` : ""}, week {exam.suggested_week}
+                {exam.level ? tx(", level {0}", exam.level) : ""}
+                {tx(", week")} {exam.suggested_week}
               </span>
               {editable ? (
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label={`Remove ${exam.exam}`}
+                  aria-label={tx("Remove {0}", exam.exam)}
                   onClick={() =>
                     reshape((entry) => ({
                       ...entry,
@@ -605,12 +634,13 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
         </div>
         <div className="grid gap-2">
           <h3 className="text-xs font-medium text-muted-foreground">
-            Study actions ({plannedHours(body)} hours in all)
+            {tx("Study actions (")}
+            {plannedHours(body)} {tx("hours in all)")}
           </h3>
           {body.study_actions.map((action, index) => (
             <div key={index} className="grid items-center gap-2 sm:grid-cols-[1fr_6rem_auto]">
               <Input
-                aria-label={`Study action ${index + 1}`}
+                aria-label={tx("Study action {0}", index + 1)}
                 className={language === "ar" ? "asm-rtl" : ""}
                 value={action.action}
                 onChange={(event) =>
@@ -623,7 +653,7 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
                 }
               />
               <Input
-                aria-label={`Hours for action ${index + 1}`}
+                aria-label={tx("Hours for action {0}", index + 1)}
                 inputMode="decimal"
                 value={String(action.estimated_hours)}
                 onChange={(event) =>
@@ -641,11 +671,11 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label={`Remove action ${index + 1}`}
+                  aria-label={tx("Remove action {0}", index + 1)}
                   disabled={body.study_actions.length <= MIN_ACTIONS}
                   title={
                     body.study_actions.length <= MIN_ACTIONS
-                      ? `A plan keeps at least ${MIN_ACTIONS} study actions`
+                      ? tx("A plan keeps at least {0} study actions", MIN_ACTIONS)
                       : undefined
                   }
                   onClick={() =>
@@ -679,12 +709,15 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
                 }))
               }
             >
-              <Plus className="h-4 w-4" /> Add action
+              <Plus className="h-4 w-4" /> {tx("Add action")}
             </Button>
           ) : null}
         </div>
       </fieldset>
-      <Field label="Note for the team leader (never shown to the employee)" htmlFor="plan-note">
+      <Field
+        label={tx("Note for the team leader (never shown to the employee)")}
+        htmlFor="plan-note"
+      >
         <Textarea
           id="plan-note"
           rows={2}
@@ -698,7 +731,7 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
       </Field>
       <DialogFooter>
         <Button variant="outline" onClick={close}>
-          Close
+          {tx("Close")}
         </Button>
         {editable ? (
           <>
@@ -708,15 +741,15 @@ function PlanEditor({ plan, close }: { plan: DevPlan; close: () => void }) {
               loading={actions.update.isPending}
               onClick={() => save()}
             >
-              Save changes
+              {tx("Save changes")}
             </Button>
             <Button
               loading={actions.publish.isPending}
               disabled={dirty}
               onClick={publish}
-              title={dirty ? "Save your changes first" : undefined}
+              title={dirty ? tx("Save your changes first") : undefined}
             >
-              Publish to employee
+              {tx("Publish to employee")}
             </Button>
           </>
         ) : null}
@@ -739,6 +772,7 @@ function PlanView({ plan }: { plan: NonNullable<DevPlan["plan"]> }) {
 }
 
 function PlanBodyView({ body }: { body: DevPlanBody }) {
+  const tx = useAdminText();
   return (
     <div className="grid gap-2">
       <p>{body.summary}</p>
@@ -755,7 +789,7 @@ function PlanBodyView({ body }: { body: DevPlanBody }) {
         <ul className="list-disc ps-5 text-muted-foreground">
           {body.study_actions.map((action, index) => (
             <li key={index}>
-              {action.action} ({action.estimated_hours} h)
+              {action.action} ({action.estimated_hours} {tx("h)")}
             </li>
           ))}
         </ul>

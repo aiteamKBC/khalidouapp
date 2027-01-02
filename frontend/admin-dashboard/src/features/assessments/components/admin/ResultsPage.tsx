@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Card } from "@/components/admin/card";
@@ -57,11 +58,7 @@ export function ResultsPage({
   const exporter = canExport(access);
   const viewer = { canSeeCandidates: isHr && candidatesEnabled(access) };
   return (
-    <AssessmentsPage
-      translated
-      title={t.title}
-      description={isHr ? t.descriptionHr : t.descriptionLeader}
-    >
+    <AssessmentsPage title={t.title} description={isHr ? t.descriptionHr : t.descriptionLeader}>
       <ResultsList
         t={t}
         tt={tt}
@@ -71,24 +68,20 @@ export function ResultsPage({
         exporter={exporter}
         viewer={viewer}
       />
-      {exporter ? (
-        // The 018 exports panel is not translated yet: keep it English and left to right.
-        <div dir="ltr" lang="en">
-          <ExportsPanel />
-        </div>
-      ) : null}
+      {exporter ? <ExportsPanel /> : null}
     </AssessmentsPage>
   );
 }
 
 /** Spec 019: the team grid, formerly a tab of Results, now its own page. */
 export function TeamGridPage() {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const isHr = has(access, "assessments.results.all");
   return (
     <AssessmentsPage
-      title="Team grid"
-      description="Each member of a team against every subject and level."
+      title={tx("Team grid")}
+      description={tx("Each member of a team against every subject and level.")}
     >
       <TeamGrid isHr={isHr} />
     </AssessmentsPage>
@@ -104,14 +97,15 @@ function TeamPicker({
   onChange: (value: string) => void;
   allowAll: boolean;
 }) {
+  const tx = useAdminText();
   const teams = useTeamOptions();
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label="Team" className="w-56">
-        <SelectValue placeholder={teams.isPending ? "Loading teams…" : "Choose a team"} />
+      <SelectTrigger aria-label={tx("Team")} className="w-56">
+        <SelectValue placeholder={teams.isPending ? tx("Loading teams…") : tx("Choose a team")} />
       </SelectTrigger>
       <SelectContent>
-        {allowAll ? <SelectItem value={ALL}>All teams</SelectItem> : null}
+        {allowAll ? <SelectItem value={ALL}>{tx("All teams")}</SelectItem> : null}
         {(teams.data ?? []).map((team) => (
           <SelectItem key={team.id} value={team.id}>
             {team.name}
@@ -123,6 +117,7 @@ function TeamPicker({
 }
 
 function TeamGrid({ isHr }: { isHr: boolean }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const [teamId, setTeamId] = useState(() => access?.leader_team_ids[0] ?? "");
   const [subjectId, setSubjectId] = useState(ALL);
@@ -136,11 +131,11 @@ function TeamGrid({ isHr }: { isHr: boolean }) {
       <div className="mb-3 flex flex-wrap gap-2">
         <TeamPicker value={teamId} onChange={setTeamId} allowAll={false} />
         <Select value={subjectId} onValueChange={setSubjectId}>
-          <SelectTrigger aria-label="Subject" className="w-48">
+          <SelectTrigger aria-label={tx("Subject")} className="w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All subjects</SelectItem>
+            <SelectItem value={ALL}>{tx("All subjects")}</SelectItem>
             {(subjects.data ?? []).map((subject) => (
               <SelectItem key={subject.id} value={subject.id}>
                 {subject.name}
@@ -150,11 +145,11 @@ function TeamGrid({ isHr }: { isHr: boolean }) {
         </Select>
       </div>
       {!teamId ? (
-        <Empty title="Choose a team">
-          The grid shows each member against every subject and level.
+        <Empty title={tx("Choose a team")}>
+          {tx("The grid shows each member against every subject and level.")}
         </Empty>
       ) : (
-        <QueryState query={grid} subject="the team grid">
+        <QueryState query={grid} subject={tx("the team grid")}>
           {(data) => <GridTable data={data} linkProfiles={isHr} />}
         </QueryState>
       )}
@@ -163,16 +158,17 @@ function TeamGrid({ isHr }: { isHr: boolean }) {
 }
 
 function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: boolean }) {
+  const tx = useAdminText();
   const shaped = shapeGrid(data);
   if (shaped.rows.length === 0 || shaped.groups.length === 0)
-    return <Empty title="No levelled exams for this team yet" />;
+    return <Empty title={tx("No levelled exams for this team yet")} />;
   return (
     <Card className="p-0">
       <Table className="asm-grid">
-        <caption className="sr-only">Team members by subject and level</caption>
+        <caption className="sr-only">{tx("Team members by subject and level")}</caption>
         <TableHeader>
           <TableRow>
-            <TableHead rowSpan={2}>Member</TableHead>
+            <TableHead rowSpan={2}>{tx("Member")}</TableHead>
             {shaped.groups.map((group) => (
               <TableHead key={group.key} colSpan={group.columns.length} data-group scope="colgroup">
                 {group.subject}
@@ -183,9 +179,9 @@ function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: bo
             {shaped.groups.flatMap((group) =>
               group.columns.map((column) => (
                 <TableHead key={column.instrument_id} scope="col" className="text-center">
-                  {column.level ? `L${column.level}` : "—"}
+                  {column.level ? tx("L{0}", column.level) : "—"}
                   <div className="text-[10px] font-normal text-muted-foreground">
-                    {shaped.totals[column.instrument_id].passed}/{shaped.rows.length} passed
+                    {shaped.totals[column.instrument_id].passed}/{shaped.rows.length} {tx("passed")}
                   </div>
                 </TableHead>
               )),
@@ -220,7 +216,7 @@ function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: bo
                       : tone === "pending"
                         ? "…"
                         : formatScore(cell?.score_total)}
-                    <span className="sr-only"> {CELL_TEXT[tone]}</span>
+                    <span className="sr-only"> {tx.label(CELL_TEXT[tone])}</span>
                   </span>
                 </TableCell>
               ))}
@@ -233,25 +229,25 @@ function GridTable({ data, linkProfiles }: { data: ResultsGrid; linkProfiles: bo
           <span className="asm-cell" data-tone="passed">
             8.5
           </span>{" "}
-          passed
+          {tx("passed")}
         </span>
         <span>
           <span className="asm-cell" data-tone="not_yet">
             6.0
           </span>{" "}
-          not yet
+          {tx("not yet")}
         </span>
         <span>
           <span className="asm-cell" data-tone="pending">
             …
           </span>{" "}
-          awaiting result
+          {tx("awaiting result")}
         </span>
         <span>
           <span className="asm-cell" data-tone="none">
             ·
           </span>{" "}
-          not taken
+          {tx("not taken")}
         </span>
       </p>
     </Card>

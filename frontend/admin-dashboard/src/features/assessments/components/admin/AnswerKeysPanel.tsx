@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ function ChoiceKey({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const tx = useAdminText();
   const letters = item.choices.map((choice) => choice.id);
   const stale = value !== "" && !letters.includes(value);
   const staleId = `key-${item.original_id}-no-option`;
@@ -42,29 +44,30 @@ function ChoiceKey({
         onValueChange={(next) => onChange(next === NO_KEY ? "" : next)}
       >
         <SelectTrigger
-          aria-label={`Answer for ${item.original_id}`}
+          aria-label={tx("Answer for {0}", item.original_id)}
           aria-invalid={stale}
           aria-describedby={stale ? staleId : undefined}
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={NO_KEY}>No key yet</SelectItem>
+          <SelectItem value={NO_KEY}>{tx("No key yet")}</SelectItem>
           {stale ? (
             <SelectItem value={value} disabled>
-              {value} (no such option)
+              {value} {tx("(no such option)")}
             </SelectItem>
           ) : null}
           {letters.map((letter) => (
             <SelectItem key={letter} value={letter}>
-              Option {letter}
+              {tx("Option")} {letter}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       {stale ? (
         <span id={staleId} className="text-xs text-destructive">
-          This question has no option {value}. Pick one of {letters.join(", ")}.
+          {tx("This question has no option")} {value}
+          {tx(". Pick one of")} {letters.join(", ")}.
         </span>
       ) : null}
     </div>
@@ -82,12 +85,13 @@ function WeightInput({
   problem: string | null;
   onChange: (value: string) => void;
 }) {
+  const tx = useAdminText();
   return (
     <div className="grid gap-1">
       <Input
-        aria-label={`Weight for ${itemId}`}
+        aria-label={tx("Weight for {0}", itemId)}
         aria-invalid={problem !== null}
-        title="Counts as this many questions"
+        title={tx("Counts as this many questions")}
         inputMode="numeric"
         value={value}
         onChange={(event) => onChange(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
@@ -112,23 +116,28 @@ export function AnswerKeysPanel({
   dirty: boolean;
   onSaved?: () => void;
 }) {
+  const tx = useAdminText();
   const keys = useAnswerKeys(instrumentId, versionId, true);
-  if (keys.isPending) return <p className="text-sm text-muted-foreground">Loading answer keys…</p>;
+  if (keys.isPending)
+    return <p className="text-sm text-muted-foreground">{tx("Loading answer keys…")}</p>;
   if (keys.isError) {
     if (errorCode(keys.error) === "ASSESSMENT_KEYS_FORBIDDEN")
       return (
         <Card className="flex items-start gap-3 p-5 text-sm">
           <Lock className="mt-0.5 h-4 w-4 text-muted-foreground" />
           <div>
-            <p className="font-medium">Answer keys are hidden for this version</p>
+            <p className="font-medium">{tx("Answer keys are hidden for this version")}</p>
             <p className="mt-1 text-muted-foreground">
-              HR can see every key. A team leader sees keys only for a test he wrote, and only while
-              that version is still a draft.
+              {tx(
+                "HR can see every key. A team leader sees keys only for a test he wrote, and only while that version is still a draft.",
+              )}
             </p>
           </div>
         </Card>
       );
-    return <ErrorNote error={keys.error} subject="answer keys" retry={() => void keys.refetch()} />;
+    return (
+      <ErrorNote error={keys.error} subject={tx("answer keys")} retry={() => void keys.refetch()} />
+    );
   }
   return (
     <KeysForm
@@ -158,6 +167,7 @@ function KeysForm({
   dirty: boolean;
   onSaved?: () => void;
 }) {
+  const tx = useAdminText();
   const actions = useTestActions(instrumentId);
   const [rows, setRows] = useState<Record<string, AnswerKeyRow>>(() =>
     Object.fromEntries(data.answer_keys.map((row) => [row.item_id, row])),
@@ -177,7 +187,7 @@ function KeysForm({
     const value = Number(weightOf(itemId));
     return Number.isInteger(value) && value >= 1 && value <= MAX_WEIGHT
       ? null
-      : `Use a whole number from 1 to ${MAX_WEIGHT}.`;
+      : tx("Use a whole number from 1 to {0}.", MAX_WEIGHT);
   };
   const setSetting = (itemId: string, patch: Partial<{ weight: string; guide: string }>) =>
     setSettings((current) => ({
@@ -215,21 +225,20 @@ function KeysForm({
       {
         onSuccess: () => {
           onSaved?.();
-          toast.success("Answer keys saved.");
+          toast.success(tx("Answer keys saved."));
         },
-        onError: (error) => toast.error(errorMessage(error, "Couldn't save the answer keys.")),
+        onError: (error) => toast.error(errorMessage(error, tx("Couldn't save the answer keys."))),
       },
     );
   return (
     <Card className="p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold">Answer keys, weights and marking guides</h3>
+          <h3 className="text-sm font-semibold">{tx("Answer keys, weights and marking guides")}</h3>
           <p className="max-w-xl text-xs text-muted-foreground">
-            Never shown to employees. Choice questions take one of their option letters (A to H);
-            typed numbers take the exact value, such as 3/4 or 12.50. A weight says how many
-            questions this one counts as (1 unless you change it). Written questions take a marking
-            guide instead of a key.
+            {tx(
+              "Never shown to employees. Choice questions take one of their option letters (A to H); typed numbers take the exact value, such as 3/4 or 12.50. A weight says how many questions this one counts as (1 unless you change it). Written questions take a marking guide instead of a key.",
+            )}
           </p>
         </div>
         {editable ? (
@@ -238,40 +247,46 @@ function KeysForm({
             disabled={dirty || !weightsValid}
             onClick={save}
             title={
-              dirty ? "Save the questions first" : !weightsValid ? "Fix the weights" : undefined
+              dirty
+                ? tx("Save the questions first")
+                : !weightsValid
+                  ? tx("Fix the weights")
+                  : undefined
             }
           >
-            Save keys and guides
+            {tx("Save keys and guides")}
           </Button>
         ) : null}
       </div>
       {dirty ? (
         <p className="mb-2 text-sm text-warning-foreground">
-          Save your question changes before editing keys.
+          {tx("Save your question changes before editing keys.")}
         </p>
       ) : null}
       <p className="mb-3 text-xs text-muted-foreground">
         {data.keys_ready
-          ? "Every auto-marked question has a key."
-          : "Some auto-marked questions still need a key before publishing."}
+          ? tx("Every auto-marked question has a key.")
+          : tx("Some auto-marked questions still need a key before publishing.")}
         {!editable && canEdit && data.version_status !== "draft"
-          ? " Keys of a published version can't change; edit the test to make a new draft."
+          ? " " + tx("Keys of a published version can't change; edit the test to make a new draft.")
           : ""}
       </p>
       <fieldset disabled={!editable || dirty} className="grid gap-2">
         {scored.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No auto-marked questions in this version.</p>
+          <p className="text-sm text-muted-foreground">
+            {tx("No auto-marked questions in this version.")}
+          </p>
         ) : null}
         {scored.length > 0 ? (
           <div
             aria-hidden="true"
             className="hidden gap-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[4rem_1fr_9rem_5.5rem_1fr]"
           >
-            <span>Question</span>
+            <span>{tx("Question")}</span>
             <span />
-            <span>Key</span>
-            <span>Weight</span>
-            <span>Why (HR only)</span>
+            <span>{tx("Key")}</span>
+            <span>{tx("Weight")}</span>
+            <span>{tx("Why (HR only)")}</span>
           </div>
         ) : null}
         {scored.map((item) => (
@@ -289,9 +304,9 @@ function KeysForm({
               />
             ) : (
               <Input
-                aria-label={`Answer for ${item.original_id}`}
+                aria-label={tx("Answer for {0}", item.original_id)}
                 value={rows[item.original_id]?.answer ?? ""}
-                placeholder="Value"
+                placeholder={tx("Value")}
                 onChange={(event) => set(item.original_id, { answer: event.target.value })}
               />
             )}
@@ -302,9 +317,9 @@ function KeysForm({
               onChange={(weight) => setSetting(item.original_id, { weight })}
             />
             <Textarea
-              aria-label={`Rationale for ${item.original_id}`}
+              aria-label={tx("Rationale for {0}", item.original_id)}
               rows={1}
-              placeholder="Why (optional, HR only)"
+              placeholder={tx("Why (optional, HR only)")}
               value={rows[item.original_id]?.rationale ?? ""}
               onChange={(event) => set(item.original_id, { rationale: event.target.value })}
             />
@@ -314,11 +329,12 @@ function KeysForm({
           <section aria-labelledby="written-guides" className="mt-4 grid gap-3">
             <div>
               <h4 id="written-guides" className="text-sm font-semibold">
-                Written questions
+                {tx("Written questions")}
               </h4>
               <p className="max-w-xl text-xs text-muted-foreground">
-                A person marks these. The guide says what a good answer contains and how the marks
-                are split. The marker sees it, and AI uses it when asked to suggest a mark.
+                {tx(
+                  "A person marks these. The guide says what a good answer contains and how the marks are split. The marker sees it, and AI uses it when asked to suggest a mark.",
+                )}
               </p>
             </div>
             {written.map((item) => (
@@ -336,12 +352,14 @@ function KeysForm({
                 />
                 <label className="grid gap-1 text-sm md:col-span-3">
                   <span className="text-xs font-medium text-muted-foreground">
-                    Marking guide for {item.original_id}
+                    {tx("Marking guide for")} {item.original_id}
                   </span>
                   <Textarea
                     rows={3}
                     maxLength={MAX_GUIDE}
-                    placeholder="For example: names two trade-offs (2 marks each); one example earns the last mark."
+                    placeholder={tx(
+                      "For example: names two trade-offs (2 marks each); one example earns the last mark.",
+                    )}
                     value={settings[item.original_id]?.guide ?? ""}
                     onChange={(event) =>
                       setSetting(item.original_id, { guide: event.target.value })
@@ -352,7 +370,7 @@ function KeysForm({
             ))}
             <label className="grid gap-1.5 text-sm">
               <span className="text-xs font-medium text-muted-foreground">
-                Notes for markers on the whole test (optional)
+                {tx("Notes for markers on the whole test (optional)")}
               </span>
               <Textarea
                 rows={3}

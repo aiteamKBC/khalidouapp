@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
@@ -6,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { capturePeople, getCapturePreference, setCapturePreference } from "@/api/settings";
 
 export function EmployeeScreenshots({ actor }: { actor: string }) {
+  const tx = useAdminText();
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const [id, select] = useState("");
@@ -45,18 +47,19 @@ export function EmployeeScreenshots({ actor }: { actor: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Employee screenshots</CardTitle>
+        <CardTitle>{tx("Employee screenshots")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Applies to all devices for one employee. Time tracking stays on. Saved screenshots stay in
-          history.
+          {tx(
+            "Applies to all devices for one employee. Time tracking stays on. Saved screenshots stay in history.",
+          )}
         </p>
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-52 flex-1">
             <Input
-              aria-label="Find employee"
-              placeholder="Search by name or employee code"
+              aria-label={tx("Find employee")}
+              placeholder={tx("Search by name or employee code")}
               disabled={change.isPending}
               value={text}
               maxLength={100}
@@ -74,17 +77,17 @@ export function EmployeeScreenshots({ actor }: { actor: string }) {
             {open && !id && (
               <div className="max-h-48 overflow-y-auto rounded-md border bg-background text-sm">
                 {people.isError ? (
-                  <p className="p-2">Employee search unavailable.</p>
+                  <p className="p-2">{tx("Employee search unavailable.")}</p>
                 ) : people.isPending || search !== text.trim() ? (
-                  <p className="p-2">Searching…</p>
+                  <p className="p-2">{tx("Searching…")}</p>
                 ) : people.data.length === 0 ? (
-                  <p className="p-2">No matching employees.</p>
+                  <p className="p-2">{tx("No matching employees.")}</p>
                 ) : (
                   people.data.map((p) => (
                     <button
                       type="button"
                       key={p.id}
-                      className="block w-full px-3 py-2 text-left hover:bg-muted focus:bg-muted"
+                      className="block w-full px-3 py-2 text-start hover:bg-muted focus:bg-muted"
                       onClick={() => {
                         select(p.id);
                         setText(p.name + " · " + p.code);
@@ -103,29 +106,29 @@ export function EmployeeScreenshots({ actor }: { actor: string }) {
               <Switch
                 checked={row.enabled}
                 disabled={change.isPending || policy.isError}
-                aria-label="Employee screenshots"
+                aria-label={tx("Employee screenshots")}
                 onCheckedChange={(enabled) => change.mutate({ enabled, revision: row.revision })}
               />
-              {change.isPending ? "Saving…" : row.enabled ? "On" : "Off"}
+              {change.isPending ? tx("Saving…") : row.enabled ? tx("On") : tx("Off")}
             </label>
           )}
         </div>
         <div role="status" className="text-sm text-muted-foreground">
           {id &&
             (policy.isError ? (
-              "Cannot verify this setting. Select the employee again."
+              tx("Cannot verify this setting. Select the employee again.")
             ) : change.isError ? (
-              "Could not save. Check the latest setting before retrying."
+              tx("Could not save. Check the latest setting before retrying.")
             ) : !row ? (
-              "Checking devices…"
+              tx("Checking devices…")
             ) : (
               <>
-                {!row.company_enabled && "Company capture is off. "}
+                {!row.company_enabled && tx("Company capture is off.") + " "}
                 {!row.devices
-                  ? "No active device."
+                  ? tx("No active device.")
                   : row.revision &&
                     (row.devices === row.confirmed
-                      ? "Confirmed on all active devices."
+                      ? tx("Confirmed on all active devices.")
                       : "Saved on the server. Waiting for " +
                         (row.devices - row.confirmed) +
                         " of " +

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -38,6 +39,7 @@ function todayIsoDate() {
 }
 
 function ApplicationHistoryPage() {
+  const tx = useAdminText();
   const search = Route.useSearch();
   const { scopedTeamIds } = useAuth();
   const scope = scopedTeamIds();
@@ -63,17 +65,19 @@ function ApplicationHistoryPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Application & website history"
-        description="Review which programs and website domains were active for an employee on a selected workday."
+        title={tx("Application & website history")}
+        description={tx(
+          "Review which programs and website domains were active for an employee on a selected workday.",
+        )}
       />
 
       <Card className="mb-4">
         <CardContent className="p-4">
           <div className="w-full space-y-1 sm:w-80">
-            <Label>Employee</Label>
+            <Label>{tx("Employee")}</Label>
             <Select value={employeeId} onValueChange={setEmployeeId}>
               <SelectTrigger>
-                <SelectValue placeholder="Choose an employee" />
+                <SelectValue placeholder={tx("Choose an employee")} />
               </SelectTrigger>
               <SelectContent>
                 {(employees.data ?? []).map((employee) => (
@@ -92,11 +96,11 @@ function ApplicationHistoryPage() {
       ) : (
         <EmptyState
           icon={History}
-          title={employees.isLoading ? "Loading employees..." : "No employee selected"}
+          title={employees.isLoading ? tx("Loading employees...") : tx("No employee selected")}
           description={
             employees.isLoading
-              ? "The employee directory is loading."
-              : "Choose an employee to view application and website history."
+              ? tx("The employee directory is loading.")
+              : tx("Choose an employee to view application and website history.")
           }
         />
       )}

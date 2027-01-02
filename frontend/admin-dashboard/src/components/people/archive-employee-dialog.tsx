@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/admin/button";
@@ -44,6 +45,7 @@ export function ArchiveEmployeeDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: (input: PersonArchiveInput) => void;
 }) {
+  const tx = useAdminText();
   const [reason, setReason] = useState<ArchiveReason | "">("");
   const [lastWorkingDay, setLastWorkingDay] = useState(todayIsoDate());
 
@@ -56,11 +58,11 @@ export function ArchiveEmployeeDialog({
 
   const today = todayIsoDate();
   const dateError = !lastWorkingDay
-    ? "Choose the last working day."
+    ? tx("Choose the last working day.")
     : lastWorkingDay > today
-      ? "The last working day cannot be in the future."
+      ? tx("The last working day cannot be in the future.")
       : startDate && lastWorkingDay < startDate
-        ? "The last working day cannot be before the start date."
+        ? tx("The last working day cannot be before the start date.")
         : null;
   const canSubmit = reason !== "" && dateError === null && !pending;
 
@@ -68,19 +70,21 @@ export function ArchiveEmployeeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Archive {name ?? "employee"}?</DialogTitle>
+          <DialogTitle>
+            {tx("Archive")} {name ?? tx("employee")}?
+          </DialogTitle>
           <DialogDescription>
-            They are signed out of the Khaliduo desktop app and portal, hidden from current views,
-            and paid only up to and including their last working day. Their history and closed
-            payroll records are kept, and HR can restore them later.
+            {tx(
+              "They are signed out of the Khaliduo desktop app and portal, hidden from current views, and paid only up to and including their last working day. Their history and closed payroll records are kept, and HR can restore them later.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
           <div className="grid gap-2">
-            <Label htmlFor="archive-reason">Reason</Label>
+            <Label htmlFor="archive-reason">{tx("Reason")}</Label>
             <Select value={reason} onValueChange={(value) => setReason(value as ArchiveReason)}>
               <SelectTrigger id="archive-reason">
-                <SelectValue placeholder="Select a reason" />
+                <SelectValue placeholder={tx("Select a reason")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="resigned">{ARCHIVE_REASON_LABELS.resigned}</SelectItem>
@@ -89,7 +93,7 @@ export function ArchiveEmployeeDialog({
             </Select>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="archive-last-working-day">Last working day</Label>
+            <Label htmlFor="archive-last-working-day">{tx("Last working day")}</Label>
             <DateInput
               id="archive-last-working-day"
               value={lastWorkingDay}
@@ -101,14 +105,14 @@ export function ArchiveEmployeeDialog({
               <p className="text-xs text-destructive">{dateError}</p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Attendance and payroll stop counting after this day.
+                {tx("Attendance and payroll stop counting after this day.")}
               </p>
             )}
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             variant="destructive"
@@ -117,7 +121,7 @@ export function ArchiveEmployeeDialog({
               if (reason) onConfirm({ reason, lastWorkingDay });
             }}
           >
-            {pending ? "Archiving..." : "Archive employee"}
+            {pending ? tx("Archiving...") : tx("Archive employee")}
           </Button>
         </DialogFooter>
       </DialogContent>

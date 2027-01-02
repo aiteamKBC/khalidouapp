@@ -1,3 +1,5 @@
+import { useAdminText } from "@/i18n/admin-text";
+import { AdminLanguageButton } from "@/i18n/AdminLanguageButton";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -233,6 +235,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 ];
 
 export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const tx = useAdminText();
   const { user, logout, can } = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const assessmentAccess = useAssessmentAccess(Boolean(user));
@@ -260,15 +263,17 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
     .filter((group) => group.items.length > 0);
   const roleLabel = user
     ? user.isSuperAdmin
-      ? "Super admin"
-      : `${user.role === "team_owner" ? "Team lead" : user.role === "hr" ? "HR" : "General admin"}${
-          user.role === "general_admin" && user.teamLeadTeamIds.length > 0 ? " / Team lead" : ""
-        }`
+      ? tx("Super admin")
+      : user.role === "team_owner"
+        ? tx("Team lead")
+        : user.role === "hr"
+          ? tx("HR")
+          : tx("General admin") + (user.teamLeadTeamIds.length > 0 ? " / " + tx("Team lead") : "")
     : "";
 
   return (
     <aside className="flex h-full w-[260px] flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-3 px-4 pb-3 pt-5">
+      <div className="flex items-center gap-2 px-3 pb-3 pt-5">
         <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-white p-0.5 shadow-lg">
           <BrandLogo className="h-full w-full" />
         </div>
@@ -280,13 +285,18 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             Kent Consultancy
           </div>
         </div>
+        {!onNavigate && (
+          <div className="asm-lang ms-auto shrink-0">
+            <AdminLanguageButton className="text-white" />
+          </div>
+        )}
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
         {visibleGroups.map((group) => (
           <div key={group.label}>
             <p className="px-2 pb-1 pt-3.5 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white/30">
-              {group.label}
+              {tx.label(group.label)}
             </p>
             <ul className="space-y-0.5">
               {group.items.map((item) => {
@@ -315,16 +325,16 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                       className={cn(
                         "relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[13px] font-semibold transition-colors",
                         active
-                          ? "bg-[#4b1d52] text-white before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:rounded-full before:bg-[#e5185d]"
+                          ? "bg-[#4b1d52] text-white before:absolute before:inset-y-0 before:start-0 before:w-[3px] before:rounded-full before:bg-[#e5185d]"
                           : "text-sidebar-foreground hover:bg-white/[0.07] hover:text-white",
                       )}
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{tx.label(item.label)}</span>
                       {item.auctionReviews && Boolean(auctionStatus?.review_count) && (
-                        <span className="ml-auto rounded-md bg-[#c21c5f] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                        <span className="ms-auto rounded-md bg-[#c21c5f] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
                           {auctionStatus?.review_count}
-                          <span className="sr-only"> waiting</span>
+                          <span className="sr-only"> {tx("waiting")}</span>
                         </span>
                       )}
                     </Link>
@@ -338,7 +348,9 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className="border-t border-white/[0.08] p-3">
         <div className="mb-2 flex items-center justify-between rounded-[10px] bg-white/[0.04] px-2.5 py-2">
-          <span className="text-[11px] font-semibold text-sidebar-foreground">Appearance</span>
+          <span className="text-[11px] font-semibold text-sidebar-foreground">
+            {tx("Appearance")}
+          </span>
           <ThemeToggle className="h-8 w-8 border-white/10 bg-white/[0.06] text-sidebar-foreground hover:bg-white/10" />
         </div>
         {user && (
@@ -360,10 +372,10 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             <button
               onClick={() => logout()}
               className="col-span-2 flex h-9 w-full items-center justify-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.05] text-[12px] font-bold text-sidebar-foreground transition hover:bg-white/[0.09] hover:text-white"
-              aria-label="Logout"
+              aria-label={tx("Logout")}
             >
               <LogOut className="h-4 w-4" />
-              Logout
+              {tx("Logout")}
             </button>
           </div>
         )}

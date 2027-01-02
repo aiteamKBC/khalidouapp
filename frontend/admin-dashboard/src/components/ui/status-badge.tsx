@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { cn } from "@/lib/utils";
 import type { AnyStatus } from "@/types/status";
 export type { AnyStatus } from "@/types/status";
@@ -47,6 +48,7 @@ export function StatusBadge({
   className?: string;
   label?: string;
 }) {
+  const tx = useAdminText();
   return (
     <span
       className={cn(
@@ -92,7 +94,9 @@ export function StatusBadge({
           "bg-destructive": ["offline", "revoked", "rejected", "absent"].includes(status),
         })}
       />
-      {label ?? (status === "break_work" ? "Working during break" : status.replaceAll("_", " "))}
+      {tx.label(
+        label ?? (status === "break_work" ? "Working during break" : status.replaceAll("_", " ")),
+      )}
     </span>
   );
 }

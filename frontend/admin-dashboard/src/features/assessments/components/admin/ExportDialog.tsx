@@ -2,6 +2,7 @@
 // who is in it, see "N people, M attempts" before starting, optionally write
 // missing AI summaries first (its own confirm), then download. Up to 25
 // people download at once; more are built in the background with progress.
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Download, FileDown, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/admin/button";
@@ -78,6 +79,7 @@ export function ExportDialog({
   ignoredNote?: string;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const actions = useExportActions();
   const { save, savingId } = useSaveExport();
   const [format, setFormat] = useState<ExportFormat>("xlsx");
@@ -125,7 +127,7 @@ export function ExportDialog({
           setError(
             exportErrorText(
               errorCode(failure),
-              errorMessage(failure, "The export couldn't be started. Try again."),
+              errorMessage(failure, tx("The export couldn't be started. Try again.")),
             ),
           ),
       },
@@ -146,7 +148,7 @@ export function ExportDialog({
           setError(
             exportErrorText(
               errorCode(failure),
-              errorMessage(failure, "The summaries couldn't be started. Try again."),
+              errorMessage(failure, tx("The summaries couldn't be started. Try again.")),
             ),
           );
         },
@@ -156,10 +158,10 @@ export function ExportDialog({
 
   const title =
     source === "candidates"
-      ? "Export candidate results"
+      ? tx("Export candidate results")
       : source === "employees"
-        ? "Export employees' results"
-        : "Export results";
+        ? tx("Export employees' results")
+        : tx("Export results");
 
   return (
     <Dialog open onOpenChange={(open) => (!open && !starting ? close() : undefined)}>
@@ -178,18 +180,19 @@ export function ExportDialog({
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
               <DialogDescription>
-                Released results only. Excel, CSV and the comparison PDF never include answers. The
-                export is recorded in the audit log.
+                {tx(
+                  "Released results only. Excel, CSV and the comparison PDF never include answers. The export is recorded in the audit log.",
+                )}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-5">
               <fieldset className="grid gap-2">
-                <legend className="mb-1 text-sm font-semibold">Format</legend>
+                <legend className="mb-1 text-sm font-semibold">{tx("Format")}</legend>
                 <RadioGroup
                   value={format}
                   onValueChange={(value) => setFormat(value as ExportFormat)}
                   className="grid gap-2 sm:grid-cols-2"
-                  aria-label="Format"
+                  aria-label={tx("Format")}
                 >
                   {FORMAT_OPTIONS.map((option) => (
                     <label
@@ -203,8 +206,10 @@ export function ExportDialog({
                         className="mt-0.5"
                       />
                       <span className="grid gap-0.5">
-                        <span className="font-medium">{option.label}</span>
-                        <span className="text-xs text-muted-foreground">{option.hint}</span>
+                        <span className="font-medium">{tx.label(option.label)}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {tx.label(option.hint)}
+                        </span>
                         {option.warning ? (
                           <span className="mt-1 flex gap-1.5 text-xs font-medium text-destructive">
                             <AlertTriangle
@@ -221,7 +226,7 @@ export function ExportDialog({
               </fieldset>
 
               {formatHasLanguage(format) ? (
-                <Field label="Report language" htmlFor="export-language">
+                <Field label={tx("Report language")} htmlFor="export-language">
                   <Select
                     value={language}
                     onValueChange={(value) => setLanguage(value as ExportLanguage)}
@@ -230,20 +235,20 @@ export function ExportDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="en">English</SelectItem>
-                      <SelectItem value="ar">Arabic</SelectItem>
+                      <SelectItem value="en">{tx("English")}</SelectItem>
+                      <SelectItem value="ar">{tx("Arabic")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
               ) : null}
 
               <fieldset className="grid gap-2">
-                <legend className="mb-1 text-sm font-semibold">Who</legend>
+                <legend className="mb-1 text-sm font-semibold">{tx("Who")}</legend>
                 <RadioGroup
                   value={choice}
                   onValueChange={(value) => setChoice(value as ScopeChoice)}
                   className="grid gap-2"
-                  aria-label="Who is in the export"
+                  aria-label={tx("Who is in the export")}
                 >
                   <label
                     htmlFor="export-scope-ticked"
@@ -264,12 +269,14 @@ export function ExportDialog({
                 </RadioGroup>
                 {ticked.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    Tick rows in the table to export only those people.
+                    {tx("Tick rows in the table to export only those people.")}
                   </p>
                 ) : null}
                 {filterLines.length > 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    {choice === "ticked" ? "Their attempts are narrowed by " : "Filters: "}
+                    {choice === "ticked"
+                      ? tx("Their attempts are narrowed by") + " "
+                      : tx("Filters:") + " "}
                     {filterLines.join(", ")}.
                   </p>
                 ) : null}
@@ -291,16 +298,16 @@ export function ExportDialog({
 
               {error ? (
                 <p role="alert" className="text-sm text-destructive">
-                  {error}
+                  {tx.label(error)}
                 </p>
               ) : null}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={close} disabled={starting}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button loading={starting} disabled={!canStart} onClick={start}>
-                <FileDown className="h-4 w-4" /> Export
+                <FileDown className="h-4 w-4" /> {tx("Export")}
               </Button>
             </DialogFooter>
           </>
@@ -330,6 +337,7 @@ function PreviewPanel({
   summaryJob: ExportJob | undefined;
   askSummaries: () => void;
 }) {
+  const tx = useAdminText();
   if (problems.length > 0) {
     return (
       <ul className="grid list-disc gap-0.5 ps-5 text-sm text-destructive" role="alert">
@@ -345,11 +353,11 @@ function PreviewPanel({
         <p className="text-destructive">
           {exportErrorText(
             errorCode(failure),
-            errorMessage(failure, "Couldn't count who this export covers."),
+            errorMessage(failure, tx("Couldn't count who this export covers.")),
           )}
         </p>
         <Button size="sm" variant="outline" className="mt-2" onClick={retry}>
-          <RefreshCw className="h-4 w-4" /> Try again
+          <RefreshCw className="h-4 w-4" /> {tx("Try again")}
         </Button>
       </div>
     );
@@ -360,7 +368,7 @@ function PreviewPanel({
         role="status"
         className="rounded-lg border border-border p-3 text-sm text-muted-foreground"
       >
-        Counting people and attempts…
+        {tx("Counting people and attempts…")}
       </p>
     );
   }
@@ -372,12 +380,12 @@ function PreviewPanel({
     <section
       className="grid gap-2 rounded-lg border border-border p-3"
       aria-live="polite"
-      aria-label="What this export covers"
+      aria-label={tx("What this export covers")}
     >
       <p className="text-sm font-semibold">
         {previewText(preview)}
         {updating ? (
-          <span className="ms-2 text-xs font-normal text-muted-foreground">Updating…</span>
+          <span className="ms-2 text-xs font-normal text-muted-foreground">{tx("Updating…")}</span>
         ) : null}
       </p>
       {preview.people_count === 0 ? (
@@ -395,11 +403,11 @@ function PreviewPanel({
               <p className="text-sm">{missingText(missing)}</p>
               {missingIds(preview) ? (
                 <Button size="sm" variant="outline" onClick={askSummaries}>
-                  <Sparkles className="h-4 w-4" /> Generate missing summaries first
+                  <Sparkles className="h-4 w-4" /> {tx("Generate missing summaries first")}
                 </Button>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  They export as "Not generated". Write them from each person's report.
+                  {tx('They export as "Not generated". Write them from each person\'s report.')}
                 </p>
               )}
             </div>
@@ -422,26 +430,29 @@ function SummariesConfirm({
   back: () => void;
   confirm: (people: string[]) => void;
 }) {
+  const tx = useAdminText();
   const ids = missingIds(preview) ?? [];
   const count = missingCount(preview);
   return (
     <>
       <DialogHeader>
         <DialogTitle>
-          Generate AI summaries for {peopleText(Math.min(count, SUMMARY_LIMIT))}?
+          {tx("Generate AI summaries for")} {peopleText(Math.min(count, SUMMARY_LIMIT))}?
         </DialogTitle>
         <DialogDescription>{summariesConfirmText(count)}</DialogDescription>
       </DialogHeader>
       <p className="text-sm text-muted-foreground">
-        Nothing is exported yet. When the summaries are written, come back here and choose Export.
+        {tx(
+          "Nothing is exported yet. When the summaries are written, come back here and choose Export.",
+        )}
       </p>
       <DialogFooter>
         <Button variant="outline" onClick={back} disabled={busy}>
-          Go back
+          {tx("Go back")}
         </Button>
         <Button loading={busy} disabled={ids.length === 0} onClick={() => confirm(ids)}>
-          <Sparkles className="h-4 w-4" /> Generate {ids.length}{" "}
-          {ids.length === 1 ? "summary" : "summaries"}
+          <Sparkles className="h-4 w-4" /> {tx("Generate")} {ids.length}{" "}
+          {ids.length === 1 ? tx("summary") : tx("summaries")}
         </Button>
       </DialogFooter>
     </>
@@ -460,6 +471,7 @@ function JobStep({
   onSave: (job: ExportJob) => void;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const ready = canDownload(job);
   const running = isRunning(job);
   return (
@@ -467,45 +479,51 @@ function JobStep({
       <DialogHeader>
         <DialogTitle>
           {ready
-            ? `${formatLabel(job.format)} is ready`
+            ? tx("{0} is ready", formatLabel(job.format))
             : job.status === "failed"
-              ? "The export failed"
+              ? tx("The export failed")
               : running
-                ? `Building ${formatLabel(job.format)}`
-                : "The export has expired"}
+                ? tx("Building {0}", formatLabel(job.format))
+                : tx("The export has expired")}
         </DialogTitle>
         <DialogDescription>
-          {peopleText(job.people_count)}. Your recent exports below the table list it too.
+          {peopleText(job.people_count)}
+          {tx(". Your recent exports below the table list it too.")}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-3">
         <JobProgress job={job} />
         {running ? (
           <p className="text-xs text-muted-foreground">
-            You can close this window. A notification arrives when the file is ready, and the
-            download link expires after {TTL_HOURS} hours.
+            {tx(
+              "You can close this window. A notification arrives when the file is ready, and the download link expires after",
+            )}{" "}
+            {TTL_HOURS} {tx("hours.")}
           </p>
         ) : null}
         {ready ? (
           <p className="text-xs text-muted-foreground">
             {saving
-              ? "Downloading…"
-              : `If the download didn't start, use Download. The link expires after ${TTL_HOURS} hours.`}
+              ? tx("Downloading…")
+              : tx(
+                  "If the download didn't start, use Download. The link expires after {0} hours.",
+                  TTL_HOURS,
+                )}
           </p>
         ) : null}
         {job.status === "failed" ? (
           <p role="alert" className="text-sm text-destructive">
-            Nothing was exported. Close this window and try again, or narrow the filters.
+            {tx("Nothing was exported. Close this window and try again, or narrow the filters.")}
           </p>
         ) : null}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={close}>
-          Close
+          {tx("Close")}
         </Button>
         {ready ? (
           <Button loading={saving} onClick={() => onSave(job)}>
-            <Download className="h-4 w-4" /> Download
+            <Download className="h-4 w-4" /> {tx("Download")}
           </Button>
         ) : null}
       </DialogFooter>

@@ -1,4 +1,4 @@
-// Spec 019 part A: two-level Assessments navigation and the language switch.
+// Spec 019 part A: two-level Assessments navigation.
 // Row 1: the groups this admin may see. Row 2: the active group's pages,
 // hidden when the group has a single page. Visibility is today's sectionVisible.
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -55,32 +55,6 @@ function CountBadge({ badge }: { badge: Badge | undefined }) {
   );
 }
 
-export function LanguageSwitch() {
-  const { language, setLanguage, strings } = useAdminLanguage();
-  return (
-    <div className="asm-lang" role="group" aria-label={strings.languageSwitch}>
-      <button
-        type="button"
-        lang="en"
-        aria-pressed={language === "en"}
-        aria-label={strings.languageEnglishName}
-        onClick={() => setLanguage("en")}
-      >
-        {strings.languageEnglish}
-      </button>
-      <button
-        type="button"
-        lang="ar"
-        aria-pressed={language === "ar"}
-        aria-label={strings.languageArabicName}
-        onClick={() => setLanguage("ar")}
-      >
-        {strings.languageArabic}
-      </button>
-    </div>
-  );
-}
-
 export function AssessmentsNav() {
   const access = useAssessmentAccess().data;
   const { pathname } = useLocation();
@@ -125,7 +99,6 @@ export function AssessmentsNav() {
         ) : (
           <span />
         )}
-        <LanguageSwitch />
       </div>
       {activeGroup && items.length > 1 ? (
         <nav className="asm-nav" aria-label={strings.itemNavLabel(strings.group[activeGroup.key])}>

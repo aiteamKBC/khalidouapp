@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Download, Plus, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -56,6 +57,7 @@ const ACTION_STATUS = {
 } as const;
 
 export function InsightsPage() {
+  const tx = useAdminText();
   const windows = useSurveyWindows();
   const access = useAssessmentAccess();
   const refresh = useRefreshSurveyLive();
@@ -70,30 +72,32 @@ export function InsightsPage() {
   };
   return (
     <AssessmentsPage
-      title="Survey insights"
-      description="Average answers by team and for the whole company, 1 to 10. Every figure shows how many responses it rests on."
+      title={tx("Survey insights")}
+      description={tx(
+        "Average answers by team and for the whole company, 1 to 10. Every figure shows how many responses it rests on.",
+      )}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Select value={windowId} onValueChange={setWindowId}>
-            <SelectTrigger aria-label="Survey window" className="w-56">
+            <SelectTrigger aria-label={tx("Survey window")} className="w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={LATEST}>Open or latest window</SelectItem>
+              <SelectItem value={LATEST}>{tx("Open or latest window")}</SelectItem>
               {(windows.data ?? [])
                 .filter((window) => window.status !== "scheduled")
                 .map((window) => (
                   <SelectItem key={window.id} value={window.id}>
                     {window.period}
                     {window.status === "open"
-                      ? ` (open, ${window.response_count} so far)`
-                      : ` (${window.response_count} responses)`}
+                      ? " " + tx("(open, {0} so far)", window.response_count)
+                      : " " + tx("({0} responses)", window.response_count)}
                   </SelectItem>
                 ))}
             </SelectContent>
           </Select>
           <Button variant="outline" size="sm" loading={refreshing} onClick={refreshNow}>
-            <RefreshCw className="h-4 w-4" /> Refresh
+            <RefreshCw className="h-4 w-4" /> {tx("Refresh")}
           </Button>
         </div>
       }
@@ -104,18 +108,23 @@ export function InsightsPage() {
           aria-hidden="true"
         />
         <p>
-          Results are live: they change as each answer arrives, and no minimum group size is
-          applied. Where a team has fewer than {SMALL_GROUP} responses, or few people have answered
-          yet, its averages may point to individual people. Read them with care and don't try to
-          work out who answered.
+          {tx(
+            "Results are live: they change as each answer arrives, and no minimum group size is applied. Where a team has fewer than",
+          )}{" "}
+          {SMALL_GROUP}{" "}
+          {tx(
+            "responses, or few people have answered yet, its averages may point to individual people. Read them with care and don't try to work out who answered.",
+          )}
         </p>
       </div>
       {insights.isError && errorCode(insights.error) === "SURVEY_NOT_FOUND" ? (
-        <Empty title="No survey window has opened yet">
-          Results appear here as soon as the first staff survey opens and people start answering.
+        <Empty title={tx("No survey window has opened yet")}>
+          {tx(
+            "Results appear here as soon as the first staff survey opens and people start answering.",
+          )}
         </Empty>
       ) : (
-        <QueryState query={insights} subject="survey insights">
+        <QueryState query={insights} subject={tx("survey insights")}>
           {(data) => <LiveInsights key={data.window_id} data={data} isHr={isHr} />}
         </QueryState>
       )}
@@ -124,6 +133,7 @@ export function InsightsPage() {
 }
 
 function LiveInsights({ data, isHr }: { data: SurveyInsights; isHr: boolean }) {
+  const tx = useAdminText();
   const [draft, setDraft] = useState<Draft | null>(null);
   const teams = data.teams.map((team) => ({ id: team.team_id, name: team.name }));
   return (
@@ -132,8 +142,8 @@ function LiveInsights({ data, isHr }: { data: SurveyInsights; isHr: boolean }) {
         <LiveBadge status={data.status} closesAt={data.closes_at} />
         <AnsweredCount participation={data.participation_count} eligible={data.eligible_count} />
         <span className="asm-live-updated">
-          Updated {formatWhen(data.as_of)}
-          {data.status === "open" ? ", refreshes every minute while this page is open" : ""}
+          {tx("Updated")} {tx.time(formatWhen(data.as_of))}
+          {data.status === "open" ? tx(", refreshes every minute while this page is open") : ""}
         </span>
         {isHr && data.status === "open" ? (
           <CloseSurveyButton
@@ -170,6 +180,7 @@ function LiveInsights({ data, isHr }: { data: SurveyInsights; isHr: boolean }) {
 
 /** HR downloads what this page shows for the window, as one print document (PDF or HTML). */
 function SurveyDownloads({ windowId, period }: { windowId: string; period: string }) {
+  const tx = useAdminText();
   const download = useSurveyReportDownload();
   const [pending, setPending] = useState<ReportFormat | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -180,12 +191,12 @@ function SurveyDownloads({ windowId, period }: { windowId: string; period: strin
     download.mutate(
       { windowId, period, format },
       {
-        onSuccess: (name) => toast.success(`Downloaded ${name}`),
+        onSuccess: (name) => toast.success(tx("Downloaded {0}", name)),
         onError: (failure) =>
           setProblem(
             downloadFailureMessage(
               errorCode(failure),
-              errorMessage(failure, "Couldn't download the survey report. Try again."),
+              errorMessage(failure, tx("Couldn't download the survey report. Try again.")),
             ),
           ),
         onSettled: () => setPending(null),
@@ -201,7 +212,7 @@ function SurveyDownloads({ windowId, period }: { windowId: string; period: strin
         disabled={download.isPending && pending !== "pdf"}
         onClick={() => start("pdf")}
       >
-        <Download className="h-4 w-4" aria-hidden="true" /> Download PDF
+        <Download className="h-4 w-4" aria-hidden="true" /> {tx("Download PDF")}
       </Button>
       <Button
         variant="outline"
@@ -210,7 +221,7 @@ function SurveyDownloads({ windowId, period }: { windowId: string; period: strin
         disabled={download.isPending && pending !== "html"}
         onClick={() => start("html")}
       >
-        <Download className="h-4 w-4" aria-hidden="true" /> Download HTML
+        <Download className="h-4 w-4" aria-hidden="true" /> {tx("Download HTML")}
       </Button>
       {problem ? (
         <p role="alert" className="basis-full text-sm text-destructive">
@@ -222,13 +233,14 @@ function SurveyDownloads({ windowId, period }: { windowId: string; period: strin
 }
 
 function InsightsTable({ data }: { data: SurveyInsights }) {
+  const tx = useAdminText();
   const shaped = shapeInsights(data);
   if (shaped.dimensions.length === 0)
     return (
       <div className="mb-5">
-        <Empty title="No responses in this window yet">
+        <Empty title={tx("No responses in this window yet")}>
           {data.status === "open"
-            ? "Averages appear here as soon as the first person answers."
+            ? tx("Averages appear here as soon as the first person answers.")
             : undefined}
         </Empty>
       </div>
@@ -236,12 +248,14 @@ function InsightsTable({ data }: { data: SurveyInsights }) {
   return (
     <Card className="mb-5 p-0">
       <Table>
-        <caption className="sr-only">Average score per dimension, with response counts</caption>
+        <caption className="sr-only">
+          {tx("Average score per dimension, with response counts")}
+        </caption>
         <TableHeader>
           <TableRow>
-            <TableHead scope="col">Group</TableHead>
+            <TableHead scope="col">{tx("Group")}</TableHead>
             <TableHead scope="col" className="text-right">
-              Responses
+              {tx("Responses")}
             </TableHead>
             {shaped.dimensions.map((dimension) => (
               <TableHead key={dimension} scope="col">
@@ -256,7 +270,9 @@ function InsightsTable({ data }: { data: SurveyInsights }) {
               <TableCell scope="row">
                 {row.name}
                 {row.small ? (
-                  <div className="asm-small-group font-normal">Small group, read with care</div>
+                  <div className="asm-small-group font-normal">
+                    {tx("Small group, read with care")}
+                  </div>
                 ) : null}
               </TableCell>
               <TableCell className="text-right font-mono-numeric">{row.responseCount}</TableCell>
@@ -265,7 +281,8 @@ function InsightsTable({ data }: { data: SurveyInsights }) {
                   <span className="font-mono-numeric">{formatScore(value)}</span>
                   <span className="text-xs font-normal text-muted-foreground">
                     {" "}
-                    (n={row.responseCount})
+                    {tx("(n=")}
+                    {row.responseCount})
                   </span>
                   {value !== null ? (
                     <span className="asm-bar" aria-hidden="true">
@@ -322,6 +339,7 @@ function Actions({
   draft: Draft | null;
   setDraft: (draft: Draft | null) => void;
 }) {
+  const tx = useAdminText();
   const actions = useSurveyActions(windowId);
   const mutations = useSurveyActionMutations();
   const needsOwner = Boolean(draft?.fromReading && (!draft.owner_name.trim() || !draft.due_date));
@@ -337,7 +355,7 @@ function Actions({
     };
     const done = {
       onSuccess: () => {
-        toast.success("Action saved.");
+        toast.success(tx("Action saved."));
         setDraft(null);
       },
     };
@@ -365,29 +383,31 @@ function Actions({
     <Card className="p-0">
       <div className="flex items-center justify-between border-b border-border px-5 py-3">
         <div>
-          <h2 className="text-sm font-semibold">Actions</h2>
+          <h2 className="text-sm font-semibold">{tx("Actions")}</h2>
           <p className="text-xs text-muted-foreground">
-            What will change because of these results, who owns it, and by when.
+            {tx("What will change because of these results, who owns it, and by when.")}
           </p>
         </div>
         <Button size="sm" onClick={() => setDraft(blankDraft())}>
-          <Plus className="h-4 w-4" /> Add action
+          <Plus className="h-4 w-4" /> {tx("Add action")}
         </Button>
       </div>
-      <QueryState query={actions} subject="actions">
+      <QueryState query={actions} subject={tx("actions")}>
         {(rows) =>
           rows.length === 0 ? (
-            <p className="p-5 text-sm text-muted-foreground">No actions yet for this window.</p>
+            <p className="p-5 text-sm text-muted-foreground">
+              {tx("No actions yet for this window.")}
+            </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Action</TableHead>
-                  <TableHead>For</TableHead>
-                  <TableHead>Owner</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Edit</TableHead>
+                  <TableHead>{tx("Action")}</TableHead>
+                  <TableHead>{tx("For")}</TableHead>
+                  <TableHead>{tx("Owner")}</TableHead>
+                  <TableHead>{tx("Due")}</TableHead>
+                  <TableHead>{tx("Status")}</TableHead>
+                  <TableHead className="text-right">{tx("Edit")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -404,7 +424,7 @@ function Actions({
                     <TableCell className="text-sm">{teamName(row.team_id)}</TableCell>
                     <TableCell className="text-sm">{row.owner_name || "—"}</TableCell>
                     <TableCell className="text-sm">
-                      {row.due_date ? formatDay(row.due_date) : "—"}
+                      {row.due_date ? tx.time(formatDay(row.due_date)) : "—"}
                     </TableCell>
                     <TableCell>
                       <Badge
@@ -431,7 +451,7 @@ function Actions({
                           })
                         }
                       >
-                        Edit
+                        {tx("Edit")}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -445,15 +465,17 @@ function Actions({
         <Dialog open onOpenChange={(open) => (!open ? setDraft(null) : undefined)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{draft.id ? "Edit action" : "Add action"}</DialogTitle>
+              <DialogTitle>{draft.id ? tx("Edit action") : tx("Add action")}</DialogTitle>
               <DialogDescription>
                 {draft.fromReading
-                  ? "Filled in from the AI's suggestion. Edit it as you need, then choose the owner and the due date."
-                  : "Give it one owner and a date so it can be followed up."}
+                  ? tx(
+                      "Filled in from the AI's suggestion. Edit it as you need, then choose the owner and the due date.",
+                    )
+                  : tx("Give it one owner and a date so it can be followed up.")}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-3">
-              <Field label="What will be done" htmlFor="action-title">
+              <Field label={tx("What will be done")} htmlFor="action-title">
                 <Input
                   id="action-title"
                   maxLength={240}
@@ -461,7 +483,7 @@ function Actions({
                   onChange={(event) => setDraft({ ...draft, title: event.target.value })}
                 />
               </Field>
-              <Field label="Details" htmlFor="action-description">
+              <Field label={tx("Details")} htmlFor="action-description">
                 <Textarea
                   id="action-description"
                   rows={3}
@@ -470,7 +492,7 @@ function Actions({
                 />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="For">
+                <Field label={tx("For")}>
                   <Select
                     value={draft.team_id || NONE}
                     disabled={Boolean(draft.id)}
@@ -478,11 +500,11 @@ function Actions({
                       setDraft({ ...draft, team_id: value === NONE ? "" : value })
                     }
                   >
-                    <SelectTrigger aria-label="For">
+                    <SelectTrigger aria-label={tx("For")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NONE}>Whole company</SelectItem>
+                      <SelectItem value={NONE}>{tx("Whole company")}</SelectItem>
                       {teams.map((team) => (
                         <SelectItem key={team.id} value={team.id}>
                           {team.name}
@@ -492,9 +514,11 @@ function Actions({
                   </Select>
                 </Field>
                 <Field
-                  label="Dimension (optional)"
+                  label={tx("Dimension (optional)")}
                   hint={
-                    draft.id ? "The dimension can't change after the action is created." : undefined
+                    draft.id
+                      ? tx("The dimension can't change after the action is created.")
+                      : undefined
                   }
                 >
                   <Select
@@ -504,11 +528,11 @@ function Actions({
                       setDraft({ ...draft, dimension: value === NONE ? "" : value })
                     }
                   >
-                    <SelectTrigger aria-label="Dimension">
+                    <SelectTrigger aria-label={tx("Dimension")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NONE}>No particular dimension</SelectItem>
+                      <SelectItem value={NONE}>{tx("No particular dimension")}</SelectItem>
                       {draft.dimension &&
                       !dimensions.some((entry) => entry.key === draft.dimension) ? (
                         <SelectItem value={draft.dimension}>
@@ -525,7 +549,7 @@ function Actions({
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Owner" htmlFor="action-owner">
+                <Field label={tx("Owner")} htmlFor="action-owner">
                   <Input
                     id="action-owner"
                     maxLength={240}
@@ -533,7 +557,7 @@ function Actions({
                     onChange={(event) => setDraft({ ...draft, owner_name: event.target.value })}
                   />
                 </Field>
-                <Field label="Due date" htmlFor="action-due">
+                <Field label={tx("Due date")} htmlFor="action-due">
                   <Input
                     id="action-due"
                     type="date"
@@ -542,14 +566,14 @@ function Actions({
                   />
                 </Field>
                 {draft.id ? (
-                  <Field label="Status">
+                  <Field label={tx("Status")}>
                     <Select
                       value={draft.status}
                       onValueChange={(value) =>
                         setDraft({ ...draft, status: value as Draft["status"] })
                       }
                     >
-                      <SelectTrigger aria-label="Status">
+                      <SelectTrigger aria-label={tx("Status")}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -566,19 +590,19 @@ function Actions({
             </div>
             {saveError ? (
               <p role="alert" className="text-sm text-destructive">
-                {errorMessage(saveError, "Couldn't save the action.")}
+                {errorMessage(saveError, tx("Couldn't save the action."))}
               </p>
             ) : null}
             <DialogFooter>
               <Button variant="outline" onClick={() => setDraft(null)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 disabled={!draft.title.trim() || needsOwner}
                 loading={mutations.create.isPending || mutations.update.isPending}
                 onClick={save}
               >
-                Save action
+                {tx("Save action")}
               </Button>
             </DialogFooter>
           </DialogContent>

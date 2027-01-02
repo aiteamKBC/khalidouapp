@@ -31,7 +31,8 @@ import {
   type QueueKind,
 } from "../model/profile";
 import { useCompanyTimeZone, useMarkCorrectionDone, usePeopleQueue } from "../queries/profile";
-import { LanguageSwitch, useProfileLanguage } from "./ProfileLanguage";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
+import { profileStrings } from "../i18n";
 import "./profile.css";
 
 export type QueueSearch = { status?: QueueFilter; kind?: QueueKind };
@@ -48,7 +49,8 @@ export function PeopleQueue({
 }) {
   const { user } = useAuth();
   const isHr = hasHrAuthority(user);
-  const { language, setLanguage, t } = useProfileLanguage();
+  const { language } = useAdminLanguage();
+  const t = profileStrings(language);
   const queue = usePeopleQueue(user?.id, isHr);
   const done = useMarkCorrectionDone(user?.id);
   const timeZone = useCompanyTimeZone(isHr);
@@ -74,11 +76,7 @@ export function PeopleQueue({
 
   return (
     <div className="pf space-y-4" dir={t.dir} lang={t.lang}>
-      <PageHeader
-        title={t.queue.title}
-        description={t.queue.description}
-        actions={<LanguageSwitch t={t} language={language} onChange={setLanguage} />}
-      />
+      <PageHeader title={t.queue.title} description={t.queue.description} />
       <div className="flex flex-wrap items-end gap-4">
         <div role="group" aria-labelledby={`${id}-show`}>
           <span id={`${id}-show`} className="pf-meta block">

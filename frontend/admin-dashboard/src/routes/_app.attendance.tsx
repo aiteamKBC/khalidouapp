@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -73,6 +74,7 @@ function useDebouncedValue<T>(value: T, delay = 300) {
 }
 
 function AttendancePage() {
+  const tx = useAdminText();
   const { scopedTeamIds } = useAuth();
   const scope = scopedTeamIds();
   const [activeTab, setActiveTab] = useState<"daily" | "employee-history">("daily");
@@ -185,8 +187,8 @@ function AttendancePage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Attendance"
-        description="Review a single workday or open each employee's full attendance history."
+        title={tx("Attendance")}
+        description={tx("Review a single workday or open each employee's full attendance history.")}
       />
       <Tabs
         value={activeTab}
@@ -195,11 +197,11 @@ function AttendancePage() {
         <TabsList className="mb-4">
           <TabsTrigger value="daily">
             <ListChecks className="mr-2 h-4 w-4" />
-            Daily overview
+            {tx("Daily overview")}
           </TabsTrigger>
           <TabsTrigger value="employee-history">
             <Users className="mr-2 h-4 w-4" />
-            Employee history
+            {tx("Employee history")}
           </TabsTrigger>
         </TabsList>
 
@@ -207,19 +209,24 @@ function AttendancePage() {
           <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Metric
               icon={CalendarCheck2}
-              label="Present"
+              label={tx("Present")}
               value={`${summary.present} / ${rows.length}`}
             />
-            <Metric icon={AlertTriangle} label="Need review" value={summary.issues} tone="amber" />
+            <Metric
+              icon={AlertTriangle}
+              label={tx("Need review")}
+              value={summary.issues}
+              tone="amber"
+            />
             <Metric
               icon={Clock3}
-              label="Normal worked"
+              label={tx("Normal worked")}
               value={duration(summary.worked)}
               tone="green"
             />
             <Metric
               icon={TimerReset}
-              label="Recorded overtime"
+              label={tx("Recorded overtime")}
               value={duration(summary.overtime)}
               tone="violet"
             />
@@ -228,7 +235,7 @@ function AttendancePage() {
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
               <DateInput value={day} onChange={(event) => setDay(event.target.value)} />
               <Input
-                placeholder="Search employee…"
+                placeholder={tx("Search employee…")}
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
               />
@@ -237,7 +244,7 @@ function AttendancePage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All teams</SelectItem>
+                  <SelectItem value="all">{tx("All teams")}</SelectItem>
                   {(teams.data ?? []).map((team) => (
                     <SelectItem key={team.id} value={team.id}>
                       {team.name}
@@ -250,13 +257,13 @@ function AttendancePage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="present">Present</SelectItem>
-                  <SelectItem value="late">Late</SelectItem>
-                  <SelectItem value="left_early">Left early</SelectItem>
-                  <SelectItem value="not_started">Not started</SelectItem>
-                  <SelectItem value="absent">Absent</SelectItem>
-                  <SelectItem value="approved_leave">Approved leave</SelectItem>
+                  <SelectItem value="all">{tx("All statuses")}</SelectItem>
+                  <SelectItem value="present">{tx("Present")}</SelectItem>
+                  <SelectItem value="late">{tx("Late")}</SelectItem>
+                  <SelectItem value="left_early">{tx("Left early")}</SelectItem>
+                  <SelectItem value="not_started">{tx("Not started")}</SelectItem>
+                  <SelectItem value="absent">{tx("Absent")}</SelectItem>
+                  <SelectItem value="approved_leave">{tx("Approved leave")}</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={issue} onValueChange={(value) => setIssue(value as typeof issue)}>
@@ -264,12 +271,12 @@ function AttendancePage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All signals</SelectItem>
-                  <SelectItem value="late">Late employees</SelectItem>
-                  <SelectItem value="missing_check_in">Missing check-in</SelectItem>
-                  <SelectItem value="overtime">Recorded overtime</SelectItem>
-                  <SelectItem value="idle">Deductible idle</SelectItem>
-                  <SelectItem value="leave">On leave</SelectItem>
+                  <SelectItem value="all">{tx("All signals")}</SelectItem>
+                  <SelectItem value="late">{tx("Late employees")}</SelectItem>
+                  <SelectItem value="missing_check_in">{tx("Missing check-in")}</SelectItem>
+                  <SelectItem value="overtime">{tx("Recorded overtime")}</SelectItem>
+                  <SelectItem value="idle">{tx("Deductible idle")}</SelectItem>
+                  <SelectItem value="leave">{tx("On leave")}</SelectItem>
                 </SelectContent>
               </Select>
               <Button
@@ -282,7 +289,7 @@ function AttendancePage() {
                   setDay(today());
                 }}
               >
-                Reset filters
+                {tx("Reset filters")}
               </Button>
             </div>
           </Card>
@@ -293,25 +300,26 @@ function AttendancePage() {
                 role="status"
               >
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Updating {attendance.data?.pendingRefreshCount} attendance rows in the background…
+                {tx("Updating")} {attendance.data?.pendingRefreshCount}{" "}
+                {tx("attendance rows in the background…")}
               </div>
             )}
             <Table>
               <TableHeader className="sticky top-0 z-20 bg-card shadow-sm [&_th]:bg-card">
                 <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Schedule</TableHead>
-                  <TableHead>First / last / sign-out</TableHead>
-                  <TableHead>Normal</TableHead>
-                  <TableHead>Paid break</TableHead>
-                  <TableHead>Idle</TableHead>
-                  <TableHead>Late</TableHead>
-                  <TableHead>Early leave</TableHead>
-                  <TableHead>Extra</TableHead>
-                  <TableHead>Manual</TableHead>
-                  <TableHead>Payable</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{tx("Employee")}</TableHead>
+                  <TableHead>{tx("Schedule")}</TableHead>
+                  <TableHead>{tx("First / last / sign-out")}</TableHead>
+                  <TableHead>{tx("Normal")}</TableHead>
+                  <TableHead>{tx("Paid break")}</TableHead>
+                  <TableHead>{tx("Idle")}</TableHead>
+                  <TableHead>{tx("Late")}</TableHead>
+                  <TableHead>{tx("Early leave")}</TableHead>
+                  <TableHead>{tx("Extra")}</TableHead>
+                  <TableHead>{tx("Manual")}</TableHead>
+                  <TableHead>{tx("Payable")}</TableHead>
+                  <TableHead>{tx("Status")}</TableHead>
+                  <TableHead className="text-right">{tx("Actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -327,14 +335,14 @@ function AttendancePage() {
                   <TableRow>
                     <TableCell colSpan={13} className="py-12 text-center">
                       <AlertTriangle className="mx-auto h-7 w-7 text-destructive" />
-                      <p className="mt-2 font-bold">Attendance couldn&apos;t be loaded</p>
+                      <p className="mt-2 font-bold">{tx("Attendance couldn't be loaded")}</p>
                       <Button
                         className="mt-3"
                         size="sm"
                         type="button"
                         onClick={() => attendance.refetch()}
                       >
-                        Retry
+                        {tx("Retry")}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -344,22 +352,25 @@ function AttendancePage() {
                       <TableCell>
                         <p className="font-bold">{row.employeeName}</p>
                         <p className="text-xs text-muted-foreground">
-                          {row.teamNames.join(", ") || row.jobTitle || "No team"}
+                          {row.teamNames.join(", ") || row.jobTitle || tx("No team")}
                         </p>
                       </TableCell>
                       <TableCell className="text-xs">
-                        {formatClock(row.scheduledStartAt, row.timezone)} –{" "}
-                        {formatClock(row.scheduledEndAt, row.timezone)}
+                        {tx.time(formatClock(row.scheduledStartAt, row.timezone))} –{" "}
+                        {tx.time(formatClock(row.scheduledEndAt, row.timezone))}
                       </TableCell>
                       <TableCell className="text-xs">
-                        Started{" "}
-                        {formatAttendanceStart(
-                          row.actualFirstActivityAt,
-                          row.timezone,
-                          row.continuedFromPreviousDay,
-                          row.continuedSessionStartedAt,
+                        {tx("Started")}{" "}
+                        {tx.time(
+                          formatAttendanceStart(
+                            row.actualFirstActivityAt,
+                            row.timezone,
+                            row.continuedFromPreviousDay,
+                            row.continuedSessionStartedAt,
+                          ),
                         )}{" "}
-                        · Last activity {formatClock(row.actualLastActivityAt, row.timezone, row.date)}
+                        {tx("· Last activity")}{" "}
+                        {tx.time(formatClock(row.actualLastActivityAt, row.timezone, row.date))}
                         <span
                           className={`block text-[10px] ${
                             row.isRunning
@@ -367,7 +378,14 @@ function AttendancePage() {
                               : "text-muted-foreground"
                           }`}
                         >
-                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
+                          {tx.time(
+                            formatSessionStatus(
+                              row.isRunning,
+                              row.actualSignOutAt,
+                              row.timezone,
+                              row.date,
+                            ),
+                          )}
                         </span>
                       </TableCell>
                       <TableCell>{duration(row.normalWorkedSeconds)}</TableCell>
@@ -375,27 +393,27 @@ function AttendancePage() {
                       <TableCell>
                         {duration(row.recordedIdleSeconds)}
                         <span className="block text-[10px] text-muted-foreground">
-                          {duration(row.idleSeconds)} deductible
+                          {duration(row.idleSeconds)} {tx("deductible")}
                         </span>
                       </TableCell>
                       <TableCell>
                         {duration(row.deductibleLateSeconds)}
                         <span className="block text-[10px] text-muted-foreground">
-                          {duration(row.rawLateSeconds)} from shift start
+                          {duration(row.rawLateSeconds)} {tx("from shift start")}
                         </span>
                       </TableCell>
                       <TableCell>{duration(row.earlyLeaveSeconds)}</TableCell>
                       <TableCell>
                         {duration(row.recordedOvertimeSeconds)}
                         <span className="block text-[10px] text-muted-foreground">
-                          {duration(row.approvedOvertimeSeconds)} approved
+                          {duration(row.approvedOvertimeSeconds)} {tx("approved")}
                         </span>
                       </TableCell>
                       <TableCell>
                         {duration(row.approvedManualSeconds)}
                         {row.pendingManualSeconds > 0 && (
                           <span className="block text-[10px] text-amber-700">
-                            {duration(row.pendingManualSeconds)} pending
+                            {duration(row.pendingManualSeconds)} {tx("pending")}
                           </span>
                         )}
                       </TableCell>
@@ -406,7 +424,7 @@ function AttendancePage() {
                         {row.refreshPending ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            Calculating…
+                            {tx("Calculating…")}
                           </span>
                         ) : (
                           <AttendanceStatusBadges
@@ -424,7 +442,7 @@ function AttendancePage() {
                             variant="outline"
                             onClick={() => setSelectedEmployeeId(row.employeeId)}
                           >
-                            Details
+                            {tx("Details")}
                           </Button>
                           <Button type="button" size="sm" variant="outline" asChild>
                             <Link
@@ -436,7 +454,7 @@ function AttendancePage() {
                               }}
                             >
                               <MonitorCheck className="mr-1 h-4 w-4" />
-                              Monitor
+                              {tx("Monitor")}
                             </Link>
                           </Button>
                         </div>
@@ -447,7 +465,7 @@ function AttendancePage() {
                 {!attendance.isLoading && !attendance.isError && rows.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={13} className="py-12 text-center text-muted-foreground">
-                      No attendance rows match these filters.
+                      {tx("No attendance rows match these filters.")}
                     </TableCell>
                   </TableRow>
                 )}
@@ -460,7 +478,7 @@ function AttendancePage() {
           <Card className="p-4">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
               <div>
-                <p className="mb-1 text-xs font-bold text-muted-foreground">From</p>
+                <p className="mb-1 text-xs font-bold text-muted-foreground">{tx("From")}</p>
                 <DateInput
                   value={historyStartDate}
                   max={historyEndDate}
@@ -468,7 +486,7 @@ function AttendancePage() {
                 />
               </div>
               <div>
-                <p className="mb-1 text-xs font-bold text-muted-foreground">Through</p>
+                <p className="mb-1 text-xs font-bold text-muted-foreground">{tx("Through")}</p>
                 <DateInput
                   value={historyEndDate}
                   min={historyStartDate}
@@ -477,21 +495,21 @@ function AttendancePage() {
                 />
               </div>
               <div>
-                <p className="mb-1 text-xs font-bold text-muted-foreground">Employee</p>
+                <p className="mb-1 text-xs font-bold text-muted-foreground">{tx("Employee")}</p>
                 <Input
-                  placeholder="Search employee…"
+                  placeholder={tx("Search employee…")}
                   value={historyQuery}
                   onChange={(event) => setHistoryQuery(event.target.value)}
                 />
               </div>
               <div>
-                <p className="mb-1 text-xs font-bold text-muted-foreground">Team</p>
+                <p className="mb-1 text-xs font-bold text-muted-foreground">{tx("Team")}</p>
                 <Select value={historyTeamId} onValueChange={setHistoryTeamId}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All teams</SelectItem>
+                    <SelectItem value="all">{tx("All teams")}</SelectItem>
                     {(teams.data ?? []).map((team) => (
                       <SelectItem key={team.id} value={team.id}>
                         {team.name}
@@ -511,7 +529,7 @@ function AttendancePage() {
                     setHistoryQuery("");
                   }}
                 >
-                  Reset filters
+                  {tx("Reset filters")}
                 </Button>
               </div>
               <div className="flex items-end">
@@ -522,10 +540,12 @@ function AttendancePage() {
                       : "bg-muted/30 text-muted-foreground"
                   }`}
                 >
-                  <span className="block text-xs font-bold">Selected period</span>
-                  {historyRangeDays > 0 ? `${historyRangeDays} days` : "Choose valid dates"}
+                  <span className="block text-xs font-bold">{tx("Selected period")}</span>
+                  {historyRangeDays > 0
+                    ? tx("{0} days", historyRangeDays)
+                    : tx("Choose valid dates")}
                   {historyRangeDays > 62 && (
-                    <span className="block text-[10px]">Maximum is 62 days.</span>
+                    <span className="block text-[10px]">{tx("Maximum is 62 days.")}</span>
                   )}
                 </div>
               </div>
@@ -539,18 +559,18 @@ function AttendancePage() {
                 role="status"
               >
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Updating {historyRoster.data?.pendingRefreshCount} employee rows…
+                {tx("Updating")} {historyRoster.data?.pendingRefreshCount} {tx("employee rows…")}
               </div>
             )}
             <Table>
               <TableHeader className="sticky top-0 z-20 bg-card shadow-sm [&_th]:bg-card">
                 <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Team / job title</TableHead>
-                  <TableHead>Period</TableHead>
-                  <TableHead>Latest status</TableHead>
-                  <TableHead>Latest sign-out</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead>{tx("Employee")}</TableHead>
+                  <TableHead>{tx("Team / job title")}</TableHead>
+                  <TableHead>{tx("Period")}</TableHead>
+                  <TableHead>{tx("Latest status")}</TableHead>
+                  <TableHead>{tx("Latest sign-out")}</TableHead>
+                  <TableHead className="text-right">{tx("Action")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -569,9 +589,9 @@ function AttendancePage() {
                           <p className="text-xs text-muted-foreground">{row.employeeEmail}</p>
                         </TableCell>
                         <TableCell>
-                          <p className="text-sm">{row.teamNames.join(", ") || "No team"}</p>
+                          <p className="text-sm">{row.teamNames.join(", ") || tx("No team")}</p>
                           <p className="text-xs text-muted-foreground">
-                            {row.jobTitle || "No job title"}
+                            {row.jobTitle || tx("No job title")}
                           </p>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
@@ -582,7 +602,14 @@ function AttendancePage() {
                           <StatusBadge status={row.status} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
-                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
+                          {tx.time(
+                            formatSessionStatus(
+                              row.isRunning,
+                              row.actualSignOutAt,
+                              row.timezone,
+                              row.date,
+                            ),
+                          )}
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -596,7 +623,7 @@ function AttendancePage() {
                               })
                             }
                           >
-                            View all days
+                            {tx("View all days")}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -604,7 +631,7 @@ function AttendancePage() {
                 {!historyRoster.isLoading && historyRows.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
-                      No employees match these filters.
+                      {tx("No employees match these filters.")}
                     </TableCell>
                   </TableRow>
                 )}
@@ -621,7 +648,7 @@ function AttendancePage() {
           <DialogHeader>
             <div className="flex flex-wrap items-center justify-between gap-3 pr-7">
               <DialogTitle>
-                {detail.data?.employeeName ?? "Attendance detail"} · {day}
+                {detail.data?.employeeName ?? tx("Attendance detail")} · {day}
               </DialogTitle>
               {selectedEmployeeId && (
                 <div className="flex flex-wrap gap-2">
@@ -635,7 +662,7 @@ function AttendancePage() {
                       }}
                     >
                       <MonitorCheck className="mr-1 h-4 w-4" />
-                      Open employee monitoring
+                      {tx("Open employee monitoring")}
                     </Link>
                   </Button>
                 </div>
@@ -652,9 +679,9 @@ function AttendancePage() {
                 <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-primary/10">
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
                 </span>
-                <p className="mt-3 font-bold">Loading attendance details...</p>
+                <p className="mt-3 font-bold">{tx("Loading attendance details...")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Getting the employee's workday and timeline.
+                  {tx("Getting the employee's workday and timeline.")}
                 </p>
               </div>
             </div>
@@ -662,12 +689,12 @@ function AttendancePage() {
             <div className="grid min-h-64 place-items-center rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center">
               <div>
                 <AlertTriangle className="mx-auto h-8 w-8 text-destructive" />
-                <p className="mt-3 font-bold">Attendance details couldn't be loaded</p>
+                <p className="mt-3 font-bold">{tx("Attendance details couldn't be loaded")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Check the connection and try again.
+                  {tx("Check the connection and try again.")}
                 </p>
                 <Button className="mt-4" type="button" onClick={() => detail.refetch()}>
-                  Retry
+                  {tx("Retry")}
                 </Button>
               </div>
             </div>
@@ -679,69 +706,90 @@ function AttendancePage() {
                   role="status"
                 >
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Refreshing attendance...
+                  {tx("Refreshing attendance...")}
                 </div>
               )}
               <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 <Small
-                  label="Started"
-                  value={formatAttendanceStart(
-                    detail.data.actualFirstActivityAt,
-                    detail.data.timezone,
-                    detail.data.continuedFromPreviousDay,
-                    detail.data.continuedSessionStartedAt,
+                  label={tx("Started")}
+                  value={tx.time(
+                    formatAttendanceStart(
+                      detail.data.actualFirstActivityAt,
+                      detail.data.timezone,
+                      detail.data.continuedFromPreviousDay,
+                      detail.data.continuedSessionStartedAt,
+                    ),
                   )}
                 />
                 <Small
-                  label="Last activity"
-                  value={formatClock(detail.data.actualLastActivityAt, detail.data.timezone, detail.data.date)}
+                  label={tx("Last activity")}
+                  value={tx.time(
+                    formatClock(
+                      detail.data.actualLastActivityAt,
+                      detail.data.timezone,
+                      detail.data.date,
+                    ),
+                  )}
                 />
                 <Small
-                  label="Session"
-                  value={formatSessionStatus(
-                    detail.data.isRunning,
-                    detail.data.actualSignOutAt,
-                    detail.data.timezone, detail.data.date)}
+                  label={tx("Session")}
+                  value={tx.time(
+                    formatSessionStatus(
+                      detail.data.isRunning,
+                      detail.data.actualSignOutAt,
+                      detail.data.timezone,
+                      detail.data.date,
+                    ),
+                  )}
                 />
-                <Small label="Paid breaks" value={duration(detail.data.paidBreakSeconds)} />
-                <Small label="Unpaid breaks" value={duration(detail.data.unpaidBreakSeconds)} />
+                <Small label={tx("Paid breaks")} value={duration(detail.data.paidBreakSeconds)} />
                 <Small
-                  label="Manual approved"
+                  label={tx("Unpaid breaks")}
+                  value={duration(detail.data.unpaidBreakSeconds)}
+                />
+                <Small
+                  label={tx("Manual approved")}
                   value={duration(detail.data.approvedManualSeconds)}
                 />
-                <Small label="Before shift" value={duration(detail.data.preShiftExtraSeconds)} />
-                <Small label="After shift" value={duration(detail.data.postShiftExtraSeconds)} />
+                <Small
+                  label={tx("Before shift")}
+                  value={duration(detail.data.preShiftExtraSeconds)}
+                />
+                <Small
+                  label={tx("After shift")}
+                  value={duration(detail.data.postShiftExtraSeconds)}
+                />
                 {detail.data.paidLateAllowanceSeconds > 0 && (
                   <Small
-                    label="Paid late allowance"
+                    label={tx("Paid late allowance")}
                     value={duration(detail.data.paidLateAllowanceSeconds)}
                   />
                 )}
                 {detail.data.earnedBreakCreditSeconds > 0 && (
                   <Small
-                    label="Break bank earned"
+                    label={tx("Break bank earned")}
                     value={duration(detail.data.earnedBreakCreditSeconds)}
                   />
                 )}
                 {detail.data.remainingBreakCreditSeconds > 0 && (
                   <Small
-                    label="Break bank remaining"
+                    label={tx("Break bank remaining")}
                     value={duration(detail.data.remainingBreakCreditSeconds)}
                   />
                 )}
                 {detail.data.approvedMeetingSeconds > 0 && (
                   <Small
-                    label="Meeting (approved)"
+                    label={tx("Meeting (approved)")}
                     value={duration(detail.data.approvedMeetingSeconds)}
                   />
                 )}
                 {detail.data.pendingMeetingSeconds > 0 && (
                   <Small
-                    label="Meeting (pending)"
+                    label={tx("Meeting (pending)")}
                     value={duration(detail.data.pendingMeetingSeconds)}
                   />
                 )}
-                <Small label="Payable" value={duration(detail.data.totalPayableSeconds)} />
+                <Small label={tx("Payable")} value={duration(detail.data.totalPayableSeconds)} />
               </div>
               <WorkdayTimeline
                 timeline={detail.data.timeline}
@@ -756,7 +804,7 @@ function AttendancePage() {
               <div className="flex items-center justify-between gap-2 pt-1">
                 {detail.data.attendanceCorrection ? (
                   <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                    Attendance corrected
+                    {tx("Attendance corrected")}
                   </span>
                 ) : (
                   <span />
@@ -773,7 +821,7 @@ function AttendancePage() {
             </>
           ) : (
             <div className="py-10 text-center text-sm text-muted-foreground">
-              No attendance details are available.
+              {tx("No attendance details are available.")}
             </div>
           )}
         </DialogContent>

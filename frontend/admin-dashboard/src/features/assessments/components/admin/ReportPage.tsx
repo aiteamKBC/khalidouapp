@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, FileCode2, FileDown, RefreshCw, Sparkles } from "lucide-react";
@@ -50,6 +51,7 @@ import "./report.css";
 // built on the server (one print template for PDF and HTML).
 
 export function ReportPage({ employeeId }: { employeeId: string }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess();
   const isHr = Boolean(access.data?.is_hr);
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -64,11 +66,11 @@ export function ReportPage({ employeeId }: { employeeId: string }) {
 
   if (access.isSuccess && !isHr) {
     return (
-      <AssessmentsPage title="Assessment report">
+      <AssessmentsPage title={tx("Assessment report")}>
         <div className="max-w-xl rounded-lg border bg-card p-5 text-sm">
-          <h2 className="text-base font-semibold">The assessment report is for HR</h2>
+          <h2 className="text-base font-semibold">{tx("The assessment report is for HR")}</h2>
           <p className="mt-1 text-muted-foreground">
-            Results you can see are on the Results page and the employee's profile.
+            {tx("Results you can see are on the Results page and the employee's profile.")}
           </p>
         </div>
       </AssessmentsPage>
@@ -77,12 +79,14 @@ export function ReportPage({ employeeId }: { employeeId: string }) {
 
   return (
     <AssessmentsPage
-      title="Assessment report"
-      description="Scores and answers from saved results, with an optional summary written by AI."
+      title={tx("Assessment report")}
+      description={tx(
+        "Scores and answers from saved results, with an optional summary written by AI.",
+      )}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={back}>
-            <ArrowLeft className="h-4 w-4" /> Back
+            <ArrowLeft className="h-4 w-4" /> {tx("Back")}
           </Button>
           {report.data ? (
             <DownloadButtons employeeId={employeeId} params={params} report={report.data} />
@@ -90,7 +94,7 @@ export function ReportPage({ employeeId }: { employeeId: string }) {
         </div>
       }
     >
-      <QueryState query={report} subject="the assessment report">
+      <QueryState query={report} subject={tx("the assessment report")}>
         {(data) => (
           <div className="asm-report" aria-busy={report.isFetching}>
             <ReportMasthead report={data} />
@@ -144,13 +148,14 @@ function ReportControls({
   onToggle: (attemptId: string) => void;
   updating: boolean;
 }) {
+  const tx = useAdminText();
   const current = shownSelection(report.attempts);
   return (
-    <section className="asm-report-controls" aria-label="Report options">
+    <section className="asm-report-controls" aria-label={tx("Report options")}>
       <fieldset className="asm-report-picker">
-        <legend>Tests in this report</legend>
+        <legend>{tx("Tests in this report")}</legend>
         {report.attempts.length === 0 ? (
-          <p className="asm-report-quiet">No submitted exams yet.</p>
+          <p className="asm-report-quiet">{tx("No submitted exams yet.")}</p>
         ) : (
           <ul>
             {report.attempts.map((attempt) => {
@@ -174,13 +179,13 @@ function ReportControls({
                       {[
                         attempt.level ? `Level ${attempt.level}` : null,
                         attempt.submitted_at
-                          ? `submitted ${formatDay(attempt.submitted_at)}`
+                          ? `submitted ${tx.time(formatDay(attempt.submitted_at))}`
                           : null,
                         attempt.released ? null : attemptStateText(attempt.state),
                       ]
                         .filter(Boolean)
                         .join(", ")}
-                      {attempt.released && locked ? ", at least one test stays in" : ""}
+                      {attempt.released && locked ? tx(", at least one test stays in") : ""}
                     </span>
                   </label>
                 </li>
@@ -190,15 +195,15 @@ function ReportControls({
         )}
         {updating ? (
           <p role="status" className="asm-report-quiet">
-            Updating the report…
+            {tx("Updating the report…")}
           </p>
         ) : null}
       </fieldset>
-      <div className="asm-report-lang" role="group" aria-label="Report language">
-        <span className="asm-report-lang-label">Report language</span>
+      <div className="asm-report-lang" role="group" aria-label={tx("Report language")}>
+        <span className="asm-report-lang-label">{tx("Report language")}</span>
         <div className="asm-report-switch">
           <button type="button" aria-pressed={language === "en"} onClick={() => onLanguage("en")}>
-            English
+            {tx("English")}
           </button>
           <button
             type="button"
@@ -210,8 +215,9 @@ function ReportControls({
           </button>
         </div>
         <p className="asm-report-quiet">
-          The summary, notes and file are in this language. Answer sheets stay in the language the
-          test was taken in.
+          {tx(
+            "The summary, notes and file are in this language. Answer sheets stay in the language the test was taken in.",
+          )}
         </p>
       </div>
     </section>
@@ -229,6 +235,7 @@ function SummaryCard({
   params: ReportParams;
   report: AssessmentReport;
 }) {
+  const tx = useAdminText();
   const generate = useGenerateSummary(employeeId);
   const action = summaryAction(report);
   const state = summaryState(report);
@@ -236,7 +243,7 @@ function SummaryCard({
   const write = () =>
     generate.mutate(
       { params, attemptIds: shownSelection(report.attempts) },
-      { onSuccess: () => toast.success("Summary written.") },
+      { onSuccess: () => toast.success(tx("Summary written.")) },
     );
   const writeButton =
     action === "generate" || action === "regenerate" ? (
@@ -252,7 +259,7 @@ function SummaryCard({
         ) : (
           <RefreshCw className="h-4 w-4" />
         )}
-        {action === "generate" ? "Generate summary" : "Regenerate"}
+        {action === "generate" ? tx("Generate summary") : tx("Regenerate")}
       </Button>
     ) : null;
 
@@ -260,9 +267,9 @@ function SummaryCard({
     <section className="asm-report-summary" aria-labelledby="report-summary-title">
       <header className="asm-report-summary-head">
         <div>
-          <h3 id="report-summary-title">Summary</h3>
+          <h3 id="report-summary-title">{tx("Summary")}</h3>
           <span className="asm-ai-tag">
-            <Sparkles aria-hidden="true" /> Written by AI
+            <Sparkles aria-hidden="true" /> {tx("Written by AI")}
           </span>
         </div>
         {state !== "stale" ? writeButton : null}
@@ -270,42 +277,45 @@ function SummaryCard({
 
       {summary ? (
         <p className="asm-report-byline">
-          Generated by {summary.generated_by || "HR"} on {formatWhen(summary.generated_at)}
-          {summary.model ? `, model ${summary.model}` : ""}.
+          {tx("Generated by")} {summary.generated_by || tx("HR")} {tx("on")}{" "}
+          {tx.time(formatWhen(summary.generated_at))}
+          {summary.model ? tx(", model {0}", summary.model) : ""}.
         </p>
       ) : null}
 
       {state === "stale" ? (
         <div className="asm-report-stale" role="status">
           <AlertTriangle aria-hidden="true" />
-          <p>Results changed since this summary was written.</p>
+          <p>{tx("Results changed since this summary was written.")}</p>
           {writeButton}
         </div>
       ) : null}
 
       {generate.isPending ? (
         <p role="status" className="asm-report-quiet">
-          Writing the summary. This can take up to a minute.
+          {tx("Writing the summary. This can take up to a minute.")}
         </p>
       ) : null}
       {generate.isError ? (
         <p role="alert" className="asm-report-error">
           {summaryErrorText(
             errorCode(generate.error),
-            errorMessage(generate.error, "The summary couldn't be written."),
+            errorMessage(generate.error, tx("The summary couldn't be written.")),
           )}
         </p>
       ) : null}
       {action === "unavailable" ? (
         <p className="asm-report-quiet">
-          AI summaries aren't set up on this server. Scores, notes and answer sheets below still
-          work.
+          {tx(
+            "AI summaries aren't set up on this server. Scores, notes and answer sheets below still work.",
+          )}
         </p>
       ) : null}
       {action === "nothing_released" ? (
         <p className="asm-report-quiet">
-          A summary needs at least one released test. Released results appear here once marking is
-          done.
+          {tx(
+            "A summary needs at least one released test. Released results appear here once marking is done.",
+          )}
         </p>
       ) : null}
 
@@ -313,18 +323,22 @@ function SummaryCard({
         <SummaryBody summary={summary} />
       ) : action === "generate" ? (
         <p className="asm-report-quiet">
-          No summary yet. Generate one to get a short reading of the selected tests.
+          {tx("No summary yet. Generate one to get a short reading of the selected tests.")}
         </p>
       ) : null}
 
       {summary && summary.history.length > 0 ? (
         <details className="asm-report-history">
-          <summary>Earlier summaries ({summary.history.length})</summary>
+          <summary>
+            {tx("Earlier summaries (")}
+            {summary.history.length})
+          </summary>
           <ul>
             {summary.history.map((entry) => (
               <li key={entry.id}>
-                {formatWhen(entry.generated_at)} by {entry.generated_by || "HR"},{" "}
-                {entry.language === "ar" ? "Arabic" : "English"}
+                {tx.time(formatWhen(entry.generated_at))} {tx("by")}{" "}
+                {entry.generated_by || tx("HR")},{" "}
+                {entry.language === "ar" ? tx("Arabic") : tx("English")}
               </li>
             ))}
           </ul>
@@ -377,19 +391,20 @@ function BulletList({ items, empty }: { items: string[]; empty: string }) {
 // ---- scores, notes, sheets ----------------------------------------------------
 
 function ScoreTiles({ report }: { report: AssessmentReport }) {
+  const tx = useAdminText();
   if (report.tiles.length === 0) {
     return (
       <section className="asm-report-block" aria-labelledby="report-scores-title">
-        <h3 id="report-scores-title">Scores</h3>
-        <Empty title="No released results to show">
-          Scores appear once a test is marked and released.
+        <h3 id="report-scores-title">{tx("Scores")}</h3>
+        <Empty title={tx("No released results to show")}>
+          {tx("Scores appear once a test is marked and released.")}
         </Empty>
       </section>
     );
   }
   return (
     <section className="asm-report-block" aria-labelledby="report-scores-title">
-      <h3 id="report-scores-title">Scores</h3>
+      <h3 id="report-scores-title">{tx("Scores")}</h3>
       <ul className="asm-report-tiles">
         {report.tiles.map((tile) => (
           <li key={tile.attempt_id} className="asm-report-tile">
@@ -403,13 +418,15 @@ function ScoreTiles({ report }: { report: AssessmentReport }) {
             <p className="asm-report-tile-verdict">
               {tile.passed === null ? null : (
                 <span className="asm-sheet-verdict" data-pass={tile.passed}>
-                  {tile.passed ? "Passed" : "Not yet"}
+                  {tile.passed ? tx("Passed") : tx("Not yet")}
                 </span>
               )}
-              <span className="asm-report-quiet">Pass mark {tile.pass_mark}</span>
+              <span className="asm-report-quiet">
+                {tx("Pass mark")} {tile.pass_mark}
+              </span>
             </p>
             {tile.sections.length > 0 ? (
-              <ul className="asm-sheet-sections" aria-label={`Section scores, ${tile.code}`}>
+              <ul className="asm-sheet-sections" aria-label={tx("Section scores, {0}", tile.code)}>
                 {tile.sections.map((section) => (
                   <li key={section.name}>
                     <span>{section.name}</span>
@@ -426,12 +443,15 @@ function ScoreTiles({ report }: { report: AssessmentReport }) {
 }
 
 function ReviewNotes({ report }: { report: AssessmentReport }) {
+  const tx = useAdminText();
   const rtl = report.language === "ar";
   return (
     <section className="asm-report-block" aria-labelledby="report-notes-title">
-      <h3 id="report-notes-title">Marking review notes</h3>
+      <h3 id="report-notes-title">{tx("Marking review notes")}</h3>
       {report.review_notes.length === 0 ? (
-        <p className="asm-report-quiet">Nothing to check: every question has a key and a mark.</p>
+        <p className="asm-report-quiet">
+          {tx("Nothing to check: every question has a key and a mark.")}
+        </p>
       ) : (
         <ul className="asm-report-notes">
           {report.review_notes.map((note, index) => (
@@ -441,7 +461,7 @@ function ReviewNotes({ report }: { report: AssessmentReport }) {
               </span>
               <span className="asm-report-note-where">
                 {note.code}
-                {note.item_number !== null ? `, question ${note.item_number}` : ""}
+                {note.item_number !== null ? tx(", question {0}", note.item_number) : ""}
               </span>
               <span
                 className={rtl ? "asm-report-note-text asm-rtl" : "asm-report-note-text"}
@@ -459,10 +479,11 @@ function ReviewNotes({ report }: { report: AssessmentReport }) {
 }
 
 function AnswerSheets({ report }: { report: AssessmentReport }) {
+  const tx = useAdminText();
   if (report.sheets.length === 0) return null;
   return (
     <section className="asm-report-block" aria-labelledby="report-sheets-title">
-      <h3 id="report-sheets-title">Answer sheets</h3>
+      <h3 id="report-sheets-title">{tx("Answer sheets")}</h3>
       {report.sheets.map((sheet) => (
         <TestImageScope.Provider key={sheet.attempt_id} value={sheet.exam.instrument_id}>
           <AnswerSheetBody sheet={sheet} />
@@ -483,6 +504,7 @@ function DownloadButtons({
   params: ReportParams;
   report: AssessmentReport;
 }) {
+  const tx = useAdminText();
   const download = useDownloadReport(employeeId);
   const [confirming, setConfirming] = useState<ReportFormat | null>(null);
   const pendingFormat = download.isPending ? download.variables?.format : null;
@@ -501,8 +523,8 @@ function DownloadButtons({
           const failure = downloadFailure(errorStatus(error), errorCode(error));
           if (failure === "confirm_stale") setConfirming(format);
           else if (failure === "pdf_unavailable")
-            toast.error("PDF isn't available on this server yet; download HTML instead.");
-          else toast.error(errorMessage(error, "The report couldn't be downloaded."));
+            toast.error(tx("PDF isn't available on this server yet; download HTML instead."));
+          else toast.error(errorMessage(error, tx("The report couldn't be downloaded.")));
         },
       },
     );
@@ -515,14 +537,14 @@ function DownloadButtons({
         loading={pendingFormat === "html"}
         disabled={download.isPending}
       >
-        <FileCode2 className="h-4 w-4" /> Download HTML
+        <FileCode2 className="h-4 w-4" /> {tx("Download HTML")}
       </Button>
       <Button
         onClick={() => run("pdf", false)}
         loading={pendingFormat === "pdf"}
         disabled={download.isPending}
       >
-        <FileDown className="h-4 w-4" /> Download PDF
+        <FileDown className="h-4 w-4" /> {tx("Download PDF")}
       </Button>
       <Dialog
         open={confirming !== null}
@@ -530,14 +552,14 @@ function DownloadButtons({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Download with an old summary?</DialogTitle>
+            <DialogTitle>{tx("Download with an old summary?")}</DialogTitle>
             <DialogDescription>
-              The summary is older than the results. Download it anyway?
+              {tx("The summary is older than the results. Download it anyway?")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirming(null)}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button
               onClick={() => {
@@ -546,7 +568,7 @@ function DownloadButtons({
                 if (format) run(format, true);
               }}
             >
-              Download anyway
+              {tx("Download anyway")}
             </Button>
           </DialogFooter>
         </DialogContent>

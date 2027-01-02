@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { EmployeeScreenshots } from "@/features/settings/EmployeeScreenshots";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/_app/settings/tracking")({
 });
 
 function TrackingSettingsPage() {
+  const tx = useAdminText();
   const { can, user } = useAuth();
   const canEdit = can(permissions.settingsManage);
   const qc = useQueryClient();
@@ -56,12 +58,13 @@ function TrackingSettingsPage() {
     mutationFn: (next: TrackingSettings) => updateTrackingSettings(next),
     onSuccess: (saved) => {
       setForm(saved);
-      toast.success("Settings saved");
+      toast.success(tx("Settings saved"));
       setDirty(false);
       qc.invalidateQueries({ queryKey: ["tracking-settings"] });
       qc.invalidateQueries({ queryKey: ["employee-capture", user?.id] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to save settings"),
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : tx("Failed to save settings")),
   });
 
   if (!form) {
@@ -73,26 +76,26 @@ function TrackingSettingsPage() {
     if (loadState === "denied") {
       return (
         <div className="text-sm text-destructive">
-          You do not have permission to view tracking settings.
+          {tx("You do not have permission to view tracking settings.")}
         </div>
       );
     }
     if (loadState === "error") {
       return (
         <div className="flex items-center gap-3 text-sm">
-          <span className="text-destructive">Couldn&apos;t load tracking settings.</span>
+          <span className="text-destructive">{tx("Couldn't load tracking settings.")}</span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => void query.refetch()}
             disabled={query.isFetching}
           >
-            Retry
+            {tx("Retry")}
           </Button>
         </div>
       );
     }
-    return <div className="text-sm text-muted-foreground">Loading settings…</div>;
+    return <div className="text-sm text-muted-foreground">{tx("Loading settings…")}</div>;
   }
 
   const update = <K extends keyof TrackingSettings>(k: K, v: TrackingSettings[K]) => {
@@ -120,11 +123,11 @@ function TrackingSettingsPage() {
   return (
     <div className="studio-page-narrow">
       <PageHeader
-        title="Tracking Settings"
+        title={tx("Tracking Settings")}
         description={
           canEdit
-            ? "Configure how Khaliduo tracks activity."
-            : "Read-only view. Only General Admins can edit."
+            ? tx("Configure how Khaliduo tracks activity.")
+            : tx("Read-only view. Only General Admins can edit.")
         }
       />
 
@@ -132,13 +135,13 @@ function TrackingSettingsPage() {
 
       {dirty && (
         <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
-          You have unsaved changes.
+          {tx("You have unsaved changes.")}
         </div>
       )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Work after midnight</CardTitle>
+          <CardTitle>{tx("Work after midnight")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
@@ -150,7 +153,7 @@ function TrackingSettingsPage() {
                 " · maximum gap " +
                 form.workdayRule.gap_minutes +
                 " min"
-              : "Calendar days until a rule is scheduled."}
+              : tx("Calendar days until a rule is scheduled.")}
           </p>
           {canEdit && !form.pendingRule && (
             <Button
@@ -164,13 +167,13 @@ function TrackingSettingsPage() {
                 })
               }
             >
-              Schedule a change
+              {tx("Schedule a change")}
             </Button>
           )}
           {canEdit && form.pendingRule && (
             <fieldset className="grid gap-3 sm:grid-cols-3" disabled={mut.isPending}>
               <Label>
-                First work date
+                {tx("First work date")}
                 <Input
                   type="date"
                   value={form.pendingRule.effective_from}
@@ -183,7 +186,7 @@ function TrackingSettingsPage() {
                 />
               </Label>
               <Label>
-                Work day changes at
+                {tx("Work day changes at")}
                 <Input
                   type="time"
                   max="12:59"
@@ -194,7 +197,7 @@ function TrackingSettingsPage() {
                 />
               </Label>
               <Label>
-                Maximum gap (minutes)
+                {tx("Maximum gap (minutes)")}
                 <Input
                   type="number"
                   min={0}
@@ -209,15 +212,16 @@ function TrackingSettingsPage() {
                 />
               </Label>
               <p className="text-xs text-muted-foreground sm:col-span-3">
-                Choose a future date. Only continued work moves to the previous day. Use 00:00 to
-                stop carrying time. Fixed shifts exclude idle before arrival.
+                {tx(
+                  "Choose a future date. Only continued work moves to the previous day. Use 00:00 to stop carrying time. Fixed shifts exclude idle before arrival.",
+                )}
               </p>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => update("pendingRule", undefined)}
               >
-                Cancel rule
+                {tx("Cancel rule")}
               </Button>
             </fieldset>
           )}
@@ -225,12 +229,14 @@ function TrackingSettingsPage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Screenshots</CardTitle>
+          <CardTitle>{tx("Screenshots")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           <ToggleRow
-            label="Enable screenshots"
-            hint="Capture at unpredictable times inside each interval. Employees never see the next capture time."
+            label={tx("Enable screenshots")}
+            hint={tx(
+              "Capture at unpredictable times inside each interval. Employees never see the next capture time.",
+            )}
           >
             <Switch
               disabled={!canEdit}
@@ -238,7 +244,7 @@ function TrackingSettingsPage() {
               onCheckedChange={(v) => update("screenshotsEnabled", v)}
             />
           </ToggleRow>
-          <FieldRow label="Screenshot interval">
+          <FieldRow label={tx("Screenshot interval")}>
             <Select
               disabled={!canEdit}
               value={String(form.screenshotIntervalMinutes)}
@@ -255,13 +261,13 @@ function TrackingSettingsPage() {
               <SelectContent>
                 {[5, 10, 15, 20, 30].map((n) => (
                   <SelectItem key={n} value={String(n)}>
-                    {n} minutes
+                    {n} {tx("minutes")}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </FieldRow>
-          <FieldRow label="Screenshots per interval">
+          <FieldRow label={tx("Screenshots per interval")}>
             <Select
               disabled={!canEdit}
               value={String(form.screenshotsPerInterval)}
@@ -271,14 +277,14 @@ function TrackingSettingsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="1">1 random screenshot</SelectItem>
-                <SelectItem value="2">2 random screenshots</SelectItem>
+                <SelectItem value="1">{tx("1 random screenshot")}</SelectItem>
+                <SelectItem value="2">{tx("2 random screenshots")}</SelectItem>
               </SelectContent>
             </Select>
           </FieldRow>
           <ToggleRow
-            label="Capture during idle"
-            hint="Still take screenshots when the user is idle."
+            label={tx("Capture during idle")}
+            hint={tx("Still take screenshots when the user is idle.")}
           >
             <Switch
               disabled={!canEdit}
@@ -286,7 +292,7 @@ function TrackingSettingsPage() {
               onCheckedChange={(v) => update("captureDuringIdle", v)}
             />
           </ToggleRow>
-          <FieldRow label="Retention (days)">
+          <FieldRow label={tx("Retention (days)")}>
             <Input
               disabled
               type="number"
@@ -309,28 +315,31 @@ function TrackingSettingsPage() {
               ) : (
                 <AlertTriangle className="h-5 w-5 text-destructive" />
               )}
-              Screenshot storage
+              {tx("Screenshot storage")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <p className="text-2xl font-semibold">{storage.data.usedPercent}% used</p>
+                <p className="text-2xl font-semibold">
+                  {storage.data.usedPercent}
+                  {tx("% used")}
+                </p>
                 <p className="text-sm text-muted-foreground">
-                  {formatBytes(storage.data.freeBytes)} free of{" "}
+                  {formatBytes(storage.data.freeBytes)} {tx("free of")}{" "}
                   {formatBytes(storage.data.totalBytes)}
                 </p>
               </div>
               <span
                 className={`text-sm font-medium ${storage.data.healthy ? "text-success" : "text-destructive"}`}
               >
-                {storage.data.healthy ? "Healthy" : "Action required"}
+                {storage.data.healthy ? tx("Healthy") : tx("Action required")}
               </span>
             </div>
             <Progress value={storage.data.usedPercent} />
             <p className="text-xs text-muted-foreground">
-              Warning starts at {storage.data.warningPercent}%. Expired screenshots are cleaned
-              automatically every few hours.
+              {tx("Warning starts at")} {storage.data.warningPercent}
+              {tx("%. Expired screenshots are cleaned automatically every few hours.")}
             </p>
           </CardContent>
         </Card>
@@ -338,12 +347,14 @@ function TrackingSettingsPage() {
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Activity thresholds</CardTitle>
+          <CardTitle>{tx("Activity thresholds")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           <ToggleRow
-            label="Idle threshold"
-            hint="Idle starts after this many complete minutes without keyboard or mouse input. The separate daily paid automatic-idle grace remains 15 minutes."
+            label={tx("Idle threshold")}
+            hint={tx(
+              "Idle starts after this many complete minutes without keyboard or mouse input. The separate daily paid automatic-idle grace remains 15 minutes.",
+            )}
           >
             <Input
               disabled={!canEdit}
@@ -355,7 +366,7 @@ function TrackingSettingsPage() {
               onChange={(e) => update("idleThresholdMinutes", Number(e.target.value))}
             />
           </ToggleRow>
-          <FieldRow label="Offline threshold (minutes)">
+          <FieldRow label={tx("Offline threshold (minutes)")}>
             <Input
               disabled={!canEdit}
               type="number"
@@ -378,18 +389,18 @@ function TrackingSettingsPage() {
               setDirty(false);
             }}
           >
-            Discard
+            {tx("Discard")}
           </Button>
           <Button disabled={!dirty || invalid || mut.isPending} onClick={() => mut.mutate(form)}>
             {mut.isPending ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Saving…
+                {tx("Saving…")}
               </>
             ) : (
               <>
                 <Save className="h-4 w-4 mr-2" />
-                Save changes
+                {tx("Save changes")}
               </>
             )}
           </Button>

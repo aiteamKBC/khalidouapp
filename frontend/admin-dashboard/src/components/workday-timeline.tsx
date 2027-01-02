@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { trackingGap } from "@/lib/format";
 import { Fragment } from "react";
 import {
@@ -191,6 +192,7 @@ function buildBreakdownSegments(financials: PayableBreakdown): BreakdownSegment[
 }
 
 function PayableBreakdownBar({ financials }: { financials: PayableBreakdown }) {
+  const tx = useAdminText();
   const segments = buildBreakdownSegments(financials);
   if (segments.length === 0) {
     return null;
@@ -201,17 +203,19 @@ function PayableBreakdownBar({ financials }: { financials: PayableBreakdown }) {
   );
   return (
     <div className="space-y-2">
-      <span className="block text-xs font-medium text-muted-foreground">Payable adjustments</span>
+      <span className="block text-xs font-medium text-muted-foreground">
+        {tx("Payable adjustments")}
+      </span>
       <div
         className="flex h-3 overflow-hidden rounded-sm bg-muted"
-        aria-label="Payable adjustments bar"
+        aria-label={tx("Payable adjustments bar")}
       >
         {segments.map((segment) => (
           <span
             key={segment.key}
             className={segment.bar}
             style={{ width: `${(segment.seconds / totalSeconds) * 100}%` }}
-            title={`${segment.label}: ${formatDurationSeconds(segment.seconds)}`}
+            title={`${tx.label(segment.label)}: ${tx.time(formatDurationSeconds(segment.seconds))}`}
           />
         ))}
       </div>
@@ -222,15 +226,15 @@ function PayableBreakdownBar({ financials }: { financials: PayableBreakdown }) {
             className={`inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${segment.badge}`}
           >
             <span className={`h-2 w-2 rounded-full ${segment.bar}`} />
-            {segment.label}
-            <strong className="font-mono">{formatDurationSeconds(segment.seconds)}</strong>
+            {tx.label(segment.label)}
+            <strong className="font-mono">{tx.time(formatDurationSeconds(segment.seconds))}</strong>
           </span>
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        These are payable-policy overlays on the activity above: paid late allowance, delayed-break
-        claims, and approved/pending meeting time are paid; excess lateness is the unpaid remainder
-        after the allowance.
+        {tx(
+          "These are payable-policy overlays on the activity above: paid late allowance, delayed-break claims, and approved/pending meeting time are paid; excess lateness is the unpaid remainder after the allowance.",
+        )}
       </p>
     </div>
   );
@@ -249,6 +253,7 @@ export function WorkdayActivityBar({
   className?: string;
   language?: "en" | "ar";
 }) {
+  const tx = useAdminText();
   const admin = useAdminLanguage();
   const language = chosen ?? admin.language;
   const visibleSeconds = Math.max(
@@ -259,7 +264,7 @@ export function WorkdayActivityBar({
     <TooltipProvider delayDuration={0} disableHoverableContent>
       <div
         className={`flex overflow-hidden rounded-sm bg-muted ${className}`}
-        aria-label="Workday activity bar"
+        aria-label={tx("Workday activity bar")}
       >
         {timeline.intervals.map((interval, index) => {
           const displayType = resolveDisplayType(
@@ -271,7 +276,7 @@ export function WorkdayActivityBar({
           );
           const style =
             interval.source === "not_arrived"
-              ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
+              ? { ...intervalStyles.untracked, label: tx("Late (not arrived)") }
               : intervalStyles[displayType];
           const Icon = style.icon;
           const showsTask =
@@ -303,7 +308,7 @@ export function WorkdayActivityBar({
                 <TooltipTrigger asChild>
                   <span
                     tabIndex={0}
-                    aria-label={`${style.label}: ${formatDurationSeconds(interval.durationSeconds)}`}
+                    aria-label={`${tx.label(style.label)}: ${tx.time(formatDurationSeconds(interval.durationSeconds))}`}
                     className={`${style.bar} h-full transition-opacity hover:opacity-75 focus-visible:opacity-75 focus-visible:outline-none`}
                     style={{ width: `${(interval.durationSeconds / visibleSeconds) * 100}%` }}
                   />
@@ -313,15 +318,15 @@ export function WorkdayActivityBar({
                     className={`inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 font-medium ${style.badge}`}
                   >
                     <Icon className="h-3.5 w-3.5" />
-                    {style.label}
+                    {tx.label(style.label)}
                   </span>
                   <span className="mt-1.5 block font-mono">
-                    {formatClock(interval.startedAt, timeline.timezone, timeline.date)} –{" "}
+                    {tx.time(formatClock(interval.startedAt, timeline.timezone, timeline.date))} –{" "}
                     {interval.endedAt
-                      ? formatClock(interval.endedAt, timeline.timezone, timeline.date)
-                      : "Until now"}
+                      ? tx.time(formatClock(interval.endedAt, timeline.timezone, timeline.date))
+                      : tx("Until now")}
                     <strong className="ml-2">
-                      {formatDurationSeconds(interval.durationSeconds)}
+                      {tx.time(formatDurationSeconds(interval.durationSeconds))}
                     </strong>
                   </span>
                   {taskLabel && (
@@ -349,19 +354,20 @@ export function WorkdayTimeline({
   /** The portal passes its own choice; the dashboard's is used when left out. */
   language?: "en" | "ar";
 }) {
+  const tx = useAdminText();
   const admin = useAdminLanguage();
   const language = chosen ?? admin.language;
   if (!timeline || timeline.intervals.length === 0) {
     if (timeline?.approvedLeave) {
       return (
         <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-3 text-sm text-sky-800">
-          Approved leave · no tracked activity for this day.
+          {tx("Approved leave · no tracked activity for this day.")}
         </div>
       );
     }
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        No tracked activity for this day.
+        {tx("No tracked activity for this day.")}
       </p>
     );
   }
@@ -384,46 +390,58 @@ export function WorkdayTimeline({
         }`}
       >
         <Metric
-          label="First start"
-          value={formatAttendanceStart(
-            timeline.firstStartedAt,
-            timeline.timezone,
-            timeline.continuedFromPreviousDay,
-            timeline.continuedSessionStartedAt,
+          label={tx("First start")}
+          value={tx.time(
+            formatAttendanceStart(
+              timeline.firstStartedAt,
+              timeline.timezone,
+              timeline.continuedFromPreviousDay,
+              timeline.continuedSessionStartedAt,
+            ),
           )}
         />
         <Metric
-          label="Last activity"
-          value={formatClock(timeline.lastActivityAt, timeline.timezone, timeline.date)}
+          label={tx("Last activity")}
+          value={tx.time(formatClock(timeline.lastActivityAt, timeline.timezone, timeline.date))}
         />
         <Metric
-          label="Session"
-          value={formatSessionStatus(
-            timeline.isRunning,
-            timeline.lastEndedAt,
-            timeline.timezone,
-            timeline.date,
+          label={tx("Session")}
+          value={tx.time(
+            formatSessionStatus(
+              timeline.isRunning,
+              timeline.lastEndedAt,
+              timeline.timezone,
+              timeline.date,
+            ),
           )}
         />
-        <Metric label="Regular worked" value={formatDurationSeconds(regularWorkedSeconds)} />
+        <Metric
+          label={tx("Regular worked")}
+          value={tx.time(formatDurationSeconds(regularWorkedSeconds))}
+        />
         {overtimeSeconds > 0 && (
-          <Metric label="Overtime" value={formatDurationSeconds(overtimeSeconds)} />
+          <Metric label={tx("Overtime")} value={tx.time(formatDurationSeconds(overtimeSeconds))} />
         )}
         <Metric
-          label={timeline.approvedLeave ? "Leave" : "Timeline idle"}
-          value={formatDurationSeconds(
-            timeline.approvedLeave ? timeline.leaveSeconds : timeline.idleSeconds,
+          label={timeline.approvedLeave ? tx("Leave") : tx("Timeline idle")}
+          value={tx.time(
+            formatDurationSeconds(
+              timeline.approvedLeave ? timeline.leaveSeconds : timeline.idleSeconds,
+            ),
           )}
         />
-        <Metric label="Untracked" value={formatDurationSeconds(timeline.untrackedSeconds)} />
+        <Metric
+          label={tx("Untracked")}
+          value={tx.time(formatDurationSeconds(timeline.untrackedSeconds))}
+        />
       </div>
 
       <WorkdayActivityBar timeline={timeline} language={language} />
 
       <p className="text-xs text-muted-foreground">
-        Untracked is a gap with no device evidence, so it is not counted as worked or idle. Timeline
-        idle shows recorded device inactivity; requestable or deductible idle can be lower because
-        paid grace, breaks, off-shift time, and periods shorter than one minute are excluded.
+        {tx(
+          "Untracked is a gap with no device evidence, so it is not counted as worked or idle. Timeline idle shows recorded device inactivity; requestable or deductible idle can be lower because paid grace, breaks, off-shift time, and periods shorter than one minute are excluded.",
+        )}
       </p>
 
       {financials && <PayableBreakdownBar financials={financials} />}
@@ -439,7 +457,7 @@ export function WorkdayTimeline({
           );
           const style =
             interval.source === "not_arrived"
-              ? { ...intervalStyles.untracked, label: "Late (not arrived)" }
+              ? { ...intervalStyles.untracked, label: tx("Late (not arrived)") }
               : intervalStyles[displayType];
           const Icon = style.icon;
           return (
@@ -448,16 +466,16 @@ export function WorkdayTimeline({
               className="grid min-h-14 items-center gap-2 px-3 py-2 text-sm sm:grid-cols-[150px_110px_1fr_70px]"
             >
               <span className="font-mono text-xs">
-                {formatClock(interval.startedAt, timeline.timezone, timeline.date)} -{" "}
+                {tx.time(formatClock(interval.startedAt, timeline.timezone, timeline.date))} -{" "}
                 {interval.endedAt
-                  ? formatClock(interval.endedAt, timeline.timezone, timeline.date)
-                  : "Until now"}
+                  ? tx.time(formatClock(interval.endedAt, timeline.timezone, timeline.date))
+                  : tx("Until now")}
               </span>
               <span
                 className={`inline-flex w-fit items-center gap-1.5 rounded px-2 py-1 text-xs font-medium ${style.badge}`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                {style.label}
+                {tx.label(style.label)}
               </span>
               <span className="min-w-0 truncate text-muted-foreground">
                 {displayType === "worked" || displayType === "extra" || displayType === "break_work"
@@ -465,7 +483,7 @@ export function WorkdayTimeline({
                   : "-"}
               </span>
               <strong className="text-right text-xs">
-                {formatDurationSeconds(interval.durationSeconds)}
+                {tx.time(formatDurationSeconds(interval.durationSeconds))}
               </strong>
             </div>
           );

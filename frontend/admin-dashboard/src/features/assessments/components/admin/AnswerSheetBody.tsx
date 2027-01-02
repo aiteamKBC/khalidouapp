@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { EyeOff, Flag, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -29,6 +30,7 @@ import "./answer-sheet.css";
 // Wrap it in TestImageScope.Provider with the sheet's instrument id.
 
 export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; print?: boolean }) {
+  const tx = useAdminText();
   const counts = tally(sheet);
   const passages = firstUseOfPassages(sheet);
   const released = sheet.state === "released";
@@ -38,10 +40,10 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
     <article className="asm-sheet" data-print={print}>
       <header className="asm-sheet-cover">
         <div className="asm-sheet-who">
-          <p className="asm-sheet-for">Answer sheet for</p>
+          <p className="asm-sheet-for">{tx("Answer sheet for")}</p>
           <h2>{sheet.person.name}</h2>
           <p className="asm-sheet-sub">
-            {personLabel(sheet.person.kind)}
+            {tx.label(personLabel(sheet.person.kind))}
             {sheet.person.code ? ` ${sheet.person.code}` : ""}
             {sheet.team ? `, ${sheet.team}` : ""}
           </p>
@@ -56,15 +58,18 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
               {sheet.marked_by_ai ? <MarkedByAi /> : null}
               {sheet.passed !== null ? (
                 <span className="asm-sheet-verdict" data-pass={sheet.passed}>
-                  {sheet.passed ? "Pass" : "Not yet"}
-                  <span> (pass mark {sheet.pass_mark})</span>
+                  {sheet.passed ? tx("Pass") : tx("Not yet")}
+                  <span>
+                    {" "}
+                    {tx("(pass mark")} {sheet.pass_mark})
+                  </span>
                 </span>
               ) : null}
             </>
           ) : (
             <>
               <span className="asm-sheet-verdict" data-pass="pending">
-                Waiting for marking
+                {tx("Waiting for marking")}
               </span>
               {sheet.can_mark_with_ai && !print ? (
                 <MarkWithAiButton
@@ -78,7 +83,7 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
                   labels={Object.fromEntries(
                     sheet.items.map((item) => [
                       item.item_id,
-                      { label: `Question ${item.number}`, markMax: item.mark_max },
+                      { label: tx("Question {0}", item.number), markMax: item.mark_max },
                     ]),
                   )}
                 />
@@ -90,42 +95,44 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
 
       <dl className="asm-sheet-facts">
         <div>
-          <dt>Test</dt>
+          <dt>{tx("Test")}</dt>
           <dd>
             {sheet.exam.code} {sheet.exam.title}
           </dd>
         </div>
         {sheet.exam.subject || sheet.exam.level ? (
           <div>
-            <dt>Subject</dt>
+            <dt>{tx("Subject")}</dt>
             <dd>
-              {[sheet.exam.subject, sheet.exam.level ? `level ${sheet.exam.level}` : null]
+              {[sheet.exam.subject, sheet.exam.level ? tx("level {0}", sheet.exam.level) : null]
                 .filter(Boolean)
                 .join(", ")}
             </dd>
           </div>
         ) : null}
         <div>
-          <dt>Submitted</dt>
-          <dd>{formatWhen(sheet.submitted_at)}</dd>
+          <dt>{tx("Submitted")}</dt>
+          <dd>{tx.time(formatWhen(sheet.submitted_at))}</dd>
         </div>
         <div>
-          <dt>Time allowed</dt>
+          <dt>{tx("Time allowed")}</dt>
           <dd>
-            {sheet.exam.time_limit_minutes ? `${sheet.exam.time_limit_minutes} min` : "No limit"}
-            {sheet.attempt_number > 1 ? `, attempt ${sheet.attempt_number}` : ""}
+            {sheet.exam.time_limit_minutes
+              ? tx("{0} min", sheet.exam.time_limit_minutes)
+              : tx("No limit")}
+            {sheet.attempt_number > 1 ? tx(", attempt {0}", sheet.attempt_number) : ""}
           </dd>
         </div>
         {leftPage ? (
           <div>
-            <dt>Exam page</dt>
+            <dt>{tx("Exam page")}</dt>
             <dd data-testid="left-exam-page">{leftPage}</dd>
           </div>
         ) : null}
       </dl>
 
       {sheet.sections.length > 0 ? (
-        <ul className="asm-sheet-sections" aria-label="Section scores">
+        <ul className="asm-sheet-sections" aria-label={tx("Section scores")}>
           {sheet.sections.map((section) => (
             <li key={section.name}>
               <span>{section.name}</span>
@@ -139,8 +146,9 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
         <div className="asm-sheet-note" role="note">
           <EyeOff aria-hidden="true" />
           <p>
-            You can be given this test yourself, so its questions and answers are hidden from you.
-            Scores and sections are shown. HR can see the full sheet.
+            {tx(
+              "You can be given this test yourself, so its questions and answers are hidden from you. Scores and sections are shown. HR can see the full sheet.",
+            )}
           </p>
         </div>
       ) : (
@@ -148,8 +156,8 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
           <p className="asm-sheet-tally">
             {tallyText(counts, sheet.items.length)}
             {sheet.keys_included
-              ? " Correct answers are shown under each question."
-              : " Correct answers are shown to HR only."}
+              ? " " + tx("Correct answers are shown under each question.")
+              : " " + tx("Correct answers are shown to HR only.")}
           </p>
           <ol className="asm-sheet-items">
             {sheet.items.map((item) => {
@@ -176,18 +184,18 @@ export function AnswerSheetBody({ sheet, print = false }: { sheet: AnswerSheet; 
 
       {sheet.feedback ? (
         <section className="asm-sheet-feedback">
-          <h3>Feedback</h3>
+          <h3>{tx("Feedback")}</h3>
           <p>{sheet.feedback}</p>
         </section>
       ) : null}
 
       <footer className="asm-sheet-foot">
-        Confidential. Prepared for {sheet.person.name} (
+        {tx("Confidential. Prepared for")} {sheet.person.name} (
         {personLabel(sheet.person.kind).toLowerCase()}
-        {sheet.person.code ? ` ${sheet.person.code}` : ""}) from Khaliduo on{" "}
-        {formatWhen(new Date().toISOString())}.
+        {sheet.person.code ? ` ${sheet.person.code}` : ""}
+        {tx(") from Khaliduo on")} {tx.time(formatWhen(new Date().toISOString()))}.
         {sheet.keys_included
-          ? " Contains correct answers: do not share with the person tested."
+          ? " " + tx("Contains correct answers: do not share with the person tested.")
           : ""}
       </footer>
     </article>
@@ -211,6 +219,7 @@ function AnswerRow({
   revision: number;
   print: boolean;
 }) {
+  const tx = useAdminText();
   const dir = rtl ? "rtl" : undefined;
   return (
     <li className="asm-ans" data-outcome={item.outcome}>
@@ -221,7 +230,7 @@ function AnswerRow({
       <div className="asm-ans-body">
         <p className="asm-ans-head">
           <span>
-            Question {item.number}
+            {tx("Question")} {item.number}
             {item.section ? `, ${item.section}` : ""}
           </span>
           <span className="asm-ans-outcome">
@@ -231,12 +240,12 @@ function AnswerRow({
             <span className="asm-ans-mark">{markText(item)}</span>
           ) : null}
           {item.mark_differs ? (
-            <span className="asm-ans-differs">Mark differs from answer key</span>
+            <span className="asm-ans-differs">{tx("Mark differs from answer key")}</span>
           ) : null}
           {item.mark_source === "ai" ? <MarkedByAi /> : null}
           {item.flagged ? (
             <span className="asm-ans-flag">
-              <Flag aria-hidden="true" /> Flagged during the test
+              <Flag aria-hidden="true" /> {tx("Flagged during the test")}
             </span>
           ) : null}
         </p>
@@ -254,7 +263,10 @@ function AnswerRow({
           </p>
         ) : null}
         {item.stimulus_asset_id ? (
-          <TestImage assetId={item.stimulus_asset_id} alt={`Figure for question ${item.number}`} />
+          <TestImage
+            assetId={item.stimulus_asset_id}
+            alt={tx("Figure for question {0}", item.number)}
+          />
         ) : null}
         {item.table ? <TableView table={item.table} rtl={rtl} /> : null}
 
@@ -273,13 +285,16 @@ function AnswerRow({
                   <span dir={dir}>
                     {choice.text}
                     {choice.stimulus_asset_id ? (
-                      <TestImage assetId={choice.stimulus_asset_id} alt={`Option ${choice.id}`} />
+                      <TestImage
+                        assetId={choice.stimulus_asset_id}
+                        alt={tx("Option {0}", choice.id)}
+                      />
                     ) : null}
                   </span>
                   {picked || key ? (
                     <span className="asm-ans-tags">
-                      {picked ? <em data-tag="picked">Answer given</em> : null}
-                      {key ? <em data-tag="key">Correct answer</em> : null}
+                      {picked ? <em data-tag="picked">{tx("Answer given")}</em> : null}
+                      {key ? <em data-tag="key">{tx("Correct answer")}</em> : null}
                     </span>
                   ) : null}
                 </li>
@@ -288,25 +303,25 @@ function AnswerRow({
           </ul>
         ) : (
           <div className="asm-ans-given">
-            <span>Answer given</span>
+            <span>{tx("Answer given")}</span>
             <p dir={dir}>
               {item.answer_text ||
-                (item.outcome === "blank" ? "Not answered" : String(item.answer ?? ""))}
+                (item.outcome === "blank" ? tx("Not answered") : String(item.answer ?? ""))}
               {item.kind === "scale" &&
               item.answer !== "na" &&
               item.scale_min !== null &&
               item.scale_max !== null
-                ? ` (scale ${item.scale_min} to ${item.scale_max})`
+                ? " " + tx("(scale {0} to {1})", item.scale_min, item.scale_max)
                 : ""}
             </p>
           </div>
         )}
         {item.kind === "single_choice" && item.outcome === "blank" ? (
-          <p className="asm-ans-missing">No option was chosen.</p>
+          <p className="asm-ans-missing">{tx("No option was chosen.")}</p>
         ) : null}
         {showKey && item.kind === "numeric_entry" && item.correct_answer_text ? (
           <p className="asm-ans-key">
-            Correct answer: <b>{item.correct_answer_text}</b>
+            {tx("Correct answer:")} <b>{item.correct_answer_text}</b>
           </p>
         ) : null}
         {item.feedback ? <p className="asm-ans-feedback">{item.feedback}</p> : null}
@@ -318,10 +333,11 @@ function AnswerRow({
 
 /** The label next to a mark or a total given (partly) by AI. */
 function MarkedByAi() {
+  const tx = useAdminText();
   return (
     <span className="asm-ai-tag">
       <Sparkles aria-hidden="true" />
-      Marked by AI
+      {tx("Marked by AI")}
     </span>
   );
 }
@@ -338,6 +354,7 @@ function AiMarkDetails({
   revision: number;
   print: boolean;
 }) {
+  const tx = useAdminText();
   const change = useChangeAiMark(attemptId);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -355,11 +372,15 @@ function AiMarkDetails({
       {
         onSuccess: (sheet) => {
           toast.success(
-            `Mark changed to ${value}. New total ${formatScore(sheet.score_total)} out of 10.`,
+            tx(
+              "Mark changed to {0}. New total {1} out of 10.",
+              value,
+              formatScore(sheet.score_total),
+            ),
           );
           setEditing(false);
         },
-        onError: (error) => toast.error(errorMessage(error, "Couldn't change the mark.")),
+        onError: (error) => toast.error(errorMessage(error, tx("Couldn't change the mark."))),
       },
     );
   };
@@ -367,29 +388,31 @@ function AiMarkDetails({
     <div className="asm-ai-detail">
       {item.ai_reason ? (
         <p>
-          <span className="asm-ai-detail-label">Why the AI gave this mark</span>
+          <span className="asm-ai-detail-label">{tx("Why the AI gave this mark")}</span>
           {item.ai_reason}
           {item.ai_model ? <small> ({item.ai_model})</small> : null}
         </p>
       ) : null}
       {history.length > 0 ? (
         <div>
-          <span className="asm-ai-detail-label">Earlier marks</span>
+          <span className="asm-ai-detail-label">{tx("Earlier marks")}</span>
           <ul>
             {history.map((entry, index) => (
               <li key={index}>
-                {entry.mark} of {high}
+                {entry.mark} {tx("of")} {high}
                 {entry.source === "ai"
-                  ? ` by AI${entry.model ? ` (${entry.model})` : ""}`
-                  : " by a person"}
-                {entry.at ? `, ${formatWhen(entry.at)}` : ""}
+                  ? " " + tx("by AI{0}", entry.model ? ` (${entry.model})` : "")
+                  : " " + tx("by a person")}
+                {entry.at ? `, ${tx.time(formatWhen(entry.at))}` : ""}
                 {entry.reason ? `: ${entry.reason}` : ""}
               </li>
             ))}
           </ul>
           {item.marked_at ? (
             <p>
-              <small>Changed by HR {formatWhen(item.marked_at)}.</small>
+              <small>
+                {tx("Changed by HR")} {tx.time(formatWhen(item.marked_at))}.
+              </small>
             </p>
           ) : null}
         </div>
@@ -398,7 +421,8 @@ function AiMarkDetails({
         editing ? (
           <div className="asm-ai-change">
             <label htmlFor={`change-${item.item_id}`}>
-              New mark ({low} to {high})
+              {tx("New mark (")}
+              {low} {tx("to")} {high})
             </label>
             <Input
               id={`change-${item.item_id}`}
@@ -410,10 +434,10 @@ function AiMarkDetails({
               className="w-24"
             />
             <Button size="sm" loading={change.isPending} onClick={save}>
-              Save mark
+              {tx("Save mark")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             {touched && problem ? (
               <p id={`change-${item.item_id}-error`} className="asm-ai-change-error">
@@ -421,7 +445,7 @@ function AiMarkDetails({
               </p>
             ) : null}
             <p className="asm-ai-change-note">
-              The AI mark stays in the history and the total is recalculated.
+              {tx("The AI mark stays in the history and the total is recalculated.")}
             </p>
           </div>
         ) : (
@@ -434,7 +458,7 @@ function AiMarkDetails({
               setEditing(true);
             }}
           >
-            Change mark
+            {tx("Change mark")}
           </Button>
         )
       ) : null}

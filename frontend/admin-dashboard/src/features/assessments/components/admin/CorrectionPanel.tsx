@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { History, PencilLine, RefreshCw } from "lucide-react";
@@ -50,6 +51,7 @@ import "./corrections.css";
 
 /** "Corrected on", the two actions and the history, above the sheet. */
 export function CorrectionBar({ sheet, onCorrect }: { sheet: AnswerSheet; onCorrect: () => void }) {
+  const tx = useAdminText();
   const [remarking, setRemarking] = useState(false);
   const corrected = correctedDate(sheet.corrected_at);
   return (
@@ -57,15 +59,15 @@ export function CorrectionBar({ sheet, onCorrect }: { sheet: AnswerSheet; onCorr
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           {corrected
-            ? `Corrected on ${corrected}. The person sees the corrected score.`
-            : "Released result. A correction recalculates the total with the same rules."}
+            ? tx("Corrected on {0}. The person sees the corrected score.", corrected)
+            : tx("Released result. A correction recalculates the total with the same rules.")}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setRemarking(true)}>
-            <RefreshCw className="h-4 w-4" /> Re-mark from current keys
+            <RefreshCw className="h-4 w-4" /> {tx("Re-mark from current keys")}
           </Button>
           <Button onClick={onCorrect}>
-            <PencilLine className="h-4 w-4" /> Correct marks
+            <PencilLine className="h-4 w-4" /> {tx("Correct marks")}
           </Button>
         </div>
       </div>
@@ -78,6 +80,7 @@ export function CorrectionBar({ sheet, onCorrect }: { sheet: AnswerSheet; onCorr
 }
 
 function CorrectionHistory({ attemptId }: { attemptId: string }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState(false);
   const history = useCorrectionHistory(attemptId, open);
   return (
@@ -87,10 +90,10 @@ function CorrectionHistory({ attemptId }: { attemptId: string }) {
     >
       <summary className="cursor-pointer text-sm font-medium">
         <History className="mr-1 inline h-4 w-4" aria-hidden="true" />
-        Correction history
+        {tx("Correction history")}
       </summary>
       {open ? (
-        <QueryState query={history} subject="the correction history">
+        <QueryState query={history} subject={tx("the correction history")}>
           {(rows) => (
             <ol className="mt-3 grid gap-3">
               {historyBatches(rows).map((batch) => {
@@ -98,25 +101,28 @@ function CorrectionHistory({ attemptId }: { attemptId: string }) {
                 return (
                   <li key={first.batch_id} className="rounded-md border border-border p-3 text-sm">
                     <p className="font-medium">
-                      {first.kind === "remark" ? "Re-marked from current keys" : "Corrected"} by{" "}
-                      {first.by.name}, {formatWhen(first.at)}. Total {formatScore(first.old_total)}{" "}
-                      to {formatScore(first.new_total)}.
+                      {first.kind === "remark"
+                        ? tx("Re-marked from current keys")
+                        : tx("Corrected")}{" "}
+                      {tx("by")} {first.by.name}, {tx.time(formatWhen(first.at))}
+                      {tx(". Total")} {formatScore(first.old_total)} {tx("to")}{" "}
+                      {formatScore(first.new_total)}.
                     </p>
                     <p
                       className="mt-1 whitespace-pre-wrap text-muted-foreground"
                       dir={textDirection(first.reason, null)}
                     >
-                      Reason: {first.reason}
+                      {tx("Reason:")} {first.reason}
                     </p>
                     <ul className="mt-2 grid gap-1">
                       {batch.map((row, index) =>
                         row.item_id ? (
                           <li key={index}>
-                            Question {row.number ?? "?"}: {formatMark(row.old_mark)} to{" "}
-                            {formatMark(row.new_mark)}
+                            {tx("Question")} {row.number ?? "?"}: {formatMark(row.old_mark)}{" "}
+                            {tx("to")} {formatMark(row.new_mark)}
                           </li>
                         ) : (
-                          <li key={index}>Overall feedback changed</li>
+                          <li key={index}>{tx("Overall feedback changed")}</li>
                         ),
                       )}
                     </ul>
@@ -133,14 +139,15 @@ function CorrectionHistory({ attemptId }: { attemptId: string }) {
 
 /** A 409 explained in words, with a way to read the saved state again. */
 function Conflict({ error, onRefresh }: { error: unknown; onRefresh: () => void }) {
+  const tx = useAdminText();
   const text = conflictText(errorCode(error));
   return (
     <div role="alert" className="asm-correction-alert grid gap-2 text-sm">
-      <p>{text ?? errorMessage(error, "The change could not be saved.")}</p>
+      <p>{text ?? errorMessage(error, tx("The change could not be saved."))}</p>
       {text ? (
         <div>
           <Button variant="outline" onClick={onRefresh}>
-            <RefreshCw className="h-4 w-4" /> Refresh
+            <RefreshCw className="h-4 w-4" /> {tx("Refresh")}
           </Button>
         </div>
       ) : null}
@@ -150,9 +157,10 @@ function Conflict({ error, onRefresh }: { error: unknown; onRefresh: () => void 
 
 /** Correction mode: the released marks, prefilled, with a required reason. */
 export function CorrectionForm({ sheet, onDone }: { sheet: AnswerSheet; onDone: () => void }) {
+  const tx = useAdminText();
   const correction = useCorrection(sheet.attempt_id, true);
   return (
-    <QueryState query={correction} subject="the saved marks">
+    <QueryState query={correction} subject={tx("the saved marks")}>
       {(view) => <CorrectionFields key={view.revision} sheet={sheet} view={view} onDone={onDone} />}
     </QueryState>
   );
@@ -167,6 +175,7 @@ function CorrectionFields({
   view: CorrectionView;
   onDone: () => void;
 }) {
+  const tx = useAdminText();
   const save = useSaveCorrection(sheet.attempt_id);
   const refresh = useRefreshCorrection();
   const [draft, setDraft] = useState<CorrectionDraft>(() => draftOf(view));
@@ -206,9 +215,11 @@ function CorrectionFields({
       .then(
         (saved) => {
           toast.success(
-            `Result corrected: ${formatScore(saved.score_total)} out of 10${
-              saved.passed === null ? "" : saved.passed ? ", passed" : ", not yet"
-            }.`,
+            tx(
+              "Result corrected: {0} out of 10{1}.",
+              formatScore(saved.score_total),
+              saved.passed === null ? "" : saved.passed ? ", passed" : ", not yet",
+            ),
           );
           onDone();
         },
@@ -217,11 +228,12 @@ function CorrectionFields({
   };
   return (
     <Card className="asm-correction p-5">
-      <h2 className="text-base font-semibold">Correct marks</h2>
+      <h2 className="text-base font-semibold">{tx("Correct marks")}</h2>
       <p className="text-sm text-muted-foreground">
-        Current total {formatScore(view.score_total)} out of 10. Change any mark or feedback; the
-        total, section scores and pass or not yet are recalculated the same way as at release. The
-        old marks stay in the correction history.
+        {tx("Current total")} {formatScore(view.score_total)}{" "}
+        {tx(
+          "out of 10. Change any mark or feedback; the total, section scores and pass or not yet are recalculated the same way as at release. The old marks stay in the correction history.",
+        )}
       </p>
       <ol className="mt-4 grid gap-4">
         {view.items.map((item) => {
@@ -242,19 +254,22 @@ function CorrectionFields({
                 {item.number}. {question?.prompt ?? item.item_id}
               </p>
               <p className="text-sm text-muted-foreground">
-                Answer: {answer === "" ? "No answer given." : String(answer)}
-                {item.keyed ? " (marked from the answer key: 1 is right, 0 is wrong)" : ""}
+                {tx("Answer:")} {answer === "" ? tx("No answer given.") : String(answer)}
+                {item.keyed ? " " + tx("(marked from the answer key: 1 is right, 0 is wrong)") : ""}
               </p>
               <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
                 <Field
                   label={
                     item.keyed
-                      ? "Mark (1 is right, 0 is wrong)"
-                      : `Mark (${item.min_mark} to ${item.max_mark}${
+                      ? tx("Mark (1 is right, 0 is wrong)")
+                      : tx(
+                          "Mark ({0} to {1}{2})",
+                          item.min_mark,
+                          item.max_mark,
                           item.mark_step && item.mark_step !== 1
                             ? `, steps of ${item.mark_step}`
-                            : ""
-                        })`
+                            : "",
+                        )
                   }
                   htmlFor={markId}
                   error={error}
@@ -271,7 +286,7 @@ function CorrectionFields({
                   />
                 </Field>
                 <Field
-                  label={`Feedback on question ${item.number} (the person sees it)`}
+                  label={tx("Feedback on question {0} (the person sees it)", item.number)}
                   htmlFor={`correct-feedback-${item.item_id}`}
                 >
                   <Textarea
@@ -288,7 +303,7 @@ function CorrectionFields({
         })}
       </ol>
       <div className="mt-5 grid gap-3 border-t border-border pt-4">
-        <Field label="Overall feedback (the person sees it)" htmlFor="correct-overall">
+        <Field label={tx("Overall feedback (the person sees it)")} htmlFor="correct-overall">
           <Textarea
             id="correct-overall"
             rows={3}
@@ -298,7 +313,7 @@ function CorrectionFields({
           />
         </Field>
         <Field
-          label="Reason for the correction (HR only, kept in the history)"
+          label={tx("Reason for the correction (HR only, kept in the history)")}
           htmlFor="correct-reason"
           error={touched ? reasonError : null}
           errorId={errorIdOf("correct-reason")}
@@ -320,8 +335,8 @@ function CorrectionFields({
             <>
               <p>
                 {invalid.length === 1
-                  ? "Fix 1 field before saving:"
-                  : `Fix ${invalid.length} fields before saving:`}
+                  ? tx("Fix 1 field before saving:")
+                  : tx("Fix {0} fields before saving:", invalid.length)}
               </p>
               <ul className="mt-1 list-disc ps-5">
                 {invalid.map((field) => (
@@ -334,24 +349,24 @@ function CorrectionFields({
                         document.getElementById(field.id)?.focus();
                       }}
                     >
-                      {field.label}
+                      {tx.label(field.label)}
                     </a>
-                    : {field.message}
+                    : {tx.label(field.message)}
                   </li>
                 ))}
               </ul>
             </>
           ) : touched && nothing ? (
-            <p>Change at least one mark or feedback before saving.</p>
+            <p>{tx("Change at least one mark or feedback before saving.")}</p>
           ) : null}
         </div>
         {save.isError ? <Conflict error={save.error} onRefresh={() => void refresh()} /> : null}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onDone}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button onClick={submit} loading={save.isPending} disabled={save.isPending}>
-            Save corrections
+            {tx("Save corrections")}
           </Button>
         </div>
       </div>
@@ -360,6 +375,7 @@ function CorrectionFields({
 }
 
 function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () => void }) {
+  const tx = useAdminText();
   const preview = useRemarkPreview(attemptId);
   const apply = useApplyRemark(attemptId);
   const refresh = useRefreshCorrection();
@@ -388,7 +404,7 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
       })
       .then(
         (saved) => {
-          toast.success(`Re-marked: ${formatScore(saved.score_total)} out of 10.`);
+          toast.success(tx("Re-marked: {0} out of 10.", formatScore(saved.score_total)));
           onClose();
         },
         () => undefined, // shown in the dialog from apply.error
@@ -403,15 +419,16 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
     <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
         <DialogHeader>
-          <DialogTitle>Re-mark from current keys</DialogTitle>
+          <DialogTitle>{tx("Re-mark from current keys")}</DialogTitle>
           <DialogDescription>
-            Questions with an answer key are marked again from the test's latest published version.
-            Written answers are not re-marked. Nothing changes until you apply.
+            {tx(
+              "Questions with an answer key are marked again from the test's latest published version. Written answers are not re-marked. Nothing changes until you apply.",
+            )}
           </DialogDescription>
         </DialogHeader>
         {preview.isPending ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Checking the answers against the current keys…
+            {tx("Checking the answers against the current keys…")}
           </p>
         ) : preview.isError ? (
           <Conflict error={preview.error} onRefresh={again} />
@@ -419,45 +436,49 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
           <div className="grid gap-3">
             <div className="overflow-x-auto">
               <table className="asm-remark-table w-full text-sm">
-                <caption className="sr-only">Marks before and after re-marking</caption>
+                <caption className="sr-only">{tx("Marks before and after re-marking")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Question</th>
-                    <th scope="col">Before</th>
-                    <th scope="col">After</th>
-                    <th scope="col">Status</th>
+                    <th scope="col">{tx("Question")}</th>
+                    <th scope="col">{tx("Before")}</th>
+                    <th scope="col">{tx("After")}</th>
+                    <th scope="col">{tx("Status")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.rows.map((row) => (
                     <tr key={row.item_id} data-status={row.status}>
-                      <td>Question {row.number}</td>
                       <td>
-                        {formatMark(row.before)} of {formatMark(row.max)}
+                        {tx("Question")} {row.number}
                       </td>
                       <td>
-                        {formatMark(row.after)} of {formatMark(row.max)}
+                        {formatMark(row.before)} {tx("of")} {formatMark(row.max)}
                       </td>
-                      <td>{REMARK_STATUS_TEXT[row.status]}</td>
+                      <td>
+                        {formatMark(row.after)} {tx("of")} {formatMark(row.max)}
+                      </td>
+                      <td>{tx.label(REMARK_STATUS_TEXT[row.status])}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             <p className="text-sm">
-              Total {formatScore(data.before_total)} now, {formatScore(data.after_total)} after
-              re-marking. {changes} {changes === 1 ? "question changes" : "questions change"}.
+              {tx("Total")} {formatScore(data.before_total)} {tx("now,")}{" "}
+              {formatScore(data.after_total)} {tx("after re-marking.")} {changes}{" "}
+              {changes === 1 ? tx("question changes") : tx("questions change")}.
             </p>
             {needsPerson > 0 ? (
               <p className="asm-remark-note text-sm">
-                {needsPerson} {needsPerson === 1 ? "answer needs" : "answers need"} a person: the
-                typed answer does not match the current key, so its mark stays. Use Correct marks to
-                change it.
+                {needsPerson} {needsPerson === 1 ? tx("answer needs") : tx("answers need")}{" "}
+                {tx(
+                  "a person: the typed answer does not match the current key, so its mark stays. Use Correct marks to change it.",
+                )}
               </p>
             ) : null}
             {changes > 0 ? (
               <Field
-                label="Reason for re-marking (HR only, kept in the history)"
+                label={tx("Reason for re-marking (HR only, kept in the history)")}
                 htmlFor="remark-reason"
                 error={touched ? reasonError : null}
                 errorId={errorIdOf("remark-reason")}
@@ -473,7 +494,7 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
               </Field>
             ) : (
               <p className="text-sm text-muted-foreground">
-                The current keys give the same marks. There is nothing to apply.
+                {tx("The current keys give the same marks. There is nothing to apply.")}
               </p>
             )}
             {apply.isError ? <Conflict error={apply.error} onRefresh={again} /> : null}
@@ -481,11 +502,11 @@ function RemarkDialog({ attemptId, onClose }: { attemptId: string; onClose: () =
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            {changes > 0 ? "Keep the current marks" : "Close"}
+            {changes > 0 ? tx("Keep the current marks") : tx("Close")}
           </Button>
           {changes > 0 ? (
             <Button onClick={confirm} loading={apply.isPending} disabled={apply.isPending}>
-              Apply re-mark
+              {tx("Apply re-mark")}
             </Button>
           ) : null}
         </DialogFooter>

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { AdminPagination } from "@/components/admin/pagination";
 import { useAdminPagination } from "@/components/admin/useAdminPagination";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -60,6 +61,7 @@ function teamOwnerNames(team: Team, directory: User[]): string[] {
 }
 
 function TeamsList() {
+  const tx = useAdminText();
   const { scopedTeamIds, can } = useAuth();
   const canManageTeams = can(permissions.teamsManage);
   const canManageAccess = can(permissions.accessManage);
@@ -112,7 +114,7 @@ function TeamsList() {
       return team;
     },
     onSuccess: async () => {
-      toast.success("Team created");
+      toast.success(tx("Team created"));
       setCreateOpen(false);
       resetCreateForm();
       await Promise.all([
@@ -122,7 +124,7 @@ function TeamsList() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to create team"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to create team")),
   });
 
   const rows = useMemo(() => {
@@ -162,13 +164,13 @@ function TeamsList() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Teams"
-        description="Organize employees into teams and assign owners."
+        title={tx("Teams")}
+        description={tx("Organize employees into teams and assign owners.")}
         actions={
           canManageTeams && (
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
-              New team
+              {tx("New team")}
             </Button>
           )
         }
@@ -178,31 +180,33 @@ function TeamsList() {
         <MetricTile
           icon={UsersRound}
           value={(teams.data ?? []).length}
-          label="Total teams"
-          hint="Across your workspace"
+          label={tx("Total teams")}
+          hint={tx("Across your workspace")}
           tone="violet"
         />
         <MetricTile
           icon={ShieldCheck}
           value={(teams.data ?? []).filter((team) => team.ownerIds.length > 0).length}
-          label="Teams with owners"
-          hint="Clear accountability"
+          label={tx("Teams with owners")}
+          hint={tx("Clear accountability")}
           tone="green"
         />
         <MetricTile
           icon={UsersRound}
           value={(emps.data ?? []).filter(employeeIsOnline).length}
-          label="People online"
-          hint="Live right now"
+          label={tx("People online")}
+          hint={tx("Live right now")}
           tone="blue"
         />
         <MetricTile
           icon={Clock3}
-          value={formatMinutes(
-            (emps.data ?? []).reduce((sum, employee) => sum + employee.workedTodayMinutes, 0),
+          value={tx.time(
+            formatMinutes(
+              (emps.data ?? []).reduce((sum, employee) => sum + employee.workedTodayMinutes, 0),
+            ),
           )}
-          label="Worked today"
-          hint="All visible members"
+          label={tx("Worked today")}
+          hint={tx("All visible members")}
           tone="pink"
         />
       </div>
@@ -210,40 +214,40 @@ function TeamsList() {
       <Card className="mb-4 p-4">
         <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search teams..."
+              placeholder={tx("Search teams...")}
               value={q}
               onChange={(event) => setQ(event.target.value)}
-              className="pl-8"
+              className="ps-8"
             />
           </div>
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger className="w-40">
-              <SelectValue placeholder="Status" />
+              <SelectValue placeholder={tx("Status")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="archived">Archived</SelectItem>
+              <SelectItem value="all">{tx("All statuses")}</SelectItem>
+              <SelectItem value="active">{tx("Active")}</SelectItem>
+              <SelectItem value="archived">{tx("Archived")}</SelectItem>
             </SelectContent>
           </Select>
           {canManageAccess && (
             <Select value={ownerId} onValueChange={setOwnerId}>
               <SelectTrigger className="w-48">
-                <SelectValue placeholder="Owner" />
+                <SelectValue placeholder={tx("Owner")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All owners</SelectItem>
-                <SelectItem value="none">No owner</SelectItem>
+                <SelectItem value="all">{tx("All owners")}</SelectItem>
+                <SelectItem value="none">{tx("No owner")}</SelectItem>
                 {(owners.data ?? []).map((user) => (
                   <SelectItem key={user.id} value={user.id}>
                     {user.name} ·{" "}
                     {user.role === "general_admin"
-                      ? "General admin"
+                      ? tx("General admin")
                       : user.role === "hr"
-                        ? "HR"
-                        : "Team manager"}
+                        ? tx("HR")
+                        : tx("Team manager")}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -253,15 +257,15 @@ function TeamsList() {
         <div className="mt-3 flex items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>
             {teams.isLoading
-              ? "Loading teams..."
-              : `${rows.length} ${rows.length === 1 ? "team" : "teams"}${
-                  hasActiveFilters ? ` shown out of ${(teams.data ?? []).length}` : ""
+              ? tx("Loading teams...")
+              : `${rows.length} ${rows.length === 1 ? tx("team") : tx("teams")}${
+                  hasActiveFilters ? tx(" shown out of {0}", (teams.data ?? []).length) : ""
                 }`}
           </span>
           {hasActiveFilters && (
             <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              Clear filters
+              {tx("Clear filters")}
             </Button>
           )}
         </div>
@@ -270,10 +274,12 @@ function TeamsList() {
       {emps.isError && (
         <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 border-destructive/40 p-4">
           <p className="text-sm text-destructive">
-            Employee totals and activity are unavailable, so team metrics are temporarily hidden.
+            {tx(
+              "Employee totals and activity are unavailable, so team metrics are temporarily hidden.",
+            )}
           </p>
           <Button variant="outline" size="sm" onClick={() => emps.refetch()}>
-            Retry
+            {tx("Retry")}
           </Button>
         </Card>
       )}
@@ -286,7 +292,9 @@ function TeamsList() {
         </div>
       ) : rows.length === 0 ? (
         <Card className="py-12 text-center text-sm text-muted-foreground">
-          {hasActiveFilters ? "No teams match your filters." : "No teams have been created yet."}
+          {hasActiveFilters
+            ? tx("No teams match your filters.")
+            : tx("No teams have been created yet.")}
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -318,7 +326,7 @@ function TeamsList() {
                     <div className="min-w-0">
                       <h3 className="truncate text-lg font-extrabold">{team.name}</h3>
                       <p className="truncate text-xs text-muted-foreground">
-                        {team.description || "No description yet"}
+                        {team.description || tx("No description yet")}
                       </p>
                     </div>
                   </div>
@@ -326,24 +334,31 @@ function TeamsList() {
                 </div>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
-                  <TeamMiniMetric label="Members" value={emps.isError ? "—" : members.length} />
-                  <TeamMiniMetric label="Online" value={emps.isError ? "—" : online} tone="green" />
                   <TeamMiniMetric
-                    label="Hours today"
-                    value={emps.isError ? "—" : formatMinutes(workedMinutes)}
+                    label={tx("Members")}
+                    value={emps.isError ? "—" : members.length}
                   />
                   <TeamMiniMetric
-                    label="Latest"
-                    value={emps.isError ? "—" : formatRelative(lastHeartbeat)}
+                    label={tx("Online")}
+                    value={emps.isError ? "—" : online}
+                    tone="green"
+                  />
+                  <TeamMiniMetric
+                    label={tx("Hours today")}
+                    value={emps.isError ? "—" : tx.time(formatMinutes(workedMinutes))}
+                  />
+                  <TeamMiniMetric
+                    label={tx("Latest")}
+                    value={emps.isError ? "—" : tx.time(formatRelative(lastHeartbeat))}
                   />
                 </div>
 
                 <div className="mt-5 rounded-2xl bg-muted/45 p-3">
                   <p className="text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">
-                    Team manager
+                    {tx("Team manager")}
                   </p>
                   <p className="mt-1 truncate text-sm font-semibold">
-                    {ownerNames.length ? ownerNames.join(", ") : "No manager assigned"}
+                    {ownerNames.length ? ownerNames.join(", ") : tx("No manager assigned")}
                   </p>
                 </div>
 
@@ -371,7 +386,7 @@ function TeamsList() {
                   </div>
                   <Button asChild size="sm">
                     <Link to="/teams/$teamId" params={{ teamId: team.id }}>
-                      Open workspace
+                      {tx("Open workspace")}
                     </Link>
                   </Button>
                 </div>
@@ -385,14 +400,14 @@ function TeamsList() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Team</TableHead>
-              <TableHead className="hidden lg:table-cell">Owners</TableHead>
-              <TableHead>Employees</TableHead>
-              <TableHead className="hidden sm:table-cell">Online</TableHead>
-              <TableHead className="hidden md:table-cell">Hours today</TableHead>
-              <TableHead className="hidden xl:table-cell">Last activity</TableHead>
-              <TableHead>Team status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Team")}</TableHead>
+              <TableHead className="hidden lg:table-cell">{tx("Owners")}</TableHead>
+              <TableHead>{tx("Employees")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{tx("Online")}</TableHead>
+              <TableHead className="hidden md:table-cell">{tx("Hours today")}</TableHead>
+              <TableHead className="hidden xl:table-cell">{tx("Last activity")}</TableHead>
+              <TableHead>{tx("Team status")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -432,17 +447,17 @@ function TeamsList() {
                     </div>
                   </TableCell>
                   <TableCell className="hidden text-sm lg:table-cell">
-                    {ownerNames || `${team.ownerIds.length} owner(s)`}
+                    {ownerNames || tx("{0} owner(s)", team.ownerIds.length)}
                   </TableCell>
                   <TableCell>{emps.isError ? "—" : members.length}</TableCell>
                   <TableCell className="hidden sm:table-cell">
                     {emps.isError ? "—" : online}
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    {emps.isError ? "—" : formatMinutes(workedMinutes)}
+                    {emps.isError ? "—" : tx.time(formatMinutes(workedMinutes))}
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
-                    {emps.isError ? "—" : formatRelative(lastHeartbeat)}
+                    {emps.isError ? "—" : tx.time(formatRelative(lastHeartbeat))}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={team.status} />
@@ -450,7 +465,7 @@ function TeamsList() {
                   <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
                     <Button asChild variant="ghost" size="sm">
                       <Link to="/teams/$teamId" params={{ teamId: team.id }}>
-                        View
+                        {tx("View")}
                       </Link>
                     </Button>
                   </TableCell>
@@ -482,7 +497,7 @@ function TeamsList() {
                     <Skeleton className="h-6 w-16" />
                   </TableCell>
                   <TableCell>
-                    <Skeleton className="ml-auto h-8 w-12" />
+                    <Skeleton className="ms-auto h-8 w-12" />
                   </TableCell>
                 </TableRow>
               ))}
@@ -491,20 +506,20 @@ function TeamsList() {
                 <TableCell colSpan={8} className="py-10 text-center text-sm">
                   {teams.isError ? (
                     <div className="flex flex-col items-center gap-3 text-destructive">
-                      <span>Couldn&apos;t load teams. Check your connection and try again.</span>
+                      <span>{tx("Couldn't load teams. Check your connection and try again.")}</span>
                       <Button variant="outline" size="sm" onClick={() => teams.refetch()}>
-                        Retry
+                        {tx("Retry")}
                       </Button>
                     </div>
                   ) : (teams.data ?? []).length === 0 ? (
                     <span className="text-muted-foreground">
-                      No teams yet. Click “New team” to create one.
+                      {tx("No teams yet. Click “New team” to create one.")}
                     </span>
                   ) : (
                     <div className="flex flex-col items-center gap-3 text-muted-foreground">
-                      <span>No teams match your filters.</span>
+                      <span>{tx("No teams match your filters.")}</span>
                       <Button variant="outline" size="sm" onClick={clearFilters}>
-                        Clear filters
+                        {tx("Clear filters")}
                       </Button>
                     </div>
                   )}
@@ -515,7 +530,7 @@ function TeamsList() {
         </Table>
       </Card>
 
-      <AdminPagination {...teamPage} label="Teams" />
+      <AdminPagination {...teamPage} label={tx("Teams")} />
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
@@ -525,11 +540,11 @@ function TeamsList() {
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Create team</DialogTitle>
+            <DialogTitle>{tx("Create team")}</DialogTitle>
           </DialogHeader>
           <form onSubmit={submitCreate} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="team-name">Name</Label>
+              <Label htmlFor="team-name">{tx("Name")}</Label>
               <Input
                 id="team-name"
                 value={newName}
@@ -538,7 +553,7 @@ function TeamsList() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="team-description">Description</Label>
+              <Label htmlFor="team-description">{tx("Description")}</Label>
               <Textarea
                 id="team-description"
                 value={newDescription}
@@ -547,18 +562,20 @@ function TeamsList() {
             </div>
 
             <PickList
-              label="Owners"
-              hint="Team owners (admins) who manage this team. Add owners from the People page first."
-              empty="No team owners yet — create one in People."
+              label={tx("Owners")}
+              hint={tx(
+                "Team owners (admins) who manage this team. Add owners from the People page first.",
+              )}
+              empty={tx("No team owners yet — create one in People.")}
               options={teamOwnerUsers.map((user) => ({ id: user.id, label: user.name }))}
               selected={newOwnerIds}
               onToggle={toggleOwner}
             />
 
             <PickList
-              label="Members"
-              hint="Employees to add to this team."
-              empty="No employees yet — add one in People."
+              label={tx("Members")}
+              hint={tx("Employees to add to this team.")}
+              empty={tx("No employees yet — add one in People.")}
               options={(emps.data ?? []).map((employee) => ({
                 id: employee.id,
                 label: employee.name,
@@ -570,16 +587,17 @@ function TeamsList() {
 
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending
-                  ? "Creating..."
-                  : `Create team${
+                  ? tx("Creating...")
+                  : tx(
+                      "Create team{0}",
                       newMemberIds.length || newOwnerIds.length
-                        ? ` (${newOwnerIds.length} owner, ${newMemberIds.length} member)`
-                        : ""
-                    }`}
+                        ? tx(" ({0} owner, {1} member)", newOwnerIds.length, newMemberIds.length)
+                        : "",
+                    )}
               </Button>
             </div>
           </form>
@@ -629,6 +647,7 @@ function PickList({
   selected: string[];
   onToggle: (id: string, checked: boolean) => void;
 }) {
+  const tx = useAdminText();
   return (
     <div className="space-y-2 rounded-md border border-border p-3">
       <div>
@@ -636,7 +655,7 @@ function PickList({
           {label}
           {selected.length > 0 && (
             <span className="ml-2 text-xs font-normal text-muted-foreground">
-              {selected.length} selected
+              {selected.length} {tx("selected")}
             </span>
           )}
         </Label>
@@ -653,7 +672,7 @@ function PickList({
                 onCheckedChange={(checked) => onToggle(option.id, checked === true)}
               />
               <span>
-                {option.label}
+                {tx.label(option.label)}
                 {option.sub && (
                   <span className="ml-1 text-xs text-muted-foreground">{option.sub}</span>
                 )}

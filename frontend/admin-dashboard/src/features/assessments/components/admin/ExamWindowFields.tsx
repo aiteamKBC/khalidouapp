@@ -2,6 +2,7 @@
 // in the company's time zone (from GET /assessments/settings). The exam can be
 // opened only inside the window; outside it the person sees when it opens or
 // that it closed, and it is left off codes.
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
@@ -47,15 +48,16 @@ export function ExamWindowFields({
   idPrefix: string;
   disabled?: boolean;
 }) {
+  const tx = useAdminText();
   const timeZone = usableZone(zone.timeZone);
   return (
     <fieldset className="grid gap-1.5" disabled={disabled || !timeZone} aria-busy={!timeZone}>
       <legend className="text-xs font-medium text-muted-foreground">
-        When it can be taken (optional)
+        {tx("When it can be taken (optional)")}
       </legend>
       <div className="asm-window-fields">
         <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`${idPrefix}-from`}>
-          Available from
+          {tx("Available from")}
           <Input
             id={`${idPrefix}-from`}
             type="datetime-local"
@@ -65,7 +67,7 @@ export function ExamWindowFields({
           />
         </label>
         <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`${idPrefix}-until`}>
-          Available until
+          {tx("Available until")}
           <Input
             id={`${idPrefix}-until`}
             type="datetime-local"
@@ -77,18 +79,19 @@ export function ExamWindowFields({
       </div>
       {timeZone ? (
         <p className="text-xs text-muted-foreground">
-          Times are in the company time zone ({timeZone}). Leave both empty to keep it open until it
-          is taken.
+          {tx("Times are in the company time zone (")}
+          {timeZone}
+          {tx("). Leave both empty to keep it open until it is taken.")}
         </p>
       ) : zone.failed ? (
         <p role="alert" className="text-xs text-destructive">
-          Couldn't load the company time zone, so times can't be set yet.{" "}
+          {tx("Couldn't load the company time zone, so times can't be set yet.")}{" "}
           <button type="button" className="font-medium underline" onClick={zone.retry}>
-            Retry
+            {tx("Retry")}
           </button>
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">Loading the company time zone…</p>
+        <p className="text-xs text-muted-foreground">{tx("Loading the company time zone…")}</p>
       )}
     </fieldset>
   );
@@ -121,6 +124,7 @@ export function RequestWindowDialog({
   request: ExamRequest & ExamWindow;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const zone = useCompanyZone();
   const timeZone = zone.timeZone;
   const save = useSetRequestWindow();
@@ -133,7 +137,9 @@ export function RequestWindowDialog({
       { requestId: request.id, body },
       {
         onSuccess: () => {
-          toast.success(`Saved when ${request.employee.name} can take ${request.exam.title}.`);
+          toast.success(
+            tx("Saved when {0} can take {1}.", request.employee.name, request.exam.title),
+          );
           close();
         },
       },
@@ -142,10 +148,12 @@ export function RequestWindowDialog({
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>When can {request.employee.name} take this exam?</DialogTitle>
+          <DialogTitle>
+            {tx("When can")} {request.employee.name} {tx("take this exam?")}
+          </DialogTitle>
           <DialogDescription>
-            {request.exam.title}. Outside these times the exam can't be opened and is left off
-            codes.
+            {request.exam.title}
+            {tx(". Outside these times the exam can't be opened and is left off codes.")}
           </DialogDescription>
         </DialogHeader>
         <ExamWindowFields value={value} onChange={setValue} zone={zone} idPrefix="request-window" />
@@ -156,15 +164,15 @@ export function RequestWindowDialog({
         ) : null}
         {save.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {errorMessage(save.error, "Couldn't save the times.")}
+            {errorMessage(save.error, tx("Couldn't save the times."))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button disabled={problems.length > 0} loading={save.isPending} onClick={submit}>
-            Save times
+            {tx("Save times")}
           </Button>
         </DialogFooter>
       </DialogContent>

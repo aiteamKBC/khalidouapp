@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,32 +11,35 @@ type Props = {
 };
 
 export function BackupComputers({ station, busy, submit }: Props) {
+  const tx = useAdminText();
   const [digits, setDigits] = useState("");
   const [removing, setRemoving] = useState<string>();
   if (!station.failover_ready)
     return (
       <p className="text-sm text-muted-foreground">
-        To add a backup, run Khaliduo HR Build 13 or later on the primary PC first.
+        {tx("To add a backup, run Khaliduo HR Build 13 or later on the primary PC first.")}
       </p>
     );
   const backups = station.backups ?? [];
   const active =
     station.reader === station.id ? "Primary PC" : backups.find((b) => b.id === station.reader);
   return (
-    <section className="space-y-3 border-t pt-3 text-sm" aria-label="Backup computers">
+    <section className="space-y-3 border-t pt-3 text-sm" aria-label={tx("Backup computers")}>
       <p className="font-medium" role="status">
         {typeof active === "string"
-          ? "Primary PC has control"
+          ? tx("Primary PC has control")
           : active
             ? "Backup " + active.id.slice(0, 8) + " has control"
-            : "Waiting for an approved PC"}
+            : tx("Waiting for an approved PC")}
       </p>
       {backups.map(({ id }) => (
         <div className="flex flex-wrap items-center gap-3" key={id}>
-          <span className="font-mono">Backup {id.slice(0, 8)}</span>
+          <span className="font-mono">
+            {tx("Backup")} {id.slice(0, 8)}
+          </span>
           {removing === id ? (
             <>
-              <span>Revoke access for this backup only?</span>
+              <span>{tx("Revoke access for this backup only?")}</span>
               <Button
                 type="button"
                 size="sm"
@@ -43,7 +47,7 @@ export function BackupComputers({ station, busy, submit }: Props) {
                 disabled={busy}
                 onClick={() => setRemoving(undefined)}
               >
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 type="button"
@@ -54,7 +58,7 @@ export function BackupComputers({ station, busy, submit }: Props) {
                   if (await submit({ connection_id: id })) setRemoving(undefined);
                 }}
               >
-                Revoke backup
+                {tx("Revoke backup")}
               </Button>
             </>
           ) : (
@@ -65,18 +69,20 @@ export function BackupComputers({ station, busy, submit }: Props) {
               disabled={busy}
               onClick={() => setRemoving(id)}
             >
-              Remove backup
+              {tx("Remove backup")}
             </Button>
           )}
         </div>
       ))}
       {backups.length < 3 && (
         <details>
-          <summary className="cursor-pointer font-medium text-primary">Add a backup PC</summary>
+          <summary className="cursor-pointer font-medium text-primary">
+            {tx("Add a backup PC")}
+          </summary>
           <p className="my-2 max-w-2xl text-muted-foreground">
-            On a trusted office PC, open Khaliduo HR Build 13 or later, connect the same MB20 and
-            select Get device number. Only one approved PC at a time can sync the directory and
-            recover missed punches. The number expires in 10 minutes.
+            {tx(
+              "On a trusted office PC, open Khaliduo HR Build 13 or later, connect the same MB20 and select Get device number. Only one approved PC at a time can sync the directory and recover missed punches. The number expires in 10 minutes.",
+            )}
           </p>
           <form
             className="flex flex-wrap items-end gap-2"
@@ -88,7 +94,7 @@ export function BackupComputers({ station, busy, submit }: Props) {
             }}
           >
             <label className="space-y-1">
-              Backup device number
+              {tx("Backup device number")}
               <Input
                 autoComplete="off"
                 inputMode="numeric"
@@ -100,7 +106,7 @@ export function BackupComputers({ station, busy, submit }: Props) {
               />
             </label>
             <Button disabled={busy || digits.length !== 10} type="submit">
-              Approve backup
+              {tx("Approve backup")}
             </Button>
           </form>
         </details>

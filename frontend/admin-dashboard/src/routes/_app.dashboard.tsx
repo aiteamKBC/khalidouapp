@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -155,6 +156,7 @@ function periodTotals(byDate: Map<string, DayAgg>, dates: string[]) {
 }
 
 function DashboardPage() {
+  const tx = useAdminText();
   const [activityFilter, setActivityFilter] = useState<MemberActivityFilter>("active");
   const [attentionOpen, setAttentionOpen] = useState(false);
   const activitySectionRef = useRef<HTMLDivElement>(null);
@@ -309,7 +311,9 @@ function DashboardPage() {
     const active = e?.active ?? 0;
     const idle = e?.idle ?? 0;
     return {
-      day: new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: "short" }),
+      day: new Date(`${date}T12:00:00`).toLocaleDateString(tx.rtl ? "ar-EG-u-nu-latn" : [], {
+        weekday: "short",
+      }),
       activity: active + idle > 0 ? Math.round((active / (active + idle)) * 100) : 0,
       hours: (e?.total ?? 0) / 60,
       activeHours: active / 60,
@@ -344,10 +348,10 @@ function DashboardPage() {
   const activeWork = Math.max(0, week.active - manual);
   const idle = week.idle;
   const classified = [
-    { label: "Active work", minutes: activeWork, className: "bg-success", color: "#28c879" },
-    { label: "Idle", minutes: idle, className: "bg-slate-400", color: "#94a3b8" },
+    { label: tx("Active work"), minutes: activeWork, className: "bg-success", color: "#28c879" },
+    { label: tx("Idle"), minutes: idle, className: "bg-slate-400", color: "#94a3b8" },
     {
-      label: "Manual (approved)",
+      label: tx("Manual (approved)"),
       minutes: manual,
       className: "bg-info",
       color: "var(--admin-pink)",
@@ -395,7 +399,7 @@ function DashboardPage() {
   const onlinePreview = online.slice(0, 4);
   const hiddenOnlineCount = Math.max(0, online.length - onlinePreview.length);
 
-  const dateRange = `${fmtDay(thisMonday)} - ${fmtDay(sunday)}`;
+  const dateRange = `${fmtDay(thisMonday, tx.rtl)} - ${fmtDay(sunday, tx.rtl)}`;
   const loading = trend.isPending && !trend.data;
   const attentionLoading =
     (canViewTimeRequests && !requests.data && requests.isPending) ||
@@ -425,8 +429,8 @@ function DashboardPage() {
       ? [
           {
             to: "/time-adjustments" as const,
-            label: "Review time requests",
-            description: "Pending approvals from employees",
+            label: tx("Review time requests"),
+            description: tx("Pending approvals from employees"),
             count: requests.data?.length ?? 0,
             icon: TimerReset,
             tone: "text-info bg-info/10",
@@ -435,8 +439,8 @@ function DashboardPage() {
       : []),
     {
       to: "/live-activity" as const,
-      label: "Check idle employees",
-      description: "People online but currently idle",
+      label: tx("Check idle employees"),
+      description: tx("People online but currently idle"),
       count: idleNow.length,
       icon: Clock,
       tone: "text-warning-foreground bg-warning/20",
@@ -445,8 +449,8 @@ function DashboardPage() {
       ? [
           {
             to: "/attendance" as const,
-            label: "Follow up late starts",
-            description: "Scheduled employees still missing after their grace time",
+            label: tx("Follow up late starts"),
+            description: tx("Scheduled employees still missing after their grace time"),
             count: lateStarts.length,
             icon: AlertTriangle,
             tone: "text-warning-foreground bg-warning/20",
@@ -456,13 +460,13 @@ function DashboardPage() {
   ].filter((item) => item.count > 0);
   const attentionCount = actionItems.reduce((total, item) => total + item.count, 0);
   const failedDataSources = [
-    { label: "live employee status", failed: emps.isError },
-    { label: "weekly work totals", failed: trend.isError },
-    { label: "teams", failed: teams.isError },
-    { label: "devices", failed: devices.isError },
-    { label: "time requests", failed: canViewTimeRequests && requests.isError },
+    { label: tx("live employee status"), failed: emps.isError },
+    { label: tx("weekly work totals"), failed: trend.isError },
+    { label: tx("teams"), failed: teams.isError },
+    { label: tx("devices"), failed: devices.isError },
+    { label: tx("time requests"), failed: canViewTimeRequests && requests.isError },
     {
-      label: "today's attendance",
+      label: tx("today's attendance"),
       failed: canViewAttendance && todayAttendance.isError,
     },
   ].filter((source) => source.failed);
@@ -471,13 +475,13 @@ function DashboardPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Dashboard"
+        title={tx("Dashboard")}
         description={dateRange}
         actions={
           <>
             {can("payroll.view") && (
               <Button asChild variant="outline">
-                <Link to="/khaliduo-monitoring">Attendance Overview</Link>
+                <Link to="/khaliduo-monitoring">{tx("Attendance Overview")}</Link>
               </Button>
             )}
             <Button
@@ -485,7 +489,7 @@ function DashboardPage() {
               className="rounded-[10px] bg-gradient-to-br from-[#e5185d] to-[#c40e4c] shadow-[0_8px_18px_-8px_#e5185d] hover:brightness-105"
             >
               <Link to="/reports">
-                Open reports <ArrowRight className="ml-2 h-4 w-4" />
+                {tx("Open reports")} <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
           </>
@@ -498,21 +502,21 @@ function DashboardPage() {
           value={attentionLoading || hasDataError ? "—" : attentionCount}
           label={
             attentionLoading
-              ? "Checking health"
+              ? tx("Checking health")
               : hasDataError
-                ? "Data unavailable"
+                ? tx("Data unavailable")
                 : attentionCount
-                  ? "Need attention"
-                  : "All healthy"
+                  ? tx("Need attention")
+                  : tx("All healthy")
           }
           hint={
             attentionLoading
-              ? "Loading live checks"
+              ? tx("Loading live checks")
               : hasDataError
-                ? "Retry failed checks"
+                ? tx("Retry failed checks")
                 : attentionCount
-                  ? "Open issue list"
-                  : "Live summary"
+                  ? tx("Open issue list")
+                  : tx("Live summary")
           }
           icon={hasDataError || attentionCount ? AlertTriangle : CheckCircle2}
           tone={hasDataError ? "danger" : attentionCount ? "amber" : "green"}
@@ -521,8 +525,8 @@ function DashboardPage() {
           <MetricTile
             to="/time-adjustments"
             value={!requests.data && requests.isPending ? "—" : (requests.data?.length ?? 0)}
-            label="Time requests"
-            hint={!requests.data && requests.isPending ? "Loading…" : "Pending review"}
+            label={tx("Time requests")}
+            hint={!requests.data && requests.isPending ? tx("Loading…") : tx("Pending review")}
             icon={TimerReset}
             tone="blue"
           />
@@ -531,9 +535,11 @@ function DashboardPage() {
           <MetricTile
             to="/attendance"
             value={!todayAttendance.data && todayAttendance.isPending ? "—" : lateStarts.length}
-            label="Late starts"
+            label={tx("Late starts")}
             hint={
-              !todayAttendance.data && todayAttendance.isPending ? "Loading…" : "Past grace time"
+              !todayAttendance.data && todayAttendance.isPending
+                ? tx("Loading…")
+                : tx("Past grace time")
             }
             icon={Users}
             tone="muted"
@@ -542,11 +548,11 @@ function DashboardPage() {
         <MetricTile
           to="/devices"
           value={!devices.data && devices.isPending ? "—" : offlineDevices.length}
-          label="Devices offline"
+          label={tx("Devices offline")}
           hint={
             !devices.data && devices.isPending
-              ? "Loading…"
-              : `of ${devices.data?.length ?? 0} devices`
+              ? tx("Loading…")
+              : tx("of {0} devices", devices.data?.length ?? 0)
           }
           icon={Monitor}
           tone="danger"
@@ -554,8 +560,8 @@ function DashboardPage() {
         <MetricTile
           to="/teams"
           value={!teams.data && teams.isPending ? "—" : teamsWithoutOwner.length}
-          label="Teams unowned"
-          hint={!teams.data && teams.isPending ? "Loading…" : "Assign an owner"}
+          label={tx("Teams unowned")}
+          hint={!teams.data && teams.isPending ? tx("Loading…") : tx("Assign an owner")}
           icon={AlertTriangle}
           tone="amber"
         />
@@ -565,20 +571,23 @@ function DashboardPage() {
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>
-              {hasDataError ? "Dashboard data unavailable" : "Need attention"}
+              {hasDataError ? tx("Dashboard data unavailable") : tx("Need attention")}
             </DialogTitle>
             <DialogDescription>
               {hasDataError
-                ? `Couldn't load: ${failedDataSources.map((source) => source.label).join(", ")}.`
+                ? tx(
+                    "Couldn't load: {0}.",
+                    failedDataSources.map((source) => source.label).join(", "),
+                  )
                 : attentionCount
-                  ? `${attentionCount} open items need admin follow-up.`
-                  : "Everything looks healthy right now."}
+                  ? tx("{0} open items need admin follow-up.", attentionCount)
+                  : tx("Everything looks healthy right now.")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             {hasDataError && (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-muted-foreground">
-                Retry the failed checks before relying on the dashboard summary.
+                {tx("Retry the failed checks before relying on the dashboard summary.")}
               </div>
             )}
             {actionItems.length === 0 && !hasDataError ? (
@@ -588,9 +597,9 @@ function DashboardPage() {
                     <CheckCircle2 className="h-5 w-5" />
                   </span>
                   <div>
-                    <p className="text-sm font-extrabold">No open issues</p>
+                    <p className="text-sm font-extrabold">{tx("No open issues")}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Time requests, idle status, and scheduled starts look clean.
+                      {tx("Time requests, idle status, and scheduled starts look clean.")}
                     </p>
                   </div>
                 </div>
@@ -611,7 +620,9 @@ function DashboardPage() {
                       <Icon className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-extrabold">{item.label}</span>
+                      <span className="block truncate text-sm font-extrabold">
+                        {tx.label(item.label)}
+                      </span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {item.description}
                       </span>
@@ -633,9 +644,9 @@ function DashboardPage() {
           <div className="flex items-center gap-3">
             <AlertTriangle className="h-5 w-5 text-destructive" />
             <div>
-              <p className="text-sm font-medium">Some dashboard data couldn't be loaded</p>
+              <p className="text-sm font-medium">{tx("Some dashboard data couldn't be loaded")}</p>
               <p className="text-xs text-muted-foreground">
-                Unavailable: {failedDataSources.map((source) => source.label).join(", ")}.
+                {tx("Unavailable:")} {failedDataSources.map((source) => source.label).join(", ")}.
               </p>
             </div>
           </div>
@@ -651,7 +662,7 @@ function DashboardPage() {
               if (canViewAttendance) todayAttendance.refetch();
             }}
           >
-            Retry all
+            {tx("Retry all")}
           </Button>
         </div>
       )}
@@ -661,14 +672,14 @@ function DashboardPage() {
           <Card className="overflow-hidden">
             <CardHeader className="flex-row items-center justify-between space-y-0">
               <div>
-                <CardTitle>Weekly work trend</CardTitle>
+                <CardTitle>{tx("Weekly work trend")}</CardTitle>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Active and idle hours across the current week
+                  {tx("Active and idle hours across the current week")}
                 </p>
               </div>
               <Button asChild variant="ghost" size="sm">
                 <Link to="/timesheets">
-                  Details <ArrowRight className="ml-1.5 h-4 w-4" />
+                  {tx("Details")} <ArrowRight className="ml-1.5 h-4 w-4" />
                 </Link>
               </Button>
             </CardHeader>
@@ -726,22 +737,22 @@ function DashboardPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between space-y-0">
               <div>
-                <CardTitle>Teams today</CardTitle>
-                <p className="mt-1 text-sm text-muted-foreground">Live coverage by team</p>
+                <CardTitle>{tx("Teams today")}</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">{tx("Live coverage by team")}</p>
               </div>
               <Button asChild variant="ghost" size="sm">
-                <Link to="/teams">View all</Link>
+                <Link to="/teams">{tx("View all")}</Link>
               </Button>
             </CardHeader>
             <CardContent className="space-y-2">
               {!teams.isLoading && !teams.isError && (teams.data ?? []).length === 0 && (
                 <div className="rounded-xl border border-dashed p-6 text-center">
-                  <p className="text-sm font-medium">No teams yet</p>
+                  <p className="text-sm font-medium">{tx("No teams yet")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Create a team to compare coverage here.
+                    {tx("Create a team to compare coverage here.")}
                   </p>
                   <Button asChild size="sm" className="mt-3">
-                    <Link to="/teams">Create team</Link>
+                    <Link to="/teams">{tx("Create team")}</Link>
                   </Button>
                 </div>
               )}
@@ -763,7 +774,7 @@ function DashboardPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{team.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {connected} online of {members.length}
+                        {connected} {tx("online of")} {members.length}
                       </p>
                     </div>
                     <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
@@ -792,9 +803,11 @@ function DashboardPage() {
               Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36" />)
             ) : trend.isError && !trend.data ? (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 lg:col-span-3">
-                <p className="text-sm font-extrabold">Weekly totals couldn't be loaded</p>
+                <p className="text-sm font-extrabold">{tx("Weekly totals couldn't be loaded")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Live employee status remains available while this section retries separately.
+                  {tx(
+                    "Live employee status remains available while this section retries separately.",
+                  )}
                 </p>
                 <Button
                   className="mt-3"
@@ -802,15 +815,15 @@ function DashboardPage() {
                   size="sm"
                   onClick={() => trend.refetch()}
                 >
-                  Retry weekly totals
+                  {tx("Retry weekly totals")}
                 </Button>
               </div>
             ) : (
               <>
                 <HeroCard
                   to="/reports"
-                  label="Weekly activity"
-                  sublabel="Active share"
+                  label={tx("Weekly activity")}
+                  sublabel={tx("Active share")}
                   value={`${week.activityPct}%`}
                   icon={Activity}
                   color="var(--success)"
@@ -820,9 +833,9 @@ function DashboardPage() {
                 />
                 <HeroCard
                   to="/timesheets"
-                  label="Worked this week"
-                  sublabel="Approved + tracked"
-                  value={formatMinutes(week.total)}
+                  label={tx("Worked this week")}
+                  sublabel={tx("Approved + tracked")}
+                  value={tx.time(formatMinutes(week.total))}
                   icon={Clock}
                   color="var(--primary)"
                   gradientId="spark-worked"
@@ -831,8 +844,8 @@ function DashboardPage() {
                 />
                 <HeroCard
                   to="/employees"
-                  label="Members worked"
-                  sublabel="With time today"
+                  label={tx("Members worked")}
+                  sublabel={tx("With time today")}
                   value={week.members}
                   icon={Users}
                   color="var(--info)"
@@ -850,16 +863,23 @@ function DashboardPage() {
           >
             <CardHeader className="gap-3 space-y-0 border-b border-border/70 p-[18px] xl:flex-row xl:items-center xl:justify-between">
               <div className="flex flex-wrap items-center gap-2.5">
-                <CardTitle className="text-sm font-extrabold">Member activity</CardTitle>
+                <CardTitle className="text-sm font-extrabold">{tx("Member activity")}</CardTitle>
                 <span className="text-[11px] font-extrabold text-foreground">
-                  {activitySummary.total}
+                  {tx.rtl
+                    ? tx("{0} members", matchingActivityEmployees.length) +
+                      " · " +
+                      tx.label(activityFilter.replaceAll("_", " "))
+                    : activitySummary.total}
                 </span>
                 <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-[10px] font-bold text-muted-foreground">
-                  {activitySummary.preview} - live status every 30 sec - rotates every 15 min
+                  {tx.rtl
+                    ? tx("Showing {0} random previews", filteredActivity.length)
+                    : activitySummary.preview}{" "}
+                  {tx("- live status every 30 sec - rotates every 15 min")}
                 </span>
                 {shots.isFetching && shots.data && (
                   <span className="text-[10px] font-bold text-muted-foreground">
-                    Refreshing previews…
+                    {tx("Refreshing previews…")}
                   </span>
                 )}
               </div>
@@ -872,7 +892,7 @@ function DashboardPage() {
                     data-admin-filter-active={activityFilter === filter}
                     className={`rounded-full border px-3 py-1.5 text-[11px] font-bold capitalize transition ${activityFilter === filter ? "border-[#e5185d] bg-[#fce3ec] text-[#e5185d] dark:bg-[#38142b] dark:text-[#f0538b]" : "bg-card text-muted-foreground hover:border-[#e5185d]/40"}`}
                   >
-                    {filter}
+                    {tx.rtl ? tx.label(filter.replaceAll("_", " ")) : filter}
                   </button>
                 ))}
               </div>
@@ -885,14 +905,16 @@ function DashboardPage() {
                 ))}
               {emps.isError && !emps.data && (
                 <div className="rounded-[18px] border border-destructive/30 bg-destructive/5 p-5 md:col-span-2">
-                  <p className="text-sm font-extrabold">Member activity couldn't be loaded</p>
+                  <p className="text-sm font-extrabold">
+                    {tx("Member activity couldn't be loaded")}
+                  </p>
                   <Button
                     className="mt-3"
                     variant="outline"
                     size="sm"
                     onClick={() => emps.refetch()}
                   >
-                    Retry members
+                    {tx("Retry members")}
                   </Button>
                 </div>
               )}
@@ -900,8 +922,11 @@ function DashboardPage() {
                 <div className="rounded-[18px] border border-dashed bg-muted/20 p-6 text-sm text-muted-foreground md:col-span-2">
                   <p>
                     {activityFilter === "all"
-                      ? "No members with registered devices."
-                      : `No ${activityFilter} members right now.`}
+                      ? tx("No members with registered devices.")
+                      : tx(
+                          "No {0} members right now.",
+                          tx.rtl ? tx.label(activityFilter.replaceAll("_", " ")) : activityFilter,
+                        )}
                   </p>
                   <Button
                     className="mt-3"
@@ -910,7 +935,7 @@ function DashboardPage() {
                     disabled={emps.isFetching}
                     onClick={() => emps.refetch()}
                   >
-                    {emps.isFetching ? "Refreshing status..." : "Refresh status"}
+                    {emps.isFetching ? tx("Refreshing status...") : tx("Refresh status")}
                   </Button>
                 </div>
               )}
@@ -928,10 +953,13 @@ function DashboardPage() {
                       <AvatarFallback className="text-xs">{initials(employee.name)}</AvatarFallback>
                     </Avatar>
                     <span className="truncate text-[12.5px] font-bold">{employee.name}</span>
-                    <StatusBadge status={employee.status} className="ml-auto shrink-0" />
+                    <StatusBadge status={employee.status} className="ms-auto shrink-0" />
                   </Link>
                   <details className="admin-capture-details">
-                    <summary>Recent captures ({images.length})</summary>
+                    <summary>
+                      {tx("Recent captures (")}
+                      {images.length})
+                    </summary>
                     <div className="grid grid-cols-3 gap-2 p-3">
                       {activityMediaLoading &&
                         Array.from({ length: 3 }).map((_, index) => (
@@ -940,7 +968,7 @@ function DashboardPage() {
                       {!activityMediaLoading && shots.isError && !shots.data && (
                         <div className="col-span-3 flex min-h-24 flex-col items-center justify-center rounded-[13px] border border-destructive/30 bg-destructive/5 px-4 text-center">
                           <p className="text-xs text-muted-foreground">
-                            Screenshot previews are temporarily unavailable.
+                            {tx("Screenshot previews are temporarily unavailable.")}
                           </p>
                           <Button
                             className="mt-2"
@@ -948,7 +976,7 @@ function DashboardPage() {
                             size="sm"
                             onClick={() => shots.refetch()}
                           >
-                            Retry previews
+                            {tx("Retry previews")}
                           </Button>
                         </div>
                       )}
@@ -956,7 +984,7 @@ function DashboardPage() {
                         !(shots.isError && !shots.data) &&
                         images.length === 0 && (
                           <p className="col-span-3 flex min-h-24 items-center justify-center rounded-[13px] border border-dashed bg-muted/20 px-4 text-center text-xs text-muted-foreground">
-                            No screenshots captured today.
+                            {tx("No screenshots captured today.")}
                           </p>
                         )}
                       {!activityMediaLoading &&
@@ -968,14 +996,17 @@ function DashboardPage() {
                           >
                             <ProtectedImage
                               src={shot.thumbnailUrl}
-                              alt={`Screenshot from ${employee.name}`}
+                              alt={tx("Screenshot from {0}", employee.name)}
                               className="aspect-video w-full object-cover transition-transform group-hover:scale-[1.04]"
                             />
                             <span className="absolute bottom-1 right-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                              {new Date(shot.capturedAt).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
+                              {new Date(shot.capturedAt).toLocaleTimeString(
+                                tx.rtl ? "ar-EG-u-nu-latn" : [],
+                                {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                },
+                              )}
                             </span>
                           </Link>
                         ))}
@@ -991,7 +1022,7 @@ function DashboardPage() {
           <Card className="studio-card rounded-2xl border-border/70 shadow-none">
             <CardHeader className="px-[18px] pb-3 pt-[18px]">
               <CardTitle className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted-foreground">
-                Insights
+                {tx("Insights")}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6 px-[18px] pb-[18px]">
@@ -999,9 +1030,9 @@ function DashboardPage() {
                 <Skeleton className="h-[330px] rounded-[18px]" />
               ) : trend.isError && !trend.data ? (
                 <div className="rounded-[18px] border border-destructive/30 bg-destructive/5 p-5">
-                  <p className="text-sm font-extrabold">Insights couldn't be loaded</p>
+                  <p className="text-sm font-extrabold">{tx("Insights couldn't be loaded")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    This does not block live status or screenshots.
+                    {tx("This does not block live status or screenshots.")}
                   </p>
                   <Button
                     className="mt-3"
@@ -1009,7 +1040,7 @@ function DashboardPage() {
                     size="sm"
                     onClick={() => trend.refetch()}
                   >
-                    Retry insights
+                    {tx("Retry insights")}
                   </Button>
                 </div>
               ) : (
@@ -1017,16 +1048,18 @@ function DashboardPage() {
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[13.5px] font-extrabold">Work time classification</p>
+                        <p className="text-[13.5px] font-extrabold">
+                          {tx("Work time classification")}
+                        </p>
                         <p className="font-mono-numeric mt-1 text-3xl font-extrabold">
                           {Math.round((activeWork / classifiedTotal) * 100)}%
                           <span className="ml-1 text-sm font-normal text-muted-foreground">
-                            active work
+                            {tx("active work")}
                           </span>
                         </p>
                       </div>
                       <span className="rounded-full border bg-muted/45 px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
-                        This week
+                        {tx("This week")}
                       </span>
                     </div>
 
@@ -1089,11 +1122,11 @@ function DashboardPage() {
                         <div
                           key={seg.label}
                           className="rounded-xl border bg-muted/30 px-3 py-2"
-                          title={`${seg.label}: ${formatMinutes(seg.minutes)}`}
+                          title={`${seg.label}: ${tx.time(formatMinutes(seg.minutes))}`}
                         >
                           <span className="flex items-center gap-2 text-muted-foreground">
                             <span className={`h-2 w-2 rounded-full ${seg.className}`} />
-                            {seg.label}
+                            {tx.label(seg.label)}
                           </span>
                           <span className="font-mono-numeric mt-1 block text-base font-extrabold">
                             {Math.round((seg.minutes / classifiedTotal) * 100)}%
@@ -1105,12 +1138,14 @@ function DashboardPage() {
 
                   <div className="grid grid-cols-2 gap-4 border-t pt-4">
                     <div>
-                      <p className="mb-2 text-xs font-medium text-muted-foreground">Top activity</p>
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">
+                        {tx("Top activity")}
+                      </p>
                       <MemberList items={topMembers} tone="text-success" />
                     </div>
                     <div>
                       <p className="mb-2 text-xs font-medium text-muted-foreground">
-                        Needs attention
+                        {tx("Needs attention")}
                       </p>
                       <MemberList items={lowMembers} tone="text-warning-foreground" />
                     </div>
@@ -1123,15 +1158,18 @@ function DashboardPage() {
           <Card className="studio-card rounded-2xl border-border/70 shadow-none">
             <CardHeader className="flex-row items-center justify-between space-y-0 px-[18px] pb-3 pt-[18px]">
               <CardTitle className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Who's online
+                {tx("Who's online")}
               </CardTitle>
               {emps.data && (
                 <span className="text-xs text-muted-foreground">
-                  {online.length} online /{" "}
-                  {emps.data.filter((employee) => employee.status === "idle").length} idle /{" "}
-                  {emps.data.filter((employee) => employee.status === "on_break").length} on break /{" "}
-                  {emps.data.filter((employee) => employee.status === "off_shift").length} off shift
-                  / {emps.data.filter((employee) => employee.status === "offline").length} offline
+                  {online.length} {tx("online /")}{" "}
+                  {emps.data.filter((employee) => employee.status === "idle").length} {tx("idle /")}{" "}
+                  {emps.data.filter((employee) => employee.status === "on_break").length}{" "}
+                  {tx("on break /")}{" "}
+                  {emps.data.filter((employee) => employee.status === "off_shift").length}{" "}
+                  {tx("off shift /")}{" "}
+                  {emps.data.filter((employee) => employee.status === "offline").length}{" "}
+                  {tx("offline")}
                 </span>
               )}
             </CardHeader>
@@ -1145,7 +1183,7 @@ function DashboardPage() {
               ) : emps.isError && !emps.data ? (
                 <div className="rounded-[14px] border border-destructive/30 bg-destructive/5 p-4">
                   <p className="text-xs text-muted-foreground">
-                    Live employee status is temporarily unavailable.
+                    {tx("Live employee status is temporarily unavailable.")}
                   </p>
                   <Button
                     className="mt-2"
@@ -1153,11 +1191,11 @@ function DashboardPage() {
                     size="sm"
                     onClick={() => emps.refetch()}
                   >
-                    Retry live status
+                    {tx("Retry live status")}
                   </Button>
                 </div>
               ) : online.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No one is currently online.</p>
+                <p className="text-sm text-muted-foreground">{tx("No one is currently online.")}</p>
               ) : (
                 <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                   {onlinePreview.map((e) => (
@@ -1169,7 +1207,7 @@ function DashboardPage() {
                       search={{ tab: "live" }}
                       className="flex min-h-[66px] items-center justify-center rounded-[14px] border border-dashed bg-muted/40 px-3 py-2.5 text-sm font-extrabold text-muted-foreground transition hover:border-primary/30 hover:bg-muted hover:text-foreground"
                     >
-                      +{hiddenOnlineCount} more online
+                      +{hiddenOnlineCount} {tx("more online")}
                     </Link>
                   )}
                 </div>
@@ -1181,10 +1219,10 @@ function DashboardPage() {
             <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-border/70 px-[18px] pb-3 pt-[18px]">
               <div>
                 <CardTitle className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Action queue
+                  {tx("Action queue")}
                 </CardTitle>
                 <p className="mt-1 text-[11px] font-medium text-muted-foreground">
-                  What needs admin attention now
+                  {tx("What needs admin attention now")}
                 </p>
               </div>
               <span
@@ -1192,7 +1230,7 @@ function DashboardPage() {
                   actionItems.length ? "bg-[#fce3ec] text-[#e5185d]" : "bg-success/10 text-success"
                 }`}
               >
-                {actionItems.length ? `${attentionCount} open` : "All clear"}
+                {actionItems.length ? tx("{0} open", attentionCount) : tx("All clear")}
               </span>
             </CardHeader>
             <CardContent className="space-y-2.5 px-[18px] pb-[18px] pt-[14px]">
@@ -1203,9 +1241,9 @@ function DashboardPage() {
                       <CheckCircle2 className="h-5 w-5" />
                     </span>
                     <div>
-                      <p className="text-sm font-extrabold">No urgent admin actions</p>
+                      <p className="text-sm font-extrabold">{tx("No urgent admin actions")}</p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        Requests, devices, teams, and starts look clean.
+                        {tx("Requests, devices, teams, and starts look clean.")}
                       </p>
                     </div>
                   </div>
@@ -1225,7 +1263,9 @@ function DashboardPage() {
                         <Icon className="h-5 w-5" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-extrabold">{item.label}</span>
+                        <span className="block truncate text-sm font-extrabold">
+                          {tx.label(item.label)}
+                        </span>
                         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                           {item.description}
                         </span>
@@ -1246,21 +1286,25 @@ function DashboardPage() {
   );
 }
 
-function fmtDay(d: Date): string {
-  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+function fmtDay(d: Date, rtl: boolean): string {
+  return d.toLocaleDateString(rtl ? "ar-EG-u-nu-latn" : [], {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
 }
 function formatSignedMinutes(delta: number): string {
   const sign = delta >= 0 ? "+" : "-";
   return `${sign}${formatMinutes(Math.abs(delta))}`;
 }
-function formatLiveSince(value?: string): string {
-  if (!value) return "Live now";
+function formatLiveSince(tx: ReturnType<typeof useAdminText>, value?: string): string {
+  if (!value) return tx("Live now");
   const seconds = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
-  if (seconds < 45) return "Live now";
+  if (seconds < 45) return tx("Live now");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m live`;
+  if (minutes < 60) return tx("{0}m live", minutes);
   const hours = Math.round(minutes / 60);
-  return `${hours}h live`;
+  return tx("{0}h live", hours);
 }
 
 function Trend({
@@ -1272,16 +1316,17 @@ function Trend({
   suffix?: string;
   formatter?: (delta: number) => string;
 }) {
+  const tx = useAdminText();
   const up = delta >= 0;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
-  const label = formatter ? formatter(delta) : `${up ? "+" : ""}${delta}${suffix}`;
+  const label = formatter ? tx.time(formatter(delta)) : `${up ? "+" : ""}${delta}${suffix}`;
   return (
     <span
       className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-[12px] font-extrabold ${up ? "text-success" : "text-destructive"}`}
     >
       <Icon className="h-3.5 w-3.5" />
-      <span>{label}</span>
-      <span className="text-[11px] font-bold text-muted-foreground">vs last week</span>
+      <bdi dir="ltr">{label}</bdi>
+      <span className="text-[11px] font-bold text-muted-foreground">{tx("vs last week")}</span>
     </span>
   );
 }
@@ -1326,11 +1371,11 @@ function HeroCard({
             <Icon className="h-[18px] w-[18px]" />
           </span>
 
-          <div className="min-w-0 pr-14">
-            <p className="truncate text-[12px] font-extrabold uppercase leading-[1.15] tracking-[0.08em] text-muted-foreground">
+          <div className="min-w-0 pe-14">
+            <p className="truncate rtl:whitespace-normal rtl:leading-relaxed text-[12px] font-extrabold uppercase leading-[1.15] tracking-[0.08em] text-muted-foreground">
               {label}
             </p>
-            <p className="mt-2 truncate text-[11px] font-bold leading-[1.2] text-muted-foreground/80">
+            <p className="mt-2 truncate rtl:whitespace-normal rtl:leading-relaxed text-[11px] font-bold leading-[1.2] text-muted-foreground/80">
               {sublabel}
             </p>
           </div>
@@ -1375,7 +1420,9 @@ function MemberList({
   items: { employee?: Employee; pct: number }[];
   tone: string;
 }) {
-  if (items.length === 0) return <p className="text-xs text-muted-foreground">No data yet.</p>;
+  const tx = useAdminText();
+  if (items.length === 0)
+    return <p className="text-xs text-muted-foreground">{tx("No data yet.")}</p>;
   return (
     <ul className="space-y-2">
       {items.map(({ employee, pct }) => (
@@ -1399,16 +1446,17 @@ function MemberList({
 }
 
 function OnlineRow({ employee }: { employee: Employee }) {
+  const tx = useAdminText();
   const isActive = employee.status === "active";
   const statusLabel = isActive
-    ? "Live now"
+    ? tx("Live now")
     : employee.status === "idle"
-      ? "Idle online"
+      ? tx("Idle online")
       : employee.status === "on_break"
-        ? "On break"
+        ? tx("On break")
         : employee.status === "off_shift"
-          ? "Off shift"
-          : "Online";
+          ? tx("Off shift")
+          : tx("Online");
   const statusClasses = isActive
     ? "bg-success/12 text-success ring-success/20"
     : "bg-warning/15 text-warning-foreground ring-warning/20";
@@ -1441,8 +1489,8 @@ function OnlineRow({ employee }: { employee: Employee }) {
           </span>
         </div>
         <p className="mt-0.5 truncate text-[10.5px] font-semibold text-muted-foreground">
-          {formatLiveSince(employee.lastHeartbeat)} / {formatMinutes(employee.workedTodayMinutes)}{" "}
-          today
+          {formatLiveSince(tx, employee.lastHeartbeat)} /{" "}
+          {tx.time(formatMinutes(employee.workedTodayMinutes))} {tx("today")}
         </p>
       </div>
     </Link>

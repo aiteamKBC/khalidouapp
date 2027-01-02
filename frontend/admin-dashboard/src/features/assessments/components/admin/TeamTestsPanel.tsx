@@ -1,5 +1,6 @@
 // Team page, "Tests": the tests that reach this team and why
 // (GET /assessments/teams/{id}/tests). Mounted only while the tab is open.
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ClipboardList, Plus } from "lucide-react";
@@ -30,6 +31,7 @@ import { RuleEditorDialog } from "./RuleEditor";
 import "./assessments-admin.css";
 
 export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName: string }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const tests = useTeamTests(teamId);
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
@@ -40,29 +42,32 @@ export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName:
     <div>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold">Tests for this team</h2>
+          <h2 className="text-base font-semibold">{tx("Tests for this team")}</h2>
           <p className="text-sm text-muted-foreground">
-            Tests that reach members of {teamName}, how they get them and why.
+            {tx("Tests that reach members of")} {teamName}
+            {tx(", how they get them and why.")}
           </p>
         </div>
         {canAssign ? (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-              <Plus className="h-4 w-4" /> Add a test for this team
+              <Plus className="h-4 w-4" /> {tx("Add a test for this team")}
             </Button>
             <Button size="sm" onClick={() => setAssigning(true)}>
-              <ClipboardList className="h-4 w-4" /> Assign tests
+              <ClipboardList className="h-4 w-4" /> {tx("Assign tests")}
             </Button>
           </div>
         ) : null}
       </div>
       <Card className="p-0">
-        <QueryState query={tests} subject="this team's tests">
+        <QueryState query={tests} subject={tx("this team's tests")}>
           {(items) =>
             items.length === 0 ? (
               <div className="p-4">
-                <Empty title="No tests reach this team yet">
-                  {canAssign ? "Add one, or open a test in the bank and add an audience." : null}
+                <Empty title={tx("No tests reach this team yet")}>
+                  {canAssign
+                    ? tx("Add one, or open a test in the bank and add an audience.")
+                    : null}
                 </Empty>
               </div>
             ) : (
@@ -70,14 +75,14 @@ export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName:
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Test</TableHead>
-                      <TableHead>Why</TableHead>
-                      <TableHead>How</TableHead>
-                      <TableHead>When</TableHead>
-                      <TableHead className="text-right">Members reached</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead>{tx("Test")}</TableHead>
+                      <TableHead>{tx("Why")}</TableHead>
+                      <TableHead>{tx("How")}</TableHead>
+                      <TableHead>{tx("When")}</TableHead>
+                      <TableHead className="text-right">{tx("Members reached")}</TableHead>
+                      <TableHead>{tx("Status")}</TableHead>
                       <TableHead className="text-right">
-                        <span className="sr-only">Actions</span>
+                        <span className="sr-only">{tx("Actions")}</span>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -97,7 +102,9 @@ export function TeamTestsPanel({ teamId, teamName }: { teamId: string; teamName:
                           </div>
                         </TableCell>
                         <TableCell className="max-w-xs text-sm">{reason}</TableCell>
-                        <TableCell className="text-sm">{DELIVERY_TEXT[rule.delivery]}</TableCell>
+                        <TableCell className="text-sm">
+                          {tx.label(DELIVERY_TEXT[rule.delivery])}
+                        </TableCell>
                         <TableCell className="max-w-xs text-sm">
                           {timingPhrase(rule, formatDay)}
                         </TableCell>

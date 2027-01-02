@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Camera, ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
@@ -37,31 +38,35 @@ function Captures({
   until: string;
   zone: string;
 }) {
+  const tx = useAdminText();
   const [page, change] = useState(1);
   const [large, zoom] = useState<number>();
   const query = useCaptures(scope, id, from, until, page);
   const time = (t: string) => new Date(t).toLocaleTimeString("en-GB", { timeZone: zone });
-  if (query.isPending) return <p role="status">Loading screenshots…</p>;
+  if (query.isPending) return <p role="status">{tx("Loading screenshots…")}</p>;
   if (query.isError)
     return (
       <p role="alert">
-        Couldn’t load screenshots. <button onClick={() => query.refetch()}>Retry</button>
+        {tx("Couldn’t load screenshots.")}{" "}
+        <button onClick={() => query.refetch()}>{tx("Retry")}</button>
       </p>
     );
   const { items, pages, total } = query.data;
   if (!items.length)
     return (
       <p className="py-3">
-        No captures available for this window. This alone does not establish absence.
+        {tx("No captures available for this window. This alone does not establish absence.")}
       </p>
     );
   const selected = large == null ? null : items[large];
   return (
     <div>
       <div className="flex items-center gap-2 my-2">
-        <strong className="mr-auto">{total} captures</strong>
+        <strong className="mr-auto">
+          {total} {tx("captures")}
+        </strong>
         <Button
-          aria-label="Previous captures"
+          aria-label={tx("Previous captures")}
           size="sm"
           variant="outline"
           disabled={page <= 1}
@@ -71,7 +76,7 @@ function Captures({
         </Button>
         {page} / {pages}
         <Button
-          aria-label="Next captures"
+          aria-label={tx("Next captures")}
           size="sm"
           variant="outline"
           disabled={page >= pages}
@@ -101,21 +106,21 @@ function Captures({
         >
           <DialogContent className="sm:max-w-[94vw]">
             <DialogTitle>
-              Capture · {time(selected.capturedAt)} · {zone}
+              {tx("Capture ·")} {time(selected.capturedAt)} · {zone}
             </DialogTitle>
             <ProtectedImage
               key={selected.id}
               src={selected.fullUrl}
-              alt="Selected capture"
+              alt={tx("Selected capture")}
               eager
               className="w-full max-h-[74vh] object-contain"
             />
             <div className="flex justify-center gap-3">
               <Button disabled={!large} onClick={() => zoom(large - 1)}>
-                Previous
+                {tx("Previous")}
               </Button>
               <Button disabled={large === items.length - 1} onClick={() => zoom(large + 1)}>
-                Next
+                {tx("Next")}
               </Button>
             </div>
           </DialogContent>
@@ -135,6 +140,7 @@ function EvidencePanel({
   scope: string;
   choose: (value?: Evidence) => void;
 }) {
+  const tx = useAdminText();
   const { day, kind } = evidence;
   const bounds = windowFor(day, kind);
   return (
@@ -156,7 +162,7 @@ function EvidencePanel({
             </Button>
           ))}
         <Button size="sm" variant="ghost" onClick={() => choose(undefined)}>
-          Hide captures
+          {tx("Hide captures")}
         </Button>
       </div>
       {bounds && day.zone ? (
@@ -167,7 +173,7 @@ function EvidencePanel({
           <Captures key={day.date + kind} id={id} scope={scope} zone={day.zone} {...bounds} />
         </>
       ) : (
-        <p>No matching capture window.</p>
+        <p>{tx("No matching capture window.")}</p>
       )}
     </section>
   );
@@ -187,6 +193,7 @@ export function DaySheet({
   canSee: boolean;
   canMonitor: boolean;
 }) {
+  const tx = useAdminText();
   const [all, setAll] = useState(false);
   const days = row.days.filter(
     (d) => all || (detail.date ? d.date === detail.date : includesDay(d, detail.metric)),
@@ -195,8 +202,8 @@ export function DaySheet({
   const title =
     detail.date ??
     (detail.metric === "review"
-      ? "Needs review"
-      : (columns.find(([key]) => key === detail.metric)?.[1] ?? "All days"));
+      ? tx("Needs review")
+      : (columns.find(([key]) => key === detail.metric)?.[1] ?? tx("All days")));
   const comparison = row.comparison;
   return (
     <Sheet
@@ -207,11 +214,11 @@ export function DaySheet({
     >
       <SheetContent className="km km-sheet w-full sm:max-w-[92vw] xl:max-w-[1180px]">
         <SheetTitle className="pr-8">
-          {row.name} · {all ? "All days" : title}
+          {row.name} · {all ? tx("All days") : title}
         </SheetTitle>
         <SheetDescription>
-          {row.job} · {row.teams.join(", ")} · {days.length} {days.length === 1 ? "day" : "days"} ·
-          Times in the employee’s time zone
+          {row.job} · {row.teams.join(", ")} · {days.length}{" "}
+          {days.length === 1 ? tx("day") : tx("days")} {tx("· Times in the employee’s time zone")}
         </SheetDescription>
         <div className="flex flex-wrap gap-2 items-center my-3">
           {(detail.metric || detail.date) && (
@@ -223,28 +230,30 @@ export function DaySheet({
                 setAll(!all);
               }}
             >
-              {all ? "Back to selection" : "Show all days"}
+              {all ? tx("Back to selection") : tx("Show all days")}
             </Button>
           )}
           <span>
-            Worked <b>{duration(row.totals.worked)}</b> · Before{" "}
-            <b>{duration(row.totals.before)}</b> · After <b>{duration(row.totals.after)}</b> · Rest
-            days <b>{row.totals.rest_days}</b>
+            {tx("Worked")} <b>{duration(row.totals.worked)}</b> {tx("· Before")}{" "}
+            <b>{duration(row.totals.before)}</b> {tx("· After")} <b>{duration(row.totals.after)}</b>{" "}
+            {tx("· Rest days")} <b>{row.totals.rest_days}</b>
             {row.totals.deductions > 0 && (
               <>
                 {" "}
-                · Deductions <b>{formatDeductions(row.totals.deductions, row.deduction_amounts)}</b>
+                {tx("· Deductions")}{" "}
+                <b>{formatDeductions(row.totals.deductions, row.deduction_amounts)}</b>
               </>
             )}
           </span>
         </div>
         {comparison ? (
           <p className="km-note">
-            Saved payroll · {comparison.absent} absent · {comparison.late} min past grace ·{" "}
-            {duration(comparison.approved)} approved OT · {duration(comparison.payable)} payable
+            {tx("Saved payroll ·")} {comparison.absent} {tx("absent ·")} {comparison.late}{" "}
+            {tx("min past grace ·")} {duration(comparison.approved)} {tx("approved OT ·")}{" "}
+            {duration(comparison.payable)} {tx("payable")}
           </p>
         ) : (
-          <p className="km-note">No saved payroll comparison for these dates.</p>
+          <p className="km-note">{tx("No saved payroll comparison for these dates.")}</p>
         )}
         {row.review.length > 0 && <p className="km-warning">{row.review.join(" · ")}</p>}
         {canSee && evidence && (
@@ -257,7 +266,7 @@ export function DaySheet({
                 {Object.entries(dailyNotes).map(([label, note]) => (
                   <ColumnHelp key={label} note={note}>
                     <th scope="col" tabIndex={0}>
-                      {label}
+                      {tx.label(label)}
                     </th>
                   </ColumnHelp>
                 ))}
@@ -290,12 +299,12 @@ export function DaySheet({
                       )}
                     </th>
                     <td>
-                      <span data-status={d.status}>{labels[d.status][1]}</span>
+                      <span data-status={d.status}>{tx.label(labels[d.status][1])}</span>
                       {d.leave && <small>{d.leave}</small>}
                     </td>
                     <td>
                       {d.deduction ? (
-                        <div className="grid gap-1 text-left min-w-52 max-w-64 whitespace-normal break-words px-2 py-2">
+                        <div className="grid gap-1 text-start min-w-52 max-w-64 whitespace-normal break-words px-2 py-2">
                           <b className="whitespace-nowrap">
                             {formatDeductions(d.deduction.deduct_days, {
                               [d.deduction.currency]: d.deduction.amount,
@@ -303,10 +312,10 @@ export function DaySheet({
                           </b>
                           <span>{d.deduction.reason}</span>
                           <small>
-                            {d.deduction.late_minutes} min late · Rule ≥{" "}
-                            {d.deduction.threshold_minutes} min
+                            {d.deduction.late_minutes} {tx("min late · Rule ≥")}{" "}
+                            {d.deduction.threshold_minutes} {tx("min")}
                           </small>
-                          {d.deduction.frozen && <small>Approved payroll</small>}
+                          {d.deduction.frozen && <small>{tx("Approved payroll")}</small>}
                         </div>
                       ) : (
                         "—"
@@ -324,7 +333,7 @@ export function DaySheet({
                     </td>
                     <td>
                       {d.flexible
-                        ? "Flexible"
+                        ? tx("Flexible")
                         : d.start
                           ? clock(d.start) + "–" + clock(d.end)
                           : "—"}
@@ -370,8 +379,8 @@ export function DaySheet({
           {!days.length && (
             <p className="km-message">
               {detail.metric === "deductions"
-                ? "No automatic lateness deductions in this period."
-                : "No matching dates in this period."}
+                ? tx("No automatic lateness deductions in this period.")
+                : tx("No matching dates in this period.")}
             </p>
           )}
         </div>

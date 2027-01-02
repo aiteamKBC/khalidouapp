@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { BellRing, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -56,11 +57,12 @@ import { formatDay } from "./admin-ui";
 const PHASE_TONE = { scheduled: "pending", open: "in_progress", closed: "inactive" } as const;
 
 function Counts({ done, total, noun }: { done: number; total: number; noun: string }) {
+  const tx = useAdminText();
   const share = percent(done, total);
   return (
     <div className="min-w-32 text-sm">
       <span className="font-mono-numeric">
-        {done} of {total}
+        {done} {tx("of")} {total}
       </span>{" "}
       <span className="text-muted-foreground">{noun}</span>
       {share !== null ? (
@@ -83,14 +85,17 @@ function campaignLabel(campaign: ScheduleCampaign) {
 }
 
 export function SchedulePage() {
+  const tx = useAdminText();
   const schedule = useSchedule();
   const settings = useSurveySettings();
   return (
     <AssessmentsPage
-      title="Open assessment schedule"
-      description="Staff survey windows open on the 10th for 7 days; check-ins on the 20th. Only counts are shown here, never who answered."
+      title={tx("Open assessment schedule")}
+      description={tx(
+        "Staff survey windows open on the 10th for 7 days; check-ins on the 20th. Only counts are shown here, never who answered.",
+      )}
     >
-      <QueryState query={schedule} subject="the schedule">
+      <QueryState query={schedule} subject={tx("the schedule")}>
         {(data) => (
           <div className="grid gap-5">
             <SurveyWindows windows={data.survey.windows} />
@@ -98,7 +103,7 @@ export function SchedulePage() {
               <Checkins data={data} />
               <Rollouts data={data} />
             </div>
-            <QueryState query={settings} subject="the survey settings">
+            <QueryState query={settings} subject={tx("the survey settings")}>
               {(view) => <SurveySettings key={JSON.stringify(view)} settings={view} />}
             </QueryState>
           </div>
@@ -109,35 +114,36 @@ export function SchedulePage() {
 }
 
 function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
+  const tx = useAdminText();
   const actions = useScheduleActions();
   const [reminding, setReminding] = useState<SurveyWindowSummary | null>(null);
   return (
     <Card className="p-0">
       <div className="border-b border-border px-5 py-3">
-        <h2 className="text-sm font-semibold">Staff survey windows</h2>
+        <h2 className="text-sm font-semibold">{tx("Staff survey windows")}</h2>
         <p className="text-xs text-muted-foreground">
-          Responses are stored without names or employee IDs. Participation is a separate yes/no
-          flag, used only to stop reminders. Results are live on Survey insights while a window is
-          open.
+          {tx(
+            "Responses are stored without names or employee IDs. Participation is a separate yes/no flag, used only to stop reminders. Results are live on Survey insights while a window is open.",
+          )}
         </p>
       </div>
       {windows.length === 0 ? (
         <div className="p-4">
-          <Empty title="No survey windows yet">
-            Switch the survey on below; the next window opens on the 10th.
+          <Empty title={tx("No survey windows yet")}>
+            {tx("Switch the survey on below; the next window opens on the 10th.")}
           </Empty>
         </div>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Period</TableHead>
-              <TableHead>Dates</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Answered</TableHead>
-              <TableHead>Responses</TableHead>
-              <TableHead>Screenshots paused</TableHead>
-              <TableHead className="text-right">Action</TableHead>
+              <TableHead>{tx("Period")}</TableHead>
+              <TableHead>{tx("Dates")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead>{tx("Answered")}</TableHead>
+              <TableHead>{tx("Responses")}</TableHead>
+              <TableHead>{tx("Screenshots paused")}</TableHead>
+              <TableHead className="text-right">{tx("Action")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -145,7 +151,8 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
               <TableRow key={window.id}>
                 <TableCell className="font-medium">{window.period}</TableCell>
                 <TableCell className="whitespace-nowrap text-sm">
-                  {formatDay(window.opens_at)} to {formatDay(window.closes_at)}
+                  {tx.time(formatDay(window.opens_at))} {tx("to")}{" "}
+                  {tx.time(formatDay(window.closes_at))}
                 </TableCell>
                 <TableCell>
                   {window.status === "scheduled" ? (
@@ -156,7 +163,7 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                 </TableCell>
                 <TableCell>
                   {window.status === "scheduled" ? (
-                    <span className="text-sm text-muted-foreground">Not open yet</span>
+                    <span className="text-sm text-muted-foreground">{tx("Not open yet")}</span>
                   ) : (
                     <AnsweredCount
                       participation={window.participation_count}
@@ -166,13 +173,13 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                 </TableCell>
                 <TableCell className="font-mono-numeric text-sm">{window.response_count}</TableCell>
                 <TableCell className="font-mono-numeric text-sm">
-                  {window.paused_minutes ?? 0} min
+                  {window.paused_minutes ?? 0} {tx("min")}
                 </TableCell>
                 <TableCell className="text-right">
                   {window.status === "open" ? (
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button size="sm" variant="outline" onClick={() => setReminding(window)}>
-                        <BellRing className="h-4 w-4" /> Send reminder
+                        <BellRing className="h-4 w-4" /> {tx("Send reminder")}
                       </Button>
                       <CloseSurveyButton window={window} />
                     </div>
@@ -187,15 +194,15 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
         <Dialog open onOpenChange={(open) => (!open ? setReminding(null) : undefined)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Remind everyone who hasn't taken part?</DialogTitle>
+              <DialogTitle>{tx("Remind everyone who hasn't taken part?")}</DialogTitle>
               <DialogDescription>
-                {participationText(reminding.participation_count, reminding.eligible_count)}. The
-                system sends the reminder itself; you won't see who receives it.
+                {participationText(reminding.participation_count, reminding.eligible_count)}
+                {tx(". The system sends the reminder itself; you won't see who receives it.")}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setReminding(null)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 loading={actions.remind.isPending}
@@ -204,17 +211,21 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
                     onSuccess: (result) => {
                       toast.success(
                         result.reminders_sent === 0
-                          ? "Everyone has already been reminded or has taken part."
-                          : `Reminder sent to ${result.reminders_sent} ${result.reminders_sent === 1 ? "person" : "people"}.`,
+                          ? tx("Everyone has already been reminded or has taken part.")
+                          : tx(
+                              "Reminder sent to {0} {1}.",
+                              result.reminders_sent,
+                              result.reminders_sent === 1 ? "person" : "people",
+                            ),
                       );
                       setReminding(null);
                     },
                     onError: (error) =>
-                      toast.error(errorMessage(error, "Couldn't send the reminder.")),
+                      toast.error(errorMessage(error, tx("Couldn't send the reminder."))),
                   })
                 }
               >
-                Send reminder
+                {tx("Send reminder")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -225,23 +236,24 @@ function SurveyWindows({ windows }: { windows: SurveyWindowSummary[] }) {
 }
 
 function Checkins({ data }: { data: AssessmentSchedule }) {
+  const tx = useAdminText();
   return (
     <Card className="p-0">
       <div className="border-b border-border px-5 py-3">
-        <h2 className="text-sm font-semibold">Monthly check-ins</h2>
+        <h2 className="text-sm font-semibold">{tx("Monthly check-ins")}</h2>
         <p className="text-xs text-muted-foreground">
-          Open on the 20th for 7 days. Screenshots pause while one is open.
+          {tx("Open on the 20th for 7 days. Screenshots pause while one is open.")}
         </p>
       </div>
       {data.checkins.length === 0 ? (
-        <p className="p-5 text-sm text-muted-foreground">No check-ins scheduled yet.</p>
+        <p className="p-5 text-sm text-muted-foreground">{tx("No check-ins scheduled yet.")}</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Check-in</TableHead>
-              <TableHead>Dates</TableHead>
-              <TableHead>Submitted</TableHead>
+              <TableHead>{tx("Check-in")}</TableHead>
+              <TableHead>{tx("Dates")}</TableHead>
+              <TableHead>{tx("Submitted")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -252,7 +264,8 @@ function Checkins({ data }: { data: AssessmentSchedule }) {
                   <div className="text-xs text-muted-foreground">{campaignLabel(checkin)}</div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-sm">
-                  {formatDay(checkin.opens_at)} to {formatDay(checkin.closes_at)}
+                  {tx.time(formatDay(checkin.opens_at))} {tx("to")}{" "}
+                  {tx.time(formatDay(checkin.closes_at))}
                 </TableCell>
                 <TableCell>
                   <Counts
@@ -271,27 +284,32 @@ function Checkins({ data }: { data: AssessmentSchedule }) {
 }
 
 function Rollouts({ data }: { data: AssessmentSchedule }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState(false);
   return (
     <Card className="p-0">
       <div className="flex items-center justify-between border-b border-border px-5 py-3">
         <div>
-          <h2 className="text-sm font-semibold">Questionnaires, conduct and reasoning papers</h2>
-          <p className="text-xs text-muted-foreground">Taken on the employee's own device.</p>
+          <h2 className="text-sm font-semibold">
+            {tx("Questionnaires, conduct and reasoning papers")}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {tx("Taken on the employee's own device.")}
+          </p>
         </div>
         <Button size="sm" onClick={() => setOpen(true)}>
-          <Send className="h-4 w-4" /> Roll out
+          <Send className="h-4 w-4" /> {tx("Roll out")}
         </Button>
       </div>
       {data.rollouts.length === 0 ? (
-        <p className="p-5 text-sm text-muted-foreground">Nothing rolled out yet.</p>
+        <p className="p-5 text-sm text-muted-foreground">{tx("Nothing rolled out yet.")}</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Paper</TableHead>
-              <TableHead>Closes</TableHead>
-              <TableHead>Submitted</TableHead>
+              <TableHead>{tx("Paper")}</TableHead>
+              <TableHead>{tx("Closes")}</TableHead>
+              <TableHead>{tx("Submitted")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -301,7 +319,7 @@ function Rollouts({ data }: { data: AssessmentSchedule }) {
                   <div className="font-medium">{rollout.title}</div>
                   <div className="text-xs text-muted-foreground">{campaignLabel(rollout)}</div>
                 </TableCell>
-                <TableCell className="text-sm">{formatDay(rollout.closes_at)}</TableCell>
+                <TableCell className="text-sm">{tx.time(formatDay(rollout.closes_at))}</TableCell>
                 <TableCell>
                   <Counts
                     done={rollout.submitted_count}
@@ -333,6 +351,7 @@ const ROLLOUT_ERRORS: Record<string, string> = {
 };
 
 function RolloutDialog({ close }: { close: () => void }) {
+  const tx = useAdminText();
   const [kind, setKind] = useState<RolloutKind>("questionnaire");
   const papers = usePublishedTests(kind);
   const actions = useScheduleActions();
@@ -363,7 +382,11 @@ function RolloutDialog({ close }: { close: () => void }) {
       {
         onSuccess: (result) => {
           toast.success(
-            `Rolled out to ${result.created} ${result.created === 1 ? "employee" : "employees"}. They see it in My assessments.`,
+            tx(
+              "Rolled out to {0} {1}. They see it in My assessments.",
+              result.created,
+              result.created === 1 ? "employee" : "employees",
+            ),
           );
           close();
         },
@@ -373,17 +396,21 @@ function RolloutDialog({ close }: { close: () => void }) {
     <Dialog open onOpenChange={(value) => (!value ? close() : undefined)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Roll out a paper</DialogTitle>
+          <DialogTitle>{tx("Roll out a paper")}</DialogTitle>
           <DialogDescription>
             {kind === "conduct"
-              ? "Members of the teams this conduct paper is meant for get it. See and change who in Assignments."
+              ? tx(
+                  "Members of the teams this conduct paper is meant for get it. See and change who in Assignments.",
+                )
               : checkin
-                ? "Every current employee gets it in the next check-in window (the 20th, for 7 days)."
-                : "Every current employee gets this paper."}
+                ? tx(
+                    "Every current employee gets it in the next check-in window (the 20th, for 7 days).",
+                  )
+                : tx("Every current employee gets this paper.")}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <Field label="Type">
+          <Field label={tx("Type")}>
             <Select
               value={kind}
               onValueChange={(value) => {
@@ -391,34 +418,36 @@ function RolloutDialog({ close }: { close: () => void }) {
                 setInstrumentId("");
               }}
             >
-              <SelectTrigger aria-label="Type">
+              <SelectTrigger aria-label={tx("Type")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {ROLLOUT_KINDS.map((value) => (
                   <SelectItem key={value} value={value}>
-                    {KIND_TEXT[value]}
+                    {tx.label(KIND_TEXT[value])}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Published paper">
+          <Field label={tx("Published paper")}>
             {papers.isPending ? (
-              <p className="text-sm text-muted-foreground">Loading papers…</p>
+              <p className="text-sm text-muted-foreground">{tx("Loading papers…")}</p>
             ) : papers.isError ? (
               <p className="text-sm text-destructive">
-                Couldn't load papers.{" "}
+                {tx("Couldn't load papers.")}{" "}
                 <button type="button" className="underline" onClick={() => void papers.refetch()}>
-                  Try again
+                  {tx("Try again")}
                 </button>
               </p>
             ) : papers.data.data.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No published papers of this type.</p>
+              <p className="text-sm text-muted-foreground">
+                {tx("No published papers of this type.")}
+              </p>
             ) : (
               <Select value={instrumentId} onValueChange={setInstrumentId}>
-                <SelectTrigger aria-label="Published paper">
-                  <SelectValue placeholder="Choose a paper" />
+                <SelectTrigger aria-label={tx("Published paper")}>
+                  <SelectValue placeholder={tx("Choose a paper")} />
                 </SelectTrigger>
                 <SelectContent>
                   {papers.data.data.map((row) => (
@@ -430,7 +459,7 @@ function RolloutDialog({ close }: { close: () => void }) {
               </Select>
             )}
           </Field>
-          <Field label="Title employees see" htmlFor="rollout-title">
+          <Field label={tx("Title employees see")} htmlFor="rollout-title">
             <Input
               id="rollout-title"
               placeholder={paper?.title ?? ""}
@@ -440,7 +469,7 @@ function RolloutDialog({ close }: { close: () => void }) {
             />
           </Field>
           {!checkin ? (
-            <Field label="Closes on" htmlFor="rollout-closes">
+            <Field label={tx("Closes on")} htmlFor="rollout-closes">
               <Input
                 id="rollout-closes"
                 type="date"
@@ -452,9 +481,11 @@ function RolloutDialog({ close }: { close: () => void }) {
           {wellbeing ? (
             <>
               <Field
-                label="Care protocol"
+                label={tx("Care protocol")}
                 htmlFor="rollout-care-protocol"
-                hint="The approved protocol followed when an answer shows someone needs support."
+                hint={tx(
+                  "The approved protocol followed when an answer shows someone needs support.",
+                )}
               >
                 <Input
                   id="rollout-care-protocol"
@@ -464,9 +495,9 @@ function RolloutDialog({ close }: { close: () => void }) {
                 />
               </Field>
               <Field
-                label="Support contact"
+                label={tx("Support contact")}
                 htmlFor="rollout-care-contact"
-                hint="Who employees can reach for support. Shown with the check-in."
+                hint={tx("Who employees can reach for support. Shown with the check-in.")}
               >
                 <Input
                   id="rollout-care-contact"
@@ -481,19 +512,19 @@ function RolloutDialog({ close }: { close: () => void }) {
         {actions.rollout.isError ? (
           <p role="alert" className="text-sm text-destructive">
             {ROLLOUT_ERRORS[errorCode(actions.rollout.error) ?? ""] ??
-              errorMessage(actions.rollout.error, "Couldn't roll out the paper.")}
+              errorMessage(actions.rollout.error, tx("Couldn't roll out the paper."))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             disabled={!instrumentId || (!checkin && !closesOn) || careMissing}
             loading={actions.rollout.isPending}
             onClick={submit}
           >
-            Roll out
+            {tx("Roll out")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -502,6 +533,7 @@ function RolloutDialog({ close }: { close: () => void }) {
 }
 
 function SurveySettings({ settings }: { settings: SurveySettingsView }) {
+  const tx = useAdminText();
   const actions = useScheduleActions();
   const surveys = usePublishedTests("staff_survey");
   const [enabled, setEnabled] = useState(settings.enabled);
@@ -523,12 +555,14 @@ function SurveySettings({ settings }: { settings: SurveySettingsView }) {
     actions.settings.mutate(
       { enabled, notice_text: notice.trim(), instrument_ids: instrumentIds },
       {
-        onSuccess: () => toast.success("Survey settings saved."),
+        onSuccess: () => toast.success(tx("Survey settings saved.")),
         onError: (error) =>
           toast.error(
             errorCode(error) === "SURVEY_INSTRUMENT_NOT_READY"
-              ? "Every survey questionnaire needs a published version with reviewed scoring before the survey can be switched on."
-              : errorMessage(error, "Couldn't save the survey settings."),
+              ? tx(
+                  "Every survey questionnaire needs a published version with reviewed scoring before the survey can be switched on.",
+                )
+              : errorMessage(error, tx("Couldn't save the survey settings.")),
           ),
       },
     );
@@ -536,37 +570,42 @@ function SurveySettings({ settings }: { settings: SurveySettingsView }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold">Staff survey settings</h2>
+          <h2 className="text-sm font-semibold">{tx("Staff survey settings")}</h2>
           <p className="text-xs text-muted-foreground">
-            Changes apply from the next window; an open window keeps its questions.
+            {tx("Changes apply from the next window; an open window keeps its questions.")}
             {settings.current_window
-              ? ` Open now until ${formatDay(settings.current_window.closes_at)}.`
+              ? " " +
+                tx("Open now until {0}.", tx.time(formatDay(settings.current_window.closes_at)))
               : settings.next_window
-                ? ` Next window opens ${formatDay(settings.next_window.opens_at)}.`
+                ? " " +
+                  tx("Next window opens {0}.", tx.time(formatDay(settings.next_window.opens_at)))
                 : ""}
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Survey on" />
-          {enabled ? "Survey on" : "Survey off"}
+          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={tx("Survey on")} />
+          {enabled ? tx("Survey on") : tx("Survey off")}
         </label>
       </div>
       <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-        <Field label={`Questionnaires in the survey (${instrumentIds.length} of up to 10)`}>
+        <Field label={tx("Questionnaires in the survey ({0} of up to 10)", instrumentIds.length)}>
           <div className="grid max-h-60 gap-1 overflow-auto rounded-md border border-border p-2">
-            {surveys.isPending ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+            {surveys.isPending ? (
+              <p className="text-sm text-muted-foreground">{tx("Loading…")}</p>
+            ) : null}
             {surveys.isError ? (
               <p className="text-sm text-destructive">
-                Couldn't load survey papers.{" "}
+                {tx("Couldn't load survey papers.")}{" "}
                 <button type="button" className="underline" onClick={() => void surveys.refetch()}>
-                  Try again
+                  {tx("Try again")}
                 </button>
               </p>
             ) : null}
             {surveys.isSuccess && options.size === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No published staff-survey questionnaires yet. Publish one in the test bank (kind
-                "Staff survey", taken on the employee's own device), then choose it here.
+                {tx(
+                  'No published staff-survey questionnaires yet. Publish one in the test bank (kind "Staff survey", taken on the employee\'s own device), then choose it here.',
+                )}
               </p>
             ) : null}
             {[...options].map(([id, label]) => (
@@ -586,9 +625,11 @@ function SurveySettings({ settings }: { settings: SurveySettingsView }) {
           </div>
         </Field>
         <Field
-          label="Notice shown before the survey"
+          label={tx("Notice shown before the survey")}
           htmlFor="survey-notice"
-          hint="Say plainly that no name or ID is stored with the answers. Don't promise answers can never be recognised: in a small team or in written comments they sometimes can be."
+          hint={tx(
+            "Say plainly that no name or ID is stored with the answers. Don't promise answers can never be recognised: in a small team or in written comments they sometimes can be.",
+          )}
         >
           <Textarea
             id="survey-notice"
@@ -610,11 +651,11 @@ function SurveySettings({ settings }: { settings: SurveySettingsView }) {
                   variant="ghost"
                   onClick={() => setNotice(settings.default_notice)}
                 >
-                  Use the standard notice
+                  {tx("Use the standard notice")}
                 </Button>
               ) : null}
               <Button size="sm" variant="ghost" onClick={() => setNotice(SUGGESTED_NOTICE)}>
-                Use shorter wording
+                {tx("Use shorter wording")}
               </Button>
             </div>
           </div>
@@ -626,7 +667,7 @@ function SurveySettings({ settings }: { settings: SurveySettingsView }) {
           loading={actions.settings.isPending}
           onClick={save}
         >
-          Save survey settings
+          {tx("Save survey settings")}
         </Button>
       </div>
     </Card>

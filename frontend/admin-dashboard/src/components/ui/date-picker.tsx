@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { CalendarIcon, X } from "lucide-react";
 
@@ -11,7 +12,7 @@ export function DatePicker({
   value,
   onChange,
   minDate,
-  placeholder = "Pick a date",
+  placeholder,
   clearable = true,
   disabled = false,
   className,
@@ -24,6 +25,7 @@ export function DatePicker({
   disabled?: boolean;
   className?: string;
 }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState(false);
   const selected = parseDate(value);
   const minimum = parseDate(minDate);
@@ -36,14 +38,18 @@ export function DatePicker({
           variant="outline"
           disabled={disabled}
           className={cn(
-            "h-9 w-full justify-start gap-2 px-3 text-left font-normal",
+            "h-9 w-full justify-start gap-2 px-3 text-start font-normal",
             !selected && "text-muted-foreground",
             className,
           )}
         >
           <CalendarIcon className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">
-            {selected ? formatDisplayDate(selected) : placeholder}
+            {selected
+              ? formatDisplayDate(selected)
+              : placeholder === undefined
+                ? tx("Pick a date")
+                : placeholder}
           </span>
         </Button>
       </PopoverTrigger>
@@ -74,7 +80,7 @@ export function DatePicker({
               setOpen(false);
             }}
           >
-            Today
+            {tx("Today")}
           </Button>
           {clearable && value && (
             <Button
@@ -87,7 +93,7 @@ export function DatePicker({
                 setOpen(false);
               }}
             >
-              <X className="mr-1 h-3.5 w-3.5" /> Clear
+              <X className="mr-1 h-3.5 w-3.5" /> {tx("Clear")}
             </Button>
           )}
         </div>

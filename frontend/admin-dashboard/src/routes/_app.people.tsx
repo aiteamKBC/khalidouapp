@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { AdminPagination } from "@/components/admin/pagination";
 import { useAdminPagination } from "@/components/admin/useAdminPagination";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -263,6 +264,7 @@ function employeeDirectoryStatus(employee: Employee): PersonRow["status"] {
 }
 
 function PeopleHubPage() {
+  const tx = useAdminText();
   const { can } = useAuth();
   const navigate = useNavigate();
   const search = Route.useSearch();
@@ -277,8 +279,10 @@ function PeopleHubPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="People"
-        description="Manage people, employee tracking, and live workforce activity from one place."
+        title={tx("People")}
+        description={tx(
+          "Manage people, employee tracking, and live workforce activity from one place.",
+        )}
       />
       <div className="admin-directory-tabs studio-card mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border bg-card p-1">
         <Button
@@ -287,7 +291,7 @@ function PeopleHubPage() {
           className={`rounded-lg border-0 px-4 ${tab === "directory" ? "bg-[#fce3ec] text-[#e5185d] dark:bg-[#38142b] dark:text-[#f0538b]" : "text-muted-foreground"}`}
           onClick={() => navigate({ to: "/people", search: { tab: "directory" }, replace: true })}
         >
-          <UsersRound className="mr-2 h-4 w-4" /> Directory & access
+          <UsersRound className="mr-2 h-4 w-4" /> {tx("Directory & access")}
         </Button>
         <Button
           variant="ghost"
@@ -295,7 +299,7 @@ function PeopleHubPage() {
           className={`rounded-lg border-0 px-4 ${tab === "archived" ? "bg-[#fce3ec] text-[#e5185d] dark:bg-[#38142b] dark:text-[#f0538b]" : "text-muted-foreground"}`}
           onClick={() => navigate({ to: "/people", search: { tab: "archived" }, replace: true })}
         >
-          <Archive className="mr-2 h-4 w-4" /> Archived
+          <Archive className="mr-2 h-4 w-4" /> {tx("Archived")}
         </Button>
         {can(permissions.liveActivityView) && (
           <Button
@@ -304,7 +308,7 @@ function PeopleHubPage() {
             className={`rounded-lg border-0 px-4 ${tab === "live" ? "bg-[#fce3ec] text-[#e5185d] dark:bg-[#38142b] dark:text-[#f0538b]" : "text-muted-foreground"}`}
             onClick={() => navigate({ to: "/people", search: { tab: "live" }, replace: true })}
           >
-            <Activity className="mr-2 h-4 w-4" /> Live activity
+            <Activity className="mr-2 h-4 w-4" /> {tx("Live activity")}
           </Button>
         )}
         {candidatesTab && (
@@ -316,7 +320,7 @@ function PeopleHubPage() {
               navigate({ to: "/people", search: { tab: "candidates" }, replace: true })
             }
           >
-            <UserSearch className="mr-2 h-4 w-4" /> Candidates
+            <UserSearch className="mr-2 h-4 w-4" /> {tx("Candidates")}
           </Button>
         )}
       </div>
@@ -340,6 +344,7 @@ function PeopleDirectory({
   embedded?: boolean;
   archiveOnly?: boolean;
 }) {
+  const tx = useAdminText();
   const { can, user: currentUser, refreshUser, scopedTeamIds } = useAuth();
   const scope = scopedTeamIds();
   const navigate = useNavigate();
@@ -524,8 +529,6 @@ function PeopleDirectory({
     const employeeByEmail = new Map(
       (employees.data ?? []).map((employee) => [employee.email.toLowerCase(), employee]),
     );
-    const adminJobTitle = (user: User) =>
-      user.jobTitle && user.jobTitle !== "Management" ? user.jobTitle : "";
     const adminRows: PersonRow[] = (users.data ?? []).map((user) => {
       const linkedEmployee =
         employeeById.get(user.trackedEmployeeId ?? user.employeeId ?? "") ??
@@ -639,7 +642,7 @@ function PeopleDirectory({
     const scheduledMinutes = shiftMinutes(editShiftStart, editShiftEnd);
     const validShift = Boolean(editShiftStart && editShiftEnd && scheduledMinutes > 0);
     if (!validShift) {
-      messages.push("Shift end must be later than shift start on the same day.");
+      messages.push(tx("Shift end must be later than shift start on the same day."));
     }
 
     editBreakRules.forEach((rule, index) => {
@@ -648,12 +651,14 @@ function PeopleDirectory({
       const end = rule.end_time?.slice(0, 5) ?? "";
       const duration = shiftMinutes(start, end);
       if (!start || !end || duration <= 0) {
-        messages.push(`${label} must end after it starts.`);
+        messages.push(tx("{0} must end after it starts.", label));
         breakIndexes.add(index);
         return;
       }
       if (validShift && (start < editShiftStart || end > editShiftEnd)) {
-        messages.push(`${label} must stay inside the ${editShiftStart}–${editShiftEnd} shift.`);
+        messages.push(
+          tx("{0} must stay inside the {1}–{2} shift.", label, editShiftStart, editShiftEnd),
+        );
         breakIndexes.add(index);
       }
     });
@@ -671,14 +676,21 @@ function PeopleDirectory({
       const previous = orderedBreaks[index - 1];
       const current = orderedBreaks[index];
       if (previous.end > current.start) {
-        messages.push(`${previous.name} overlaps with ${current.name}.`);
+        messages.push(tx("{0} overlaps with {1}.", previous.name, current.name));
         breakIndexes.add(previous.index);
         breakIndexes.add(current.index);
       }
     }
 
     return { messages: [...new Set(messages)], breakIndexes };
-  }, [editBreakRules, editShiftEnd, editShiftStart, managedEmployeeId, managedWorkProfile.data]);
+  }, [
+    tx,
+    editBreakRules,
+    editShiftEnd,
+    editShiftStart,
+    managedEmployeeId,
+    managedWorkProfile.data,
+  ]);
 
   const updateMutation = useMutation({
     mutationFn: async () => {
@@ -790,7 +802,7 @@ function PeopleDirectory({
       });
     },
     onSuccess: async () => {
-      toast.success("Access updated");
+      toast.success(tx("Access updated"));
       setEditPersonRow(null);
       setEditUser(null);
       setEditPassword("");
@@ -804,7 +816,7 @@ function PeopleDirectory({
       if (editUser?.id === currentUser?.id) await refreshUser();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to update access"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to update access")),
   });
 
   const archiveMutation = useMutation({
@@ -821,7 +833,7 @@ function PeopleDirectory({
         ? archivePerson(row.kind, row.id, details)
         : restorePerson(row.kind, row.id),
     onSuccess: async (result) => {
-      toast.success(result.archived ? "Person archived" : "Person restored");
+      toast.success(result.archived ? tx("Person archived") : tx("Person restored"));
       setArchiveTarget(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["users"] }),
@@ -831,13 +843,13 @@ function PeopleDirectory({
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to change archive status"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to change archive status")),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (row: PersonRow) => deletePerson(row.kind, row.id),
     onSuccess: async () => {
-      toast.success("Person deleted");
+      toast.success(tx("Person deleted"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["users"] }),
         queryClient.invalidateQueries({ queryKey: ["employees"] }),
@@ -845,19 +857,21 @@ function PeopleDirectory({
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to delete person"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to delete person")),
   });
 
   const resendMutation = useMutation({
     mutationFn: resendPersonInvitation,
     onSuccess: async ({ emailQueued }) => {
       toast.success(
-        emailQueued ? "Invitation sent again" : "Invitation renewed, but email was not queued",
+        emailQueued
+          ? tx("Invitation sent again")
+          : tx("Invitation renewed, but email was not queued"),
       );
       await queryClient.invalidateQueries({ queryKey: ["employees"] });
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to resend invitation"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to resend invitation")),
   });
 
   function openAccess(row: PersonRow) {
@@ -886,7 +900,7 @@ function PeopleDirectory({
 
   function choosePreset(preset: AccessPreset) {
     if (!canChangeRoles) {
-      toast.error("You can only change roles below your own access level.");
+      toast.error(tx("You can only change roles below your own access level."));
       return;
     }
     setEditPreset(preset);
@@ -896,7 +910,7 @@ function PeopleDirectory({
       return;
     }
     if (!canAssignRole(currentUser, preset)) {
-      toast.error("You can only assign roles below your own access level.");
+      toast.error(tx("You can only assign roles below your own access level."));
       return;
     }
     setEditRole(preset);
@@ -907,11 +921,11 @@ function PeopleDirectory({
 
   function changeBaseRole(role: EditableRole) {
     if (!canChangeRoles) {
-      toast.error("You can only change roles below your own access level.");
+      toast.error(tx("You can only change roles below your own access level."));
       return;
     }
     if (!canAssignRole(currentUser, role)) {
-      toast.error("You can only assign roles below your own access level.");
+      toast.error(tx("You can only assign roles below your own access level."));
       return;
     }
     setEditRole(role);
@@ -927,11 +941,11 @@ function PeopleDirectory({
 
   function changeDataScope(scope: DataScope) {
     if (editRole !== "team_owner" && scope === "assigned_teams") {
-      toast.error("HR and General admin have company-wide visibility.");
+      toast.error(tx("HR and General admin have company-wide visibility."));
       return;
     }
     if (editRole === "team_owner" && scope === "company") {
-      toast.error("Team leads can only see assigned teams.");
+      toast.error(tx("Team leads can only see assigned teams."));
       return;
     }
     setEditDataScope(scope);
@@ -962,7 +976,7 @@ function PeopleDirectory({
 
   function changeArchiveStatus(row: PersonRow, archived: boolean) {
     if (row.isCurrentUser) {
-      toast.error("You cannot archive your own account.");
+      toast.error(tx("You cannot archive your own account."));
       return;
     }
     if (archived) {
@@ -974,11 +988,11 @@ function PeopleDirectory({
 
   function deleteArchivedPerson(row: PersonRow) {
     if (row.isCurrentUser) {
-      toast.error("You cannot delete your own account.");
+      toast.error(tx("You cannot delete your own account."));
       return;
     }
     if (row.status !== "archived") {
-      toast.error("Archive this person before deleting them.");
+      toast.error(tx("Archive this person before deleting them."));
       return;
     }
     setDeleteTarget(row);
@@ -988,12 +1002,14 @@ function PeopleDirectory({
     <div>
       {!embedded && (
         <PageHeader
-          title="People"
-          description="One place to add anyone — employees and admins — set how they sign in, and manage their role."
+          title={tx("People")}
+          description={tx(
+            "One place to add anyone — employees and admins — set how they sign in, and manage their role.",
+          )}
           actions={
             <Button onClick={() => setWizardOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
-              Add person
+              {tx("Add person")}
             </Button>
           }
         />
@@ -1002,24 +1018,26 @@ function PeopleDirectory({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
           <div>
             <h2 className="text-sm font-semibold">
-              {archiveOnly ? "Archived people" : "People directory & access"}
+              {archiveOnly ? tx("Archived people") : tx("People directory & access")}
             </h2>
             <p className="text-xs text-muted-foreground">
               {archiveOnly
-                ? "Restore archived people here, or delete them to free their email for reuse."
-                : "Add employees, Team Managers, or General Admins and choose their teams and sign-in method."}
+                ? tx("Restore archived people here, or delete them to free their email for reuse.")
+                : tx(
+                    "Add employees, Team Managers, or General Admins and choose their teams and sign-in method.",
+                  )}
             </p>
           </div>
           {directoryRefreshing && (
             <span className="rounded-full bg-muted px-3 py-1 text-xs font-bold text-muted-foreground">
-              Refreshing…
+              {tx("Refreshing…")}
             </span>
           )}
           {!archiveOnly && (
             <div className="flex flex-wrap gap-2">
               <AddCandidateButton />
               <Button onClick={() => setWizardOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Add person
+                <Plus className="mr-2 h-4 w-4" /> {tx("Add person")}
               </Button>
             </div>
           )}
@@ -1035,42 +1053,42 @@ function PeopleDirectory({
           }`}
         >
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search by name or email..."
+              placeholder={tx("Search by name or email...")}
               value={q}
               onChange={(event) => setQ(event.target.value)}
-              className="pl-8"
+              className="ps-8"
             />
           </div>
           <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as TypeFilter)}>
             <SelectTrigger>
-              <SelectValue placeholder="Type" />
+              <SelectValue placeholder={tx("Type")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Everyone</SelectItem>
-              <SelectItem value="employees">Employees</SelectItem>
-              <SelectItem value="admins">Admins</SelectItem>
+              <SelectItem value="all">{tx("Everyone")}</SelectItem>
+              <SelectItem value="employees">{tx("Employees")}</SelectItem>
+              <SelectItem value="admins">{tx("Admins")}</SelectItem>
             </SelectContent>
           </Select>
           <Select value={roleFilter} onValueChange={(value) => setRoleFilter(value as RoleFilter)}>
             <SelectTrigger>
-              <SelectValue placeholder="Role" />
+              <SelectValue placeholder={tx("Role")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All roles</SelectItem>
-              <SelectItem value="employee">Employee</SelectItem>
-              <SelectItem value="team_owner">Team lead</SelectItem>
-              <SelectItem value="hr">HR</SelectItem>
-              <SelectItem value="general_admin">General admin</SelectItem>
+              <SelectItem value="all">{tx("All roles")}</SelectItem>
+              <SelectItem value="employee">{tx("Employee")}</SelectItem>
+              <SelectItem value="team_owner">{tx("Team lead")}</SelectItem>
+              <SelectItem value="hr">{tx("HR")}</SelectItem>
+              <SelectItem value="general_admin">{tx("General admin")}</SelectItem>
             </SelectContent>
           </Select>
           <Select value={teamFilter} onValueChange={setTeamFilter}>
             <SelectTrigger>
-              <SelectValue placeholder="Team" />
+              <SelectValue placeholder={tx("Team")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All teams</SelectItem>
+              <SelectItem value="all">{tx("All teams")}</SelectItem>
               {activeTeams.map((team) => (
                 <SelectItem key={team.id} value={team.id}>
                   {team.name}
@@ -1084,13 +1102,13 @@ function PeopleDirectory({
               onValueChange={(value) => setStatusFilter(value as StatusFilter)}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Account status" />
+                <SelectValue placeholder={tx("Account status")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All onboarding/active</SelectItem>
-                <SelectItem value="active">Active accounts</SelectItem>
-                <SelectItem value="app_pending">App pending</SelectItem>
-                <SelectItem value="invited">Invited / expired</SelectItem>
+                <SelectItem value="all">{tx("All onboarding/active")}</SelectItem>
+                <SelectItem value="active">{tx("Active accounts")}</SelectItem>
+                <SelectItem value="app_pending">{tx("App pending")}</SelectItem>
+                <SelectItem value="invited">{tx("Invited / expired")}</SelectItem>
               </SelectContent>
             </Select>
           )}
@@ -1102,7 +1120,8 @@ function PeopleDirectory({
           (!archiveOnly && statusFilter !== "all")) && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <span className="text-xs font-medium text-muted-foreground">
-              Showing {rows.length} {archiveOnly ? "archived" : ""} people with current filters.
+              {tx("Showing")} {rows.length} {archiveOnly ? tx("archived") : ""}{" "}
+              {tx("people with current filters.")}
             </span>
             <Button
               type="button"
@@ -1116,7 +1135,7 @@ function PeopleDirectory({
                 setStatusFilter("all");
               }}
             >
-              Clear filters
+              {tx("Clear filters")}
             </Button>
           </div>
         )}
@@ -1144,7 +1163,7 @@ function PeopleDirectory({
               {canAssignAssessments && (
                 <TableHead className="w-10">
                   <Checkbox
-                    aria-label="Tick everyone on this page"
+                    aria-label={tx("Tick everyone on this page")}
                     checked={(() => {
                       const ids = directoryPage.items
                         .map((row) => row.dashboardEmployeeId)
@@ -1164,13 +1183,13 @@ function PeopleDirectory({
                   />
                 </TableHead>
               )}
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Type / role</TableHead>
-              <TableHead>Teams / job title</TableHead>
-              <TableHead>Sign-in</TableHead>
-              <TableHead>Account status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Name")}</TableHead>
+              <TableHead>{tx("Email")}</TableHead>
+              <TableHead>{tx("Type / role")}</TableHead>
+              <TableHead>{tx("Teams / job title")}</TableHead>
+              <TableHead>{tx("Sign-in")}</TableHead>
+              <TableHead>{tx("Account status")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1210,7 +1229,7 @@ function PeopleDirectory({
                       <TableCell className="w-10">
                         {row.dashboardEmployeeId && row.status !== "archived" ? (
                           <Checkbox
-                            aria-label={`Tick ${row.name}`}
+                            aria-label={tx("Tick {0}", row.name)}
                             checked={assignIds.includes(row.dashboardEmployeeId)}
                             onCheckedChange={(checked) =>
                               setAssignIds((current) =>
@@ -1227,38 +1246,42 @@ function PeopleDirectory({
                     <TableCell className="text-sm text-muted-foreground">{row.email}</TableCell>
                     <TableCell className="text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span>{row.roleLabel}</span>
+                        <span>{tx.label(row.roleLabel)}</span>
                         {row.isSuperAdmin && (
                           <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-700">
-                            Protected
+                            {tx("Protected")}
                           </span>
                         )}
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">
-                      <div>{row.detail}</div>
+                      <div>
+                        {row.user?.dataScope === "company" && !adminJobTitle(row.user)
+                          ? tx("All teams")
+                          : row.detail}
+                      </div>
                       {row.managedTeamNames.length > 0 && (
                         <div className="mt-1 text-xs font-semibold text-[#e5185d]">
-                          Manages: {row.managedTeamNames.join(", ")}
+                          {tx("Manages:")} {row.managedTeamNames.join(", ")}
                         </div>
                       )}
                       <div className="mt-1 text-xs text-muted-foreground">
                         {row.managerNames.length
-                          ? `Managers: ${row.managerNames.join(", ")}`
-                          : "No manager assigned"}
+                          ? tx("Managers: {0}", row.managerNames.join(", "))
+                          : tx("No manager assigned")}
                       </div>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {row.status === "invited" || row.status === "expired"
-                        ? "Email invitation"
+                        ? tx("Email invitation")
                         : row.status === "app_pending"
-                          ? "Invitation accepted"
-                          : "Password"}
+                          ? tx("Invitation accepted")
+                          : tx("Password")}
                     </TableCell>
                     <TableCell>
                       <StatusBadge
                         status={row.status}
-                        label={row.status === "active" ? "Account active" : undefined}
+                        label={row.status === "active" ? tx("Account active") : undefined}
                       />
                     </TableCell>
                     <TableCell className="text-right">
@@ -1280,7 +1303,7 @@ function PeopleDirectory({
                             }
                           >
                             <Activity className="mr-1.5 h-3.5 w-3.5" />
-                            Monitor
+                            {tx("Monitor")}
                           </Button>
                         )}
                         {row.isCurrentUser && !row.dashboardEmployeeId ? (
@@ -1290,14 +1313,14 @@ function PeopleDirectory({
                             onClick={() => navigate({ to: "/profile" })}
                           >
                             <UserCircle className="mr-1.5 h-3.5 w-3.5" />
-                            My profile
+                            {tx("My profile")}
                           </Button>
                         ) : null}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="outline" size="sm" className="px-2.5">
                               <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Open actions</span>
+                              <span className="sr-only">{tx("Open actions")}</span>
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52">
@@ -1311,7 +1334,7 @@ function PeopleDirectory({
                                 }
                               >
                                 <UserCircle className="h-4 w-4" />
-                                Employee profile
+                                {tx("Employee profile")}
                               </DropdownMenuItem>
                             )}
                             {row.kind === "employee" ? (
@@ -1319,7 +1342,7 @@ function PeopleDirectory({
                                 {canManageAccess && row.status !== "archived" && (
                                   <DropdownMenuItem onSelect={() => openAccess(row)}>
                                     <KeyRound className="h-4 w-4" />
-                                    Manage employee
+                                    {tx("Manage employee")}
                                   </DropdownMenuItem>
                                 )}
                               </>
@@ -1331,7 +1354,7 @@ function PeopleDirectory({
                                     canManageAdminUser(currentUser, row.user)) && (
                                     <DropdownMenuItem onSelect={() => openAccess(row)}>
                                       <KeyRound className="h-4 w-4" />
-                                      Manage employee
+                                      {tx("Manage employee")}
                                     </DropdownMenuItem>
                                   )}
                               </>
@@ -1345,7 +1368,7 @@ function PeopleDirectory({
                                   }
                                 >
                                   <RefreshCw className="h-4 w-4" />
-                                  Resend invitation
+                                  {tx("Resend invitation")}
                                 </DropdownMenuItem>
                               )}
                             {can(permissions.peopleArchive) &&
@@ -1361,7 +1384,7 @@ function PeopleDirectory({
                                         onSelect={() => changeArchiveStatus(row, true)}
                                       >
                                         <Archive className="h-4 w-4" />
-                                        Archive
+                                        {tx("Archive")}
                                       </DropdownMenuItem>
                                     )
                                   ) : (
@@ -1372,7 +1395,7 @@ function PeopleDirectory({
                                           onSelect={() => changeArchiveStatus(row, false)}
                                         >
                                           <ArchiveRestore className="h-4 w-4" />
-                                          Restore
+                                          {tx("Restore")}
                                         </DropdownMenuItem>
                                       )}
                                       {archiveOnly && (
@@ -1382,7 +1405,7 @@ function PeopleDirectory({
                                           onSelect={() => deleteArchivedPerson(row)}
                                         >
                                           <Trash2 className="h-4 w-4" />
-                                          Delete
+                                          {tx("Delete")}
                                         </DropdownMenuItem>
                                       )}
                                     </>
@@ -1393,7 +1416,7 @@ function PeopleDirectory({
                         </DropdownMenu>
                         {row.isCurrentUser && (
                           <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
-                            You
+                            {tx("You")}
                           </span>
                         )}
                       </div>
@@ -1406,13 +1429,13 @@ function PeopleDirectory({
                   colSpan={canAssignAssessments ? 8 : 7}
                   className="py-10 text-center text-sm text-muted-foreground"
                 >
-                  No people match your filters.
+                  {tx("No people match your filters.")}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
-        {!directoryLoading && <AdminPagination {...directoryPage} label="People" />}
+        {!directoryLoading && <AdminPagination {...directoryPage} label={tx("People")} />}
       </Card>
 
       <AddPersonWizard
@@ -1444,10 +1467,11 @@ function PeopleDirectory({
       >
         <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
           <DialogHeader className="shrink-0 border-b px-5 py-4">
-            <DialogTitle>Manage employee</DialogTitle>
+            <DialogTitle>{tx("Manage employee")}</DialogTitle>
             <DialogDescription>
-              Update identity, password, role, permissions, schedule, breaks, and overtime from one
-              place.
+              {tx(
+                "Update identity, password, role, permissions, schedule, breaks, and overtime from one place.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -1460,14 +1484,15 @@ function PeopleDirectory({
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 pb-6">
               {editUser?.isSuperAdmin && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
-                  Protected owner account: this is the company&apos;s primary Super Admin. Role,
-                  access scope, archive, delete, and email changes are locked.
+                  {tx(
+                    "Protected owner account: this is the company's primary Super Admin. Role, access scope, archive, delete, and email changes are locked.",
+                  )}
                 </p>
               )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-name">Name</Label>
+                  <Label htmlFor="edit-name">{tx("Name")}</Label>
                   <Input
                     id="edit-name"
                     value={editName}
@@ -1476,7 +1501,7 @@ function PeopleDirectory({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-email">Email</Label>
+                  <Label htmlFor="edit-email">{tx("Email")}</Label>
                   <Input
                     id="edit-email"
                     type="email"
@@ -1487,47 +1512,49 @@ function PeopleDirectory({
                   />
                   {editUser?.isSuperAdmin && (
                     <p className="text-xs text-muted-foreground">
-                      Email is locked for the protected owner account.
+                      {tx("Email is locked for the protected owner account.")}
                     </p>
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-job-title">Job title</Label>
+                  <Label htmlFor="edit-job-title">{tx("Job title")}</Label>
                   <Input
                     id="edit-job-title"
                     value={editJobTitle}
                     onChange={(event) => setEditJobTitle(event.target.value)}
-                    placeholder="e.g. Operations Manager"
+                    placeholder={tx("e.g. Operations Manager")}
                   />
                 </div>
                 {managedEmployeeId && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="edit-start-date">Employment start date</Label>
+                    <Label htmlFor="edit-start-date">{tx("Employment start date")}</Label>
                     <DateInput
                       id="edit-start-date"
                       value={editStartDate}
                       onChange={(event) => setEditStartDate(event.target.value)}
                     />
                     <p className="text-xs text-muted-foreground">
-                      Used to calculate annual leave eligibility and payroll periods.
+                      {tx("Used to calculate annual leave eligibility and payroll periods.")}
                     </p>
                   </div>
                 )}
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-password">Reset password</Label>
+                  <Label htmlFor="edit-password">{tx("Reset password")}</Label>
                   <PasswordInput
                     id="edit-password"
                     value={editPassword}
                     onChange={(event) => setEditPassword(event.target.value)}
                     minLength={editPassword ? 8 : undefined}
-                    placeholder="Type a new password, or leave blank"
+                    placeholder={tx("Type a new password, or leave blank")}
                   />
                   <p className="text-xs text-muted-foreground">
-                    If filled, the new password will replace the current one. Share it securely.
+                    {tx(
+                      "If filled, the new password will replace the current one. Share it securely.",
+                    )}
                   </p>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Role preset</Label>
+                  <Label>{tx("Role preset")}</Label>
                   <Select
                     value={editPreset}
                     onValueChange={(value) => choosePreset(value as AccessPreset)}
@@ -1538,25 +1565,31 @@ function PeopleDirectory({
                     </SelectTrigger>
                     <SelectContent>
                       {allowedRoleOptions.includes("employee") && (
-                        <SelectItem value="employee">Employee</SelectItem>
+                        <SelectItem value="employee">{tx("Employee")}</SelectItem>
                       )}
                       {allowedRoleOptions.includes("team_owner") && (
-                        <SelectItem value="team_owner">Team lead</SelectItem>
+                        <SelectItem value="team_owner">{tx("Team lead")}</SelectItem>
                       )}
-                      {allowedRoleOptions.includes("hr") && <SelectItem value="hr">HR</SelectItem>}
+                      {allowedRoleOptions.includes("hr") && (
+                        <SelectItem value="hr">{tx("HR")}</SelectItem>
+                      )}
                       {allowedRoleOptions.includes("general_admin") && (
-                        <SelectItem value="general_admin">General admin</SelectItem>
+                        <SelectItem value="general_admin">{tx("General admin")}</SelectItem>
                       )}
-                      <SelectItem value="custom">Custom permissions</SelectItem>
+                      <SelectItem value="custom">{tx("Custom permissions")}</SelectItem>
                     </SelectContent>
                   </Select>
                   {!canChangeRoles && (
                     <p className="text-xs text-muted-foreground">
                       {isProtectedOwner
-                        ? "Protected owner role changes are locked."
+                        ? tx("Protected owner role changes are locked.")
                         : editingSelf
-                          ? "You can reset your password here, but role changes for your own account are locked for safety."
-                          : "You need Manage access permission to change roles and permission presets."}
+                          ? tx(
+                              "You can reset your password here, but role changes for your own account are locked for safety.",
+                            )
+                          : tx(
+                              "You need Manage access permission to change roles and permission presets.",
+                            )}
                     </p>
                   )}
                 </div>
@@ -1565,10 +1598,11 @@ function PeopleDirectory({
               {managedEmployeeId && canManagePayroll && (
                 <div className="space-y-3 rounded-xl border p-3">
                   <div>
-                    <Label>Team membership & team role</Label>
+                    <Label>{tx("Team membership & team role")}</Label>
                     <p className="text-xs text-muted-foreground">
-                      Team role describes this person inside their teams. It is separate from the
-                      system access role below.
+                      {tx(
+                        "Team role describes this person inside their teams. It is separate from the system access role below.",
+                      )}
                     </p>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
@@ -1594,7 +1628,7 @@ function PeopleDirectory({
                       ))}
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Role in selected teams</Label>
+                      <Label>{tx("Role in selected teams")}</Label>
                       <Select
                         disabled={!canManageTeams}
                         value={editEmployeeTeamRole}
@@ -1604,16 +1638,16 @@ function PeopleDirectory({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="team_manager">Team manager</SelectItem>
-                          <SelectItem value="team_lead">Team lead</SelectItem>
-                          <SelectItem value="senior">Senior</SelectItem>
-                          <SelectItem value="member">Member</SelectItem>
-                          <SelectItem value="trainee">Trainee</SelectItem>
+                          <SelectItem value="team_manager">{tx("Team manager")}</SelectItem>
+                          <SelectItem value="team_lead">{tx("Team lead")}</SelectItem>
+                          <SelectItem value="senior">{tx("Senior")}</SelectItem>
+                          <SelectItem value="member">{tx("Member")}</SelectItem>
+                          <SelectItem value="trainee">{tx("Trainee")}</SelectItem>
                         </SelectContent>
                       </Select>
                       {!canManageTeams && (
                         <p className="text-xs text-muted-foreground">
-                          Team membership is read-only without Manage teams permission.
+                          {tx("Team membership is read-only without Manage teams permission.")}
                         </p>
                       )}
                     </div>
@@ -1624,9 +1658,11 @@ function PeopleDirectory({
               {managedEmployeeId && (
                 <div className="space-y-3 rounded-xl border p-3">
                   <div>
-                    <Label>Work schedule & overtime</Label>
+                    <Label>{tx("Work schedule & overtime")}</Label>
                     <p className="text-xs text-muted-foreground">
-                      Attendance, lateness, idle time, and overtime use this employee schedule.
+                      {tx(
+                        "Attendance, lateness, idle time, and overtime use this employee schedule.",
+                      )}
                     </p>
                   </div>
                   {managedWorkProfile.isLoading ? (
@@ -1635,22 +1671,22 @@ function PeopleDirectory({
                     <>
                       <div className="grid gap-3 sm:grid-cols-4">
                         <div className="space-y-1.5 sm:col-span-2">
-                          <Label>Timezone</Label>
+                          <Label>{tx("Timezone")}</Label>
                           <Select value={editTimezone} onValueChange={setEditTimezone}>
                             <SelectTrigger>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="Africa/Cairo">Africa/Cairo</SelectItem>
-                              <SelectItem value="Europe/London">Europe/London</SelectItem>
-                              <SelectItem value="UTC">UTC</SelectItem>
-                              <SelectItem value="Asia/Riyadh">Asia/Riyadh</SelectItem>
-                              <SelectItem value="Asia/Dubai">Asia/Dubai</SelectItem>
+                              <SelectItem value="Africa/Cairo">{tx("Africa/Cairo")}</SelectItem>
+                              <SelectItem value="Europe/London">{tx("Europe/London")}</SelectItem>
+                              <SelectItem value="UTC">{tx("UTC")}</SelectItem>
+                              <SelectItem value="Asia/Riyadh">{tx("Asia/Riyadh")}</SelectItem>
+                              <SelectItem value="Asia/Dubai">{tx("Asia/Dubai")}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="manage-shift-start">Shift starts</Label>
+                          <Label htmlFor="manage-shift-start">{tx("Shift starts")}</Label>
                           <Input
                             id="manage-shift-start"
                             type="time"
@@ -1661,7 +1697,7 @@ function PeopleDirectory({
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="manage-shift-end">Shift ends</Label>
+                          <Label htmlFor="manage-shift-end">{tx("Shift ends")}</Label>
                           <Input
                             id="manage-shift-end"
                             type="time"
@@ -1672,7 +1708,7 @@ function PeopleDirectory({
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="manage-late-grace">Late grace (min)</Label>
+                          <Label htmlFor="manage-late-grace">{tx("Late grace (min)")}</Label>
                           <Input
                             id="manage-late-grace"
                             type="number"
@@ -1687,7 +1723,7 @@ function PeopleDirectory({
                         {canManagePayroll && (
                           <div className="flex items-end">
                             <label className="flex min-h-10 w-full items-center justify-between rounded-md border px-3 text-sm font-semibold">
-                              Overtime eligible
+                              {tx("Overtime eligible")}
                               <Switch
                                 checked={editOvertimeEnabled}
                                 onCheckedChange={setEditOvertimeEnabled}
@@ -1697,7 +1733,9 @@ function PeopleDirectory({
                         )}
                         {canManagePayroll && (
                           <div className="space-y-1.5">
-                            <Label htmlFor="manage-overtime-multiplier">Overtime multiplier</Label>
+                            <Label htmlFor="manage-overtime-multiplier">
+                              {tx("Overtime multiplier")}
+                            </Label>
                             <Input
                               id="manage-overtime-multiplier"
                               type="number"
@@ -1715,7 +1753,7 @@ function PeopleDirectory({
                       </div>
                       <div className="space-y-2">
                         <p className="text-xs font-bold uppercase text-muted-foreground">
-                          Working days
+                          {tx("Working days")}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           {WORK_DAYS.map((day) => {
@@ -1734,7 +1772,7 @@ function PeopleDirectory({
                                   )
                                 }
                               >
-                                {day.label}
+                                {tx.label(day.label)}
                               </Button>
                             );
                           })}
@@ -1743,7 +1781,7 @@ function PeopleDirectory({
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-xs font-bold uppercase text-muted-foreground">
-                            Breaks
+                            {tx("Breaks")}
                           </p>
                           <Button
                             type="button"
@@ -1762,7 +1800,7 @@ function PeopleDirectory({
                               ])
                             }
                           >
-                            <Plus /> Add break
+                            <Plus /> {tx("Add break")}
                           </Button>
                         </div>
                         {editBreakRules.map((rule, index) => (
@@ -1775,7 +1813,7 @@ function PeopleDirectory({
                             )}
                           >
                             <div className="space-y-1">
-                              <Label>Break name</Label>
+                              <Label>{tx("Break name")}</Label>
                               <Input
                                 value={rule.name}
                                 onChange={(event) =>
@@ -1790,7 +1828,7 @@ function PeopleDirectory({
                               />
                             </div>
                             <div className="space-y-1">
-                              <Label>Starts</Label>
+                              <Label>{tx("Starts")}</Label>
                               <Input
                                 type="time"
                                 min={editShiftStart}
@@ -1818,7 +1856,7 @@ function PeopleDirectory({
                               />
                             </div>
                             <div className="space-y-1">
-                              <Label>Ends</Label>
+                              <Label>{tx("Ends")}</Label>
                               <Input
                                 type="time"
                                 min={rule.start_time?.slice(0, 5) || editShiftStart}
@@ -1849,7 +1887,7 @@ function PeopleDirectory({
                               />
                             </div>
                             <label className="flex h-10 items-center justify-between rounded-md border px-3 text-sm font-semibold">
-                              Paid
+                              {tx("Paid")}
                               <Switch
                                 checked={rule.paid}
                                 onCheckedChange={(paid) =>
@@ -1865,7 +1903,7 @@ function PeopleDirectory({
                               type="button"
                               size="icon"
                               variant="ghost"
-                              aria-label={`Remove ${rule.name}`}
+                              aria-label={tx("Remove {0}", rule.name)}
                               onClick={() =>
                                 setEditBreakRules((current) =>
                                   current.filter((_, itemIndex) => itemIndex !== index),
@@ -1895,14 +1933,14 @@ function PeopleDirectory({
               {managedEmployeeId && (
                 <div className="space-y-3 rounded-xl border p-3">
                   <div>
-                    <Label>Salary</Label>
+                    <Label>{tx("Salary")}</Label>
                     <p className="text-xs text-muted-foreground">
-                      Used by payroll previews and the monthly payroll sheet.
+                      {tx("Used by payroll previews and the monthly payroll sheet.")}
                     </p>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="space-y-1.5">
-                      <Label>Salary type</Label>
+                      <Label>{tx("Salary type")}</Label>
                       <Select
                         value={editSalaryType}
                         onValueChange={(value) => setEditSalaryType(value as "monthly" | "hourly")}
@@ -1911,14 +1949,14 @@ function PeopleDirectory({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="monthly">Monthly</SelectItem>
-                          <SelectItem value="hourly">Hourly</SelectItem>
+                          <SelectItem value="monthly">{tx("Monthly")}</SelectItem>
+                          <SelectItem value="hourly">{tx("Hourly")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     <div className="space-y-1.5">
                       <Label>
-                        {editSalaryType === "monthly" ? "Monthly salary" : "Hourly rate"}
+                        {editSalaryType === "monthly" ? tx("Monthly salary") : tx("Hourly rate")}
                       </Label>
                       <div className="flex gap-2">
                         <Input
@@ -1934,7 +1972,7 @@ function PeopleDirectory({
                           size="icon"
                           variant="outline"
                           onClick={() => setShowEditSalary((current) => !current)}
-                          aria-label={showEditSalary ? "Hide salary" : "Show salary"}
+                          aria-label={showEditSalary ? tx("Hide salary") : tx("Show salary")}
                         >
                           {showEditSalary ? (
                             <EyeOff className="h-4 w-4" />
@@ -1945,7 +1983,7 @@ function PeopleDirectory({
                       </div>
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Currency</Label>
+                      <Label>{tx("Currency")}</Label>
                       <Select
                         value={editSalaryCurrency}
                         onValueChange={(value) =>
@@ -1970,10 +2008,10 @@ function PeopleDirectory({
 
               <div className="rounded-xl border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label>Access scope</Label>
+                  <Label>{tx("Access scope")}</Label>
                   {editRole !== "team_owner" && (
                     <span className="rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-bold text-success">
-                      {editRole === "employee" ? "Own account" : "Whole company"}
+                      {editRole === "employee" ? tx("Own account") : tx("Whole company")}
                     </span>
                   )}
                 </div>
@@ -1982,11 +2020,13 @@ function PeopleDirectory({
                     <button
                       type="button"
                       disabled
-                      className="rounded-lg border border-[#e5185d] bg-[#fce3ec]/50 p-3 text-left text-sm"
+                      className="rounded-lg border border-[#e5185d] bg-[#fce3ec]/50 p-3 text-start text-sm"
                     >
-                      <span className="font-bold">Own account only</span>
+                      <span className="font-bold">{tx("Own account only")}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        Employees only see their own dashboard, timesheets, leave, and schedule.
+                        {tx(
+                          "Employees only see their own dashboard, timesheets, leave, and schedule.",
+                        )}
                       </span>
                     </button>
                   ) : editRole === "team_owner" ? (
@@ -1995,24 +2035,24 @@ function PeopleDirectory({
                       disabled={!canChangeRoles}
                       onClick={() => changeDataScope("assigned_teams")}
                       className={cn(
-                        "rounded-lg border p-3 text-left text-sm transition hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-45",
+                        "rounded-lg border p-3 text-start text-sm transition hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-45",
                         "border-[#e5185d] bg-[#fce3ec]/50",
                       )}
                     >
-                      <span className="font-bold">Assigned teams</span>
+                      <span className="font-bold">{tx("Assigned teams")}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        Team leads only see the teams assigned below.
+                        {tx("Team leads only see the teams assigned below.")}
                       </span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled
-                      className="rounded-lg border border-[#e5185d] bg-[#fce3ec]/50 p-3 text-left text-sm"
+                      className="rounded-lg border border-[#e5185d] bg-[#fce3ec]/50 p-3 text-start text-sm"
                     >
-                      <span className="font-bold">Whole company</span>
+                      <span className="font-bold">{tx("Whole company")}</span>
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        HR and General admin have company-wide visibility.
+                        {tx("HR and General admin have company-wide visibility.")}
                       </span>
                     </button>
                   )}
@@ -2021,7 +2061,7 @@ function PeopleDirectory({
 
               {editPermissionMode === "custom" && (
                 <div className="space-y-1.5 rounded-xl border p-3">
-                  <Label>Base role for this custom account</Label>
+                  <Label>{tx("Base role for this custom account")}</Label>
                   <Select
                     value={editRole}
                     onValueChange={(value) => changeBaseRole(value as EditableRole)}
@@ -2032,20 +2072,23 @@ function PeopleDirectory({
                     </SelectTrigger>
                     <SelectContent>
                       {allowedRoleOptions.includes("employee") && (
-                        <SelectItem value="employee">Employee</SelectItem>
+                        <SelectItem value="employee">{tx("Employee")}</SelectItem>
                       )}
                       {allowedRoleOptions.includes("team_owner") && (
-                        <SelectItem value="team_owner">Team lead</SelectItem>
+                        <SelectItem value="team_owner">{tx("Team lead")}</SelectItem>
                       )}
-                      {allowedRoleOptions.includes("hr") && <SelectItem value="hr">HR</SelectItem>}
+                      {allowedRoleOptions.includes("hr") && (
+                        <SelectItem value="hr">{tx("HR")}</SelectItem>
+                      )}
                       {allowedRoleOptions.includes("general_admin") && (
-                        <SelectItem value="general_admin">General admin</SelectItem>
+                        <SelectItem value="general_admin">{tx("General admin")}</SelectItem>
                       )}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Team lead is limited to selected teams. General admin and HR can be
-                    company-wide.
+                    {tx(
+                      "Team lead is limited to selected teams. General admin and HR can be company-wide.",
+                    )}
                   </p>
                 </div>
               )}
@@ -2072,10 +2115,11 @@ function PeopleDirectory({
 
               {!isProtectedOwner && editRole !== "employee" && (
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-sm dark:border-emerald-900 dark:bg-emerald-950/25">
-                  <Label>Employee tracking included</Label>
+                  <Label>{tx("Employee tracking included")}</Label>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    This role also uses the desktop app and has attendance, shift, breaks, idle
-                    time, overtime, and payroll records. Only the protected Super admin is excluded.
+                    {tx(
+                      "This role also uses the desktop app and has attendance, shift, breaks, idle time, overtime, and payroll records. Only the protected Super admin is excluded.",
+                    )}
                   </p>
                 </div>
               )}
@@ -2112,13 +2156,13 @@ function PeopleDirectory({
                   setEditUser(null);
                 }}
               >
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 type="submit"
                 disabled={updateMutation.isPending || editScheduleProblems.messages.length > 0}
               >
-                {updateMutation.isPending ? "Saving..." : "Save employee"}
+                {updateMutation.isPending ? tx("Saving...") : tx("Save employee")}
               </Button>
             </div>
           </form>
@@ -2143,13 +2187,17 @@ function PeopleDirectory({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {deleteTarget?.name} permanently?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {tx("Delete")} {deleteTarget?.name} {tx("permanently?")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Their email will become available again, but historical work records will be kept.
+              {tx(
+                "Their email will become available again, but historical work records will be kept.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               disabled={deleteMutation.isPending}
               onClick={() => {
@@ -2157,7 +2205,7 @@ function PeopleDirectory({
                 setDeleteTarget(null);
               }}
             >
-              Delete
+              {tx("Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2185,6 +2233,7 @@ function AddPersonWizard({
   canManagePayroll: boolean;
   onCreated: () => Promise<void>;
 }) {
+  const tx = useAdminText();
   const navigate = useNavigate();
   const [step, setStep] = useState<"type" | "form" | "work" | "review" | "invited">("type");
   const [kind, setKind] = useState<PersonKind>("employee");
@@ -2337,20 +2386,23 @@ function AddPersonWizard({
         setStep("invited");
         toast.success(
           result.invitation.emailQueued
-            ? `${kindLabel(result.kind)} invited`
-            : `${kindLabel(result.kind)} created, but the invitation email was not queued`,
+            ? tx("{0} invited", tx.label(kindLabel(result.kind)))
+            : tx(
+                "{0} created, but the invitation email was not queued",
+                tx.label(kindLabel(result.kind)),
+              ),
         );
       } else {
         toast.success(
           result.invitation.emailQueued
-            ? "Account created and invitation queued"
-            : "Account created, but the invitation email was not queued",
+            ? tx("Account created and invitation queued")
+            : tx("Account created, but the invitation email was not queued"),
         );
         close();
       }
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to create person"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to create person")),
   });
 
   const resendCreatedInvitationMutation = useMutation({
@@ -2359,11 +2411,13 @@ function AddPersonWizard({
       setCreatedInvitation(invitation);
       setInvitationEmailQueued(emailQueued);
       toast.success(
-        emailQueued ? "Invitation sent again" : "Invitation renewed, but email was not queued",
+        emailQueued
+          ? tx("Invitation sent again")
+          : tx("Invitation renewed, but email was not queued"),
       );
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to resend invitation"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to resend invitation")),
   });
 
   function submitForm(event: FormEvent) {
@@ -2371,11 +2425,11 @@ function AddPersonWizard({
     setNameTouched(true);
     setEmailTouched(true);
     if (!identityIsValid) {
-      toast.error("Enter the employee name and a valid work email.");
+      toast.error(tx("Enter the employee name and a valid work email."));
       return;
     }
     if (existingPerson) {
-      toast.error(existingPersonMessage ?? "A person with this email already exists.");
+      toast.error(existingPersonMessage ?? tx("A person with this email already exists."));
       return;
     }
     setStep("work");
@@ -2536,13 +2590,31 @@ function AddPersonWizard({
   const displayedLeaveDays = currentYearLeaveCredit?.days ?? annualLeaveDays;
   const leaveCreditHelp = currentYearLeaveCredit
     ? currentYearLeaveCredit.creditType === "not_eligible"
-      ? `No annual leave credit for ${currentYearLeaveCredit.year}. Eligible after 6 months on ${currentYearLeaveCredit.eligibleAt}.`
+      ? tx(
+          "No annual leave credit for {0}. Eligible after 6 months on {1}.",
+          currentYearLeaveCredit.year,
+          currentYearLeaveCredit.eligibleAt,
+        )
       : currentYearLeaveCredit.creditType === "full"
         ? currentYearLeaveCredit.hasTenYearsService
-          ? `Full ${currentYearLeaveCredit.effectiveAnnualDays}-day entitlement for ${currentYearLeaveCredit.year} after 10 completed years of service.`
-          : `Full ${currentYearLeaveCredit.effectiveAnnualDays}-day entitlement for ${currentYearLeaveCredit.year}. Eligible since ${currentYearLeaveCredit.eligibleAt}.`
-        : `First-year entitlement for ${currentYearLeaveCredit.year}: ${currentYearLeaveCredit.days} days after 6 months of service. Eligible on ${currentYearLeaveCredit.eligibleAt}.`
-    : `Default: ${annualLeaveDays} days per full calendar year.`;
+          ? tx(
+              "Full {0}-day entitlement for {1} after 10 completed years of service.",
+              currentYearLeaveCredit.effectiveAnnualDays,
+              currentYearLeaveCredit.year,
+            )
+          : tx(
+              "Full {0}-day entitlement for {1}. Eligible since {2}.",
+              currentYearLeaveCredit.effectiveAnnualDays,
+              currentYearLeaveCredit.year,
+              currentYearLeaveCredit.eligibleAt,
+            )
+        : tx(
+            "First-year entitlement for {0}: {1} days after 6 months of service. Eligible on {2}.",
+            currentYearLeaveCredit.year,
+            currentYearLeaveCredit.days,
+            currentYearLeaveCredit.eligibleAt,
+          )
+    : tx("Default: {0} days per full calendar year.", annualLeaveDays);
   const shiftMinutes = Math.max(
     0,
     Math.round(
@@ -2562,33 +2634,37 @@ function AddPersonWizard({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {step === "type" && "Add a person"}
-            {step === "form" && `New ${kindLabel(kind).toLowerCase()}`}
-            {step === "work" && "Work, breaks and salary"}
-            {step === "review" && "Review and send invitation"}
-            {step === "invited" && "Invitation sent"}
+            {step === "type" && tx("Add a person")}
+            {step === "form" && tx("New {0}", tx.label(kindLabel(kind).toLowerCase()))}
+            {step === "work" && tx("Work, breaks and salary")}
+            {step === "review" && tx("Review and send invitation")}
+            {step === "invited" && tx("Invitation sent")}
           </DialogTitle>
         </DialogHeader>
 
         {step === "type" && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Pick what you are adding. This decides how they sign in.
+              {tx("Pick what you are adding. This decides how they sign in.")}
             </p>
             <TypeOption
               active={kind === "employee"}
               onClick={() => setKind("employee")}
               icon={UserCircle}
-              title="Employee"
-              subtitle="Tracked worker. Receives an email invitation to choose a password, then signs in to the desktop app with that email."
+              title={tx("Employee")}
+              subtitle={tx(
+                "Tracked worker. Receives an email invitation to choose a password, then signs in to the desktop app with that email.",
+              )}
             />
             {canCreateTeamLeader && (
               <TypeOption
                 active={kind === "team_owner"}
                 onClick={() => setKind("team_owner")}
                 icon={UserPlus}
-                title="Team leader"
-                subtitle="Tracked employee with a shift, breaks, attendance and desktop app, plus access to manage assigned teams."
+                title={tx("Team leader")}
+                subtitle={tx(
+                  "Tracked employee with a shift, breaks, attendance and desktop app, plus access to manage assigned teams.",
+                )}
               />
             )}
             {canCreateGeneralAdmin && (
@@ -2596,8 +2672,10 @@ function AddPersonWizard({
                 active={kind === "general_admin"}
                 onClick={() => setKind("general_admin")}
                 icon={ShieldCheck}
-                title="General admin"
-                subtitle="Tracked employee with the desktop app and attendance, plus company-wide administrative access."
+                title={tx("General admin")}
+                subtitle={tx(
+                  "Tracked employee with the desktop app and attendance, plus company-wide administrative access.",
+                )}
               />
             )}
             {canCreateHr && (
@@ -2605,15 +2683,17 @@ function AddPersonWizard({
                 active={kind === "hr"}
                 onClick={() => setKind("hr")}
                 icon={KeyRound}
-                title="HR"
-                subtitle="Tracked employee with the desktop app and attendance, plus HR, schedules and payroll access."
+                title={tx("HR")}
+                subtitle={tx(
+                  "Tracked employee with the desktop app and attendance, plus HR, schedules and payroll access.",
+                )}
               />
             )}
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={close}>
-                Cancel
+                {tx("Cancel")}
               </Button>
-              <Button onClick={() => setStep("form")}>Continue</Button>
+              <Button onClick={() => setStep("form")}>{tx("Continue")}</Button>
             </div>
           </div>
         )}
@@ -2622,7 +2702,7 @@ function AddPersonWizard({
           <form onSubmit={submitForm} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="person-name">Name *</Label>
+                <Label htmlFor="person-name">{tx("Name *")}</Label>
                 <Input
                   id="person-name"
                   value={name}
@@ -2636,12 +2716,12 @@ function AddPersonWizard({
                 />
                 {nameTouched && !normalizedName && (
                   <p id="person-name-error" className="text-xs font-medium text-destructive">
-                    Name is required.
+                    {tx("Name is required.")}
                   </p>
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="person-email">Work email *</Label>
+                <Label htmlFor="person-email">{tx("Work email *")}</Label>
                 <Input
                   id="person-email"
                   type="email"
@@ -2656,7 +2736,7 @@ function AddPersonWizard({
                 />
                 {emailTouched && !emailIsValid && (
                   <p id="person-email-error" className="text-xs font-medium text-destructive">
-                    Enter a valid work email.
+                    {tx("Enter a valid work email.")}
                   </p>
                 )}
                 {existingPersonMessage && (
@@ -2666,32 +2746,34 @@ function AddPersonWizard({
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="person-job-title">Job title</Label>
+                <Label htmlFor="person-job-title">{tx("Job title")}</Label>
                 <Input
                   id="person-job-title"
                   value={jobTitle}
                   onChange={(event) => setJobTitle(event.target.value)}
                   placeholder={
                     kind === "employee"
-                      ? "e.g. AI Engineer"
+                      ? tx("e.g. AI Engineer")
                       : kind === "team_owner"
-                        ? "e.g. AI team lead"
+                        ? tx("e.g. AI team lead")
                         : kind === "hr"
-                          ? "e.g. HR Manager"
-                          : "e.g. Operations Manager"
+                          ? tx("e.g. HR Manager")
+                          : tx("e.g. Operations Manager")
                   }
                 />
               </div>
               {kind === "employee" && (
                 <p className="self-end rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
-                  We will email a secure, expiring link so the employee can choose their own
-                  password. You will not need to create or share a password.
+                  {tx(
+                    "We will email a secure, expiring link so the employee can choose their own password. You will not need to create or share a password.",
+                  )}
                 </p>
               )}
               {kind !== "employee" && (
                 <p className="self-end rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
-                  A secure temporary password will be generated and included in the invitation
-                  email.
+                  {tx(
+                    "A secure temporary password will be generated and included in the invitation email.",
+                  )}
                 </p>
               )}
             </div>
@@ -2709,18 +2791,18 @@ function AddPersonWizard({
             )}
             {kind === "employee" && teamIds.length === 0 && (
               <p className="text-xs text-destructive">
-                Choose at least one team. Every employee needs a team before tracking work.
+                {tx("Choose at least one team. Every employee needs a team before tracking work.")}
               </p>
             )}
 
             <div className="flex justify-between gap-2 pt-1">
               <Button type="button" variant="ghost" onClick={() => setStep("type")}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back
+                {tx("Back")}
               </Button>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" onClick={close}>
-                  Cancel
+                  {tx("Cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -2733,9 +2815,9 @@ function AddPersonWizard({
                 >
                   {createMutation.isPending
                     ? kind === "employee"
-                      ? "Sending..."
-                      : "Creating..."
-                    : "Next"}
+                      ? tx("Sending...")
+                      : tx("Creating...")
+                    : tx("Next")}
                 </Button>
               </div>
             </div>
@@ -2746,7 +2828,7 @@ function AddPersonWizard({
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Employment start date</Label>
+                <Label>{tx("Employment start date")}</Label>
                 <DateInput
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
@@ -2754,7 +2836,7 @@ function AddPersonWizard({
                 />
               </div>
               <div>
-                <Label>Annual leave entitlement</Label>
+                <Label>{tx("Annual leave entitlement")}</Label>
                 <Input
                   type="number"
                   min={0}
@@ -2766,7 +2848,7 @@ function AddPersonWizard({
                 <p className="mt-1 text-xs text-muted-foreground">{leaveCreditHelp}</p>
               </div>
               <div>
-                <Label>Shift starts</Label>
+                <Label>{tx("Shift starts")}</Label>
                 <Select value={shiftStart} onValueChange={setShiftStart}>
                   <SelectTrigger>
                     <SelectValue />
@@ -2774,14 +2856,14 @@ function AddPersonWizard({
                   <SelectContent className="max-h-72">
                     {shiftTimeOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {tx.label(option.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label>Shift ends</Label>
+                <Label>{tx("Shift ends")}</Label>
                 <Select value={shiftEnd} onValueChange={setShiftEnd}>
                   <SelectTrigger>
                     <SelectValue />
@@ -2789,7 +2871,7 @@ function AddPersonWizard({
                   <SelectContent className="max-h-72">
                     {shiftTimeOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {tx.label(option.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -2797,7 +2879,7 @@ function AddPersonWizard({
               </div>
             </div>
             <div>
-              <Label>Weekly days off</Label>
+              <Label>{tx("Weekly days off")}</Label>
               <div className="mt-2 flex flex-wrap gap-2">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, day) => (
                   <label
@@ -2814,14 +2896,14 @@ function AddPersonWizard({
                         )
                       }
                     />
-                    {label}
+                    {tx.label(label)}
                   </label>
                 ))}
               </div>
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label>Breaks (must be inside the shift)</Label>
+                <Label>{tx("Breaks (must be inside the shift)")}</Label>
                 <Button
                   type="button"
                   size="sm"
@@ -2830,7 +2912,7 @@ function AddPersonWizard({
                   disabled={!breaksReady}
                 >
                   <Plus className="mr-1 h-4 w-4" />
-                  Add break
+                  {tx("Add break")}
                 </Button>
               </div>
               {!breaksReady && <BreakDefaultsStatus {...defaults} />}
@@ -2859,7 +2941,7 @@ function AddPersonWizard({
                     <SelectContent className="max-h-72">
                       {breakStartOptions.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
-                          {option.label}
+                          {tx.label(option.label)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -2878,7 +2960,7 @@ function AddPersonWizard({
                         )
                         .map((option) => (
                           <SelectItem key={option.value} value={option.value}>
-                            {option.label}
+                            {tx.label(option.label)}
                           </SelectItem>
                         ))}
                     </SelectContent>
@@ -2892,7 +2974,7 @@ function AddPersonWizard({
                         )
                       }
                     />
-                    Paid
+                    {tx("Paid")}
                   </label>
                   <Button
                     type="button"
@@ -2913,7 +2995,7 @@ function AddPersonWizard({
               }
             >
               <div>
-                <Label>Salary type</Label>
+                <Label>{tx("Salary type")}</Label>
                 <Select
                   value={salaryType}
                   onValueChange={(value) => setSalaryType(value as typeof salaryType)}
@@ -2922,13 +3004,13 @@ function AddPersonWizard({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="monthly">Monthly</SelectItem>
-                    <SelectItem value="hourly">Hourly</SelectItem>
+                    <SelectItem value="monthly">{tx("Monthly")}</SelectItem>
+                    <SelectItem value="hourly">{tx("Hourly")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label>Monthly salary</Label>
+                <Label>{tx("Monthly salary")}</Label>
                 <Input
                   type={showSalary ? "number" : "password"}
                   min={0}
@@ -2949,7 +3031,7 @@ function AddPersonWizard({
                 />
               </div>
               <div>
-                <Label>Hourly rate</Label>
+                <Label>{tx("Hourly rate")}</Label>
                 <Input
                   type={showSalary ? "number" : "password"}
                   min={0}
@@ -2974,7 +3056,7 @@ function AddPersonWizard({
                 />
               </div>
               <div>
-                <Label>Currency</Label>
+                <Label>{tx("Currency")}</Label>
                 <Select value={salaryCurrency} onValueChange={setSalaryCurrency}>
                   <SelectTrigger>
                     <SelectValue />
@@ -2994,26 +3076,28 @@ function AddPersonWizard({
                   size="icon"
                   variant="outline"
                   onClick={() => setShowSalary((current) => !current)}
-                  aria-label={showSalary ? "Hide salary" : "Show salary"}
+                  aria-label={showSalary ? tx("Hide salary") : tx("Show salary")}
                 >
                   {showSalary ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>
               </div>
             </div>
             <p className={canManagePayroll ? "text-xs text-muted-foreground" : "hidden"}>
-              Calculated using 30 paid calendar days × shift hours ={" "}
-              {estimatedMonthlyHours.toFixed(2)} paid hours/month. Weekly days off and scheduled
-              breaks are paid and included.
+              {tx("Calculated using 30 paid calendar days × shift hours =")}{" "}
+              {estimatedMonthlyHours.toFixed(2)}{" "}
+              {tx("paid hours/month. Weekly days off and scheduled breaks are paid and included.")}
             </p>
             <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-              Time outside {formatTimeOfDay(shiftStart)}–{formatTimeOfDay(shiftEnd)} is categorized
-              as overtime, paid at the normal hourly rate, and requires approval each time. Breaks
-              are part of the shift hours and are never counted as idle.
+              {tx("Time outside")} {tx.time(formatTimeOfDay(shiftStart))}–
+              {tx.time(formatTimeOfDay(shiftEnd))}{" "}
+              {tx(
+                "is categorized as overtime, paid at the normal hourly rate, and requires approval each time. Breaks are part of the shift hours and are never counted as idle.",
+              )}
             </p>
             <div className="flex justify-between">
               <Button variant="ghost" onClick={() => setStep("form")}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back
+                {tx("Back")}
               </Button>
               <Button
                 disabled={
@@ -3029,7 +3113,7 @@ function AddPersonWizard({
                 }
                 onClick={() => setStep("review")}
               >
-                Review
+                {tx("Review")}
               </Button>
             </div>
           </div>
@@ -3039,50 +3123,50 @@ function AddPersonWizard({
           <div className="space-y-4">
             <div className="grid gap-3 rounded-xl border bg-muted/25 p-4 sm:grid-cols-2 [&>*]:min-w-0 [&_p]:break-words">
               <div>
-                <span className="text-xs text-muted-foreground">Name</span>
+                <span className="text-xs text-muted-foreground">{tx("Name")}</span>
                 <p className="font-bold">{name}</p>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Email</span>
+                <span className="text-xs text-muted-foreground">{tx("Email")}</span>
                 <p className="font-bold">{email}</p>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Role</span>
-                <p className="font-bold">{kindLabel(kind)}</p>
+                <span className="text-xs text-muted-foreground">{tx("Role")}</span>
+                <p className="font-bold">{tx.label(kindLabel(kind))}</p>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Teams</span>
+                <span className="text-xs text-muted-foreground">{tx("Teams")}</span>
                 <p className="font-bold">
                   {teams
                     .filter((team) => teamIds.includes(team.id))
                     .map((team) => team.name)
-                    .join(", ") || "Company-wide"}
+                    .join(", ") || tx("Company-wide")}
                 </p>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Start / annual leave</span>
+                <span className="text-xs text-muted-foreground">{tx("Start / annual leave")}</span>
                 <p className="font-bold">
-                  {startDate} · {displayedLeaveDays} days
+                  {startDate} · {displayedLeaveDays} {tx("days")}
                 </p>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Shift</span>
+                <span className="text-xs text-muted-foreground">{tx("Shift")}</span>
                 <p className="font-bold">
-                  {formatTimeOfDay(shiftStart)}–{formatTimeOfDay(shiftEnd)}
+                  {tx.time(formatTimeOfDay(shiftStart))}–{tx.time(formatTimeOfDay(shiftEnd))}
                 </p>
               </div>
               {canManagePayroll && (
                 <div>
-                  <span className="text-xs text-muted-foreground">Salary</span>
+                  <span className="text-xs text-muted-foreground">{tx("Salary")}</span>
                   <p className="font-bold">
                     {showSalary
-                      ? `${salaryAmount} ${salaryCurrency} · ${salaryType}`
+                      ? `${salaryAmount} ${salaryCurrency} · ${tx.label(salaryType)}`
                       : `•••••• ${salaryCurrency}`}
                   </p>
                 </div>
               )}
               <div>
-                <span className="text-xs text-muted-foreground">Breaks</span>
+                <span className="text-xs text-muted-foreground">{tx("Breaks")}</span>
                 {!breaksReady && <BreakDefaultsStatus {...defaults} />}
                 <p className="font-bold">
                   {breaks
@@ -3096,18 +3180,20 @@ function AddPersonWizard({
             </div>
             <p className="text-sm text-muted-foreground">
               {existingPersonMessage ??
-                "No account or invitation has been created yet. Confirm to save this profile and send the invitation."}
+                tx(
+                  "No account or invitation has been created yet. Confirm to save this profile and send the invitation.",
+                )}
             </p>
             <div className="flex justify-between">
               <Button variant="ghost" onClick={() => setStep("work")}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back
+                {tx("Back")}
               </Button>
               <Button
                 disabled={!breaksReady || createMutation.isPending || Boolean(existingPerson)}
                 onClick={() => createMutation.mutate()}
               >
-                {createMutation.isPending ? "Creating..." : "Confirm & send invitation"}
+                {createMutation.isPending ? tx("Creating...") : tx("Confirm & send invitation")}
               </Button>
             </div>
           </div>
@@ -3123,13 +3209,16 @@ function AddPersonWizard({
               </div>
               <p className="mt-2 text-muted-foreground">
                 {invitationEmailQueued
-                  ? `We sent ${createdEmployee.email} a secure link to choose a password.`
-                  : `The account is ready, but the email to ${createdEmployee.email} was not queued. Try sending it again.`}
+                  ? tx("We sent {0} a secure link to choose a password.", createdEmployee.email)
+                  : tx(
+                      "The account is ready, but the email to {0} was not queued. Try sending it again.",
+                      createdEmployee.email,
+                    )}
               </p>
               {createdInvitation && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-muted-foreground">
-                    Link expires {formatDateTime(createdInvitation.expiresAt)}.
+                    {tx("Link expires")} {tx.time(formatDateTime(createdInvitation.expiresAt))}.
                   </span>
                   <Button
                     type="button"
@@ -3139,7 +3228,9 @@ function AddPersonWizard({
                     onClick={() => resendCreatedInvitationMutation.mutate()}
                   >
                     <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                    {resendCreatedInvitationMutation.isPending ? "Sending..." : "Resend invitation"}
+                    {resendCreatedInvitationMutation.isPending
+                      ? tx("Sending...")
+                      : tx("Resend invitation")}
                   </Button>
                 </div>
               )}
@@ -3156,9 +3247,9 @@ function AddPersonWizard({
                   })
                 }
               >
-                Open full profile
+                {tx("Open full profile")}
               </Button>
-              <Button onClick={close}>Done</Button>
+              <Button onClick={close}>{tx("Done")}</Button>
             </div>
           </div>
         )}
@@ -3185,7 +3276,7 @@ function TypeOption({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
+        "flex w-full items-start gap-3 rounded-md border p-3 text-start transition-colors",
         active
           ? "border-primary bg-primary/5 ring-1 ring-primary"
           : "border-border hover:bg-accent/50",
@@ -3365,6 +3456,7 @@ function RoleAccessSummary({
   showFull: boolean;
   onToggleFull: () => void;
 }) {
+  const tx = useAdminText();
   const cards = accessCardsForRole(role);
   const isCompanyWide = role === "hr" || role === "general_admin";
 
@@ -3373,23 +3465,23 @@ function RoleAccessSummary({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Label>What this role can access</Label>
+            <Label>{tx("What this role can access")}</Label>
             <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-extrabold text-primary">
-              {roleLabel(role)}
-              {mode === "custom" ? " · custom" : ""}
+              {tx.label(roleLabel(role))}
+              {mode === "custom" ? " " + tx("· custom") : ""}
             </span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {role === "employee"
-              ? "This role only sees their own account after saving."
+              ? tx("This role only sees their own account after saving.")
               : isCompanyWide
-                ? "This role has company-wide visibility after saving."
-                : "This role only sees assigned teams after saving."}
+                ? tx("This role has company-wide visibility after saving.")
+                : tx("This role only sees assigned teams after saving.")}
           </p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onToggleFull}>
           <Eye className="mr-1.5 h-3.5 w-3.5" />
-          {showFull ? "Hide full permissions" : "View full permissions"}
+          {showFull ? tx("Hide full permissions") : tx("View full permissions")}
         </Button>
       </div>
 
@@ -3400,14 +3492,15 @@ function RoleAccessSummary({
       </div>
       <p className="mt-2 text-[11px] text-muted-foreground">
         {role === "employee"
-          ? "Employee access uses the employee portal and desktop app, not the admin dashboard."
-          : `${permissionCount} permission signals included in this preset.`}
+          ? tx("Employee access uses the employee portal and desktop app, not the admin dashboard.")
+          : tx("{0} permission signals included in this preset.", permissionCount)}
       </p>
     </div>
   );
 }
 
 function RoleAccessCard({ card }: { card: AccessCard }) {
+  const tx = useAdminText();
   const Icon = card.icon;
   return (
     <div className="rounded-lg border bg-card/80 p-3">
@@ -3417,12 +3510,14 @@ function RoleAccessCard({ card }: { card: AccessCard }) {
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-extrabold text-foreground">{card.title}</p>
+            <p className="text-sm font-extrabold text-foreground">{tx.label(card.title)}</p>
             <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-              {card.count}
+              {tx.label(card.count)}
             </span>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{card.description}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {tx.label(card.description)}
+          </p>
         </div>
       </div>
     </div>
@@ -3440,6 +3535,7 @@ function PermissionChecklist({
   disabled?: boolean;
   onToggle: (key: string, checked: boolean) => void;
 }) {
+  const tx = useAdminText();
   const grouped = permissions.reduce<Record<string, PermissionDefinition[]>>((acc, permission) => {
     acc[permission.group] = [...(acc[permission.group] ?? []), permission];
     return acc;
@@ -3449,13 +3545,13 @@ function PermissionChecklist({
     <div className="space-y-3 rounded-xl border p-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Label>Custom permissions</Label>
+          <Label>{tx("Custom permissions")}</Label>
           <p className="text-xs text-muted-foreground">
-            Turn on only the actions this person should be able to use.
+            {tx("Turn on only the actions this person should be able to use.")}
           </p>
         </div>
         <span className="text-[11px] font-bold text-muted-foreground">
-          {selected.length} selected
+          {selected.length} {tx("selected")}
         </span>
       </div>
       <div className="grid gap-2 md:grid-cols-2">
@@ -3473,9 +3569,9 @@ function PermissionChecklist({
                     onCheckedChange={(checked) => onToggle(permission.key, checked === true)}
                   />
                   <span>
-                    <span className="block font-semibold">{permission.label}</span>
+                    <span className="block font-semibold">{tx.label(permission.label)}</span>
                     <span className="line-clamp-2 block text-xs text-muted-foreground">
-                      {permission.description}
+                      {tx.label(permission.description)}
                     </span>
                   </span>
                 </label>
@@ -3499,6 +3595,7 @@ function PermissionPreview({
   permissions: PermissionDefinition[];
   selectedKeys: string[];
 }) {
+  const tx = useAdminText();
   const selected = new Set(selectedKeys);
   const grouped = permissions.reduce<Record<string, PermissionDefinition[]>>((acc, permission) => {
     if (!selected.has(permission.key)) return acc;
@@ -3512,25 +3609,25 @@ function PermissionPreview({
     <div className="rounded-xl border bg-muted/20 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Label>Full permission details</Label>
+          <Label>{tx("Full permission details")}</Label>
           <p className="mt-1 text-xs text-muted-foreground">
-            Current selection for{" "}
+            {tx("Current selection for")}{" "}
             <span className="font-bold text-foreground">
-              {roleLabel(role)}
-              {mode === "custom" ? " · custom" : ""}
+              {tx.label(roleLabel(role))}
+              {mode === "custom" ? " " + tx("· custom") : ""}
             </span>
-            . This is what this person can access after saving.
+            {tx(". This is what this person can access after saving.")}
           </p>
         </div>
         {role === "team_owner" && !hasPayroll && (
           <span className="rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-bold text-success">
-            Payroll hidden
+            {tx("Payroll hidden")}
           </span>
         )}
       </div>
 
       {groupEntries.length === 0 ? (
-        <p className="mt-3 text-xs text-muted-foreground">No permissions selected.</p>
+        <p className="mt-3 text-xs text-muted-foreground">{tx("No permissions selected.")}</p>
       ) : (
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {groupEntries.map(([group, items]) => (
@@ -3545,7 +3642,7 @@ function PermissionPreview({
                     key={permission.key}
                     className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground"
                   >
-                    {permission.label}
+                    {tx.label(permission.label)}
                   </span>
                 ))}
                 {items.length > 3 && (
@@ -3571,16 +3668,19 @@ function TeamAccessSelector({
   teamIds: string[];
   onToggle: (teamId: string, checked: boolean) => void;
 }) {
+  const tx = useAdminText();
   return (
     <div className="space-y-2 rounded-md border border-border p-3">
       <div>
-        <Label>Teams</Label>
+        <Label>{tx("Teams")}</Label>
         <p className="text-xs text-muted-foreground">
-          Choose where this person belongs or has management access.
+          {tx("Choose where this person belongs or has management access.")}
         </p>
       </div>
       {teams.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Create a team before adding this person.</p>
+        <p className="text-sm text-muted-foreground">
+          {tx("Create a team before adding this person.")}
+        </p>
       ) : (
         <div className="grid gap-2 sm:grid-cols-2">
           {teams.map((team) => (
@@ -3596,6 +3696,10 @@ function TeamAccessSelector({
       )}
     </div>
   );
+}
+
+function adminJobTitle(user: User) {
+  return user.jobTitle && user.jobTitle !== "Management" ? user.jobTitle : "";
 }
 
 function kindLabel(kind: PersonKind): string {

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
@@ -38,6 +39,7 @@ export function TestPeopleTab({
   isHr: boolean;
   ownDevice: boolean;
 }) {
+  const tx = useAdminText();
   const [personType, setPersonType] = useState(ALL);
   const [teamId, setTeamId] = useState(ALL);
   const [status, setStatus] = useState(ALL);
@@ -76,7 +78,7 @@ export function TestPeopleTab({
   const exportCsv = () =>
     exporter.mutate(filters, {
       onSuccess: (blob) => downloadBlob(blob, exportFileName(code)),
-      onError: (error) => toast.error(errorMessage(error, "Couldn't export the results.")),
+      onError: (error) => toast.error(errorMessage(error, tx("Couldn't export the results."))),
     });
 
   return (
@@ -98,11 +100,11 @@ export function TestPeopleTab({
       <Card className="p-4">
         <div className="pa-filters">
           <label>
-            Search
+            {tx("Search")}
             <Input
               className="w-44"
-              placeholder="Name"
-              aria-label="Search by name"
+              placeholder={tx("Name")}
+              aria-label={tx("Search by name")}
               value={searchText}
               onChange={(event) => {
                 setSearchText(event.target.value);
@@ -111,26 +113,28 @@ export function TestPeopleTab({
             />
           </label>
           <label>
-            Type
+            {tx("Type")}
             <Select value={personType} onValueChange={change(setPersonType)}>
-              <SelectTrigger aria-label="Type" className="w-32">
+              <SelectTrigger aria-label={tx("Type")} className="w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>Everyone</SelectItem>
-                <SelectItem value="employee">Employees</SelectItem>
-                <SelectItem value="candidate">Candidates</SelectItem>
+                <SelectItem value={ALL}>{tx("Everyone")}</SelectItem>
+                <SelectItem value="employee">{tx("Employees")}</SelectItem>
+                <SelectItem value="candidate">{tx("Candidates")}</SelectItem>
               </SelectContent>
             </Select>
           </label>
           <label>
-            Team
+            {tx("Team")}
             <Select value={teamId} onValueChange={change(setTeamId)}>
-              <SelectTrigger aria-label="Team" className="w-40">
-                <SelectValue placeholder={teams.isPending ? "Loading teams…" : "All teams"} />
+              <SelectTrigger aria-label={tx("Team")} className="w-40">
+                <SelectValue
+                  placeholder={teams.isPending ? tx("Loading teams…") : tx("All teams")}
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All teams</SelectItem>
+                <SelectItem value={ALL}>{tx("All teams")}</SelectItem>
                 {(teams.data ?? []).map((team) => (
                   <SelectItem key={team.id} value={team.id}>
                     {team.name}
@@ -140,27 +144,27 @@ export function TestPeopleTab({
             </Select>
           </label>
           <label>
-            Status
+            {tx("Status")}
             <Select value={status} onValueChange={change(setStatus)}>
-              <SelectTrigger aria-label="Status" className="w-48">
+              <SelectTrigger aria-label={tx("Status")} className="w-48">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>Any status</SelectItem>
+                <SelectItem value={ALL}>{tx("Any status")}</SelectItem>
                 {(Object.keys(PERSON_STATUS) as PersonAssessmentStatus[]).map((key) => (
                   <SelectItem key={key} value={key}>
-                    {PERSON_STATUS[key].label}
+                    {tx.label(PERSON_STATUS[key].label)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </label>
           <fieldset className="pa-range">
-            <legend>Taken between</legend>
+            <legend>{tx("Taken between")}</legend>
             <Input
               type="date"
               className="w-36"
-              aria-label="Taken from"
+              aria-label={tx("Taken from")}
               value={from}
               max={to || undefined}
               onChange={(event) => change(setFrom)(event.target.value)}
@@ -169,7 +173,7 @@ export function TestPeopleTab({
             <Input
               type="date"
               className="w-36"
-              aria-label="Taken to"
+              aria-label={tx("Taken to")}
               value={to}
               min={from || undefined}
               onChange={(event) => change(setTo)(event.target.value)}
@@ -177,18 +181,18 @@ export function TestPeopleTab({
           </fieldset>
           {filtered ? (
             <Button variant="ghost" size="sm" onClick={clear}>
-              Clear filters
+              {tx("Clear filters")}
             </Button>
           ) : null}
           {isHr ? (
             <Button
               variant="outline"
-              className="ml-auto"
+              className="ms-auto"
               loading={exporter.isPending}
               disabled={!people.data || people.data.meta.total === 0}
               onClick={exportCsv}
             >
-              <Download className="h-4 w-4" /> Export CSV
+              <Download className="h-4 w-4" /> {tx("Export CSV")}
             </Button>
           ) : null}
         </div>
@@ -196,12 +200,12 @@ export function TestPeopleTab({
 
       {people.isPending ? (
         <p role="status" className="py-6 text-sm text-muted-foreground">
-          Loading who took this test…
+          {tx("Loading who took this test…")}
         </p>
       ) : people.isError && !people.data ? (
         <ErrorNote
           error={people.error}
-          subject="who took this test"
+          subject={tx("who took this test")}
           retry={() => void people.refetch()}
         />
       ) : people.data ? (
@@ -210,7 +214,7 @@ export function TestPeopleTab({
             <div className="p-3">
               <ErrorNote
                 error={people.error}
-                subject="who took this test"
+                subject={tx("who took this test")}
                 retry={() => void people.refetch()}
                 stale
               />
@@ -218,20 +222,25 @@ export function TestPeopleTab({
           ) : null}
           {people.data.data.truncated ? (
             <p className="px-4 pt-3 text-xs text-muted-foreground" role="note">
-              This test has more people than one view can count. Narrow the filters to see exact
-              totals.
+              {tx(
+                "This test has more people than one view can count. Narrow the filters to see exact totals.",
+              )}
             </p>
           ) : null}
           {people.data.data.rows.length === 0 ? (
             <div className="p-4">
-              <Empty title={filtered ? "No one matches these filters" : "No one has this test yet"}>
+              <Empty
+                title={
+                  filtered ? tx("No one matches these filters") : tx("No one has this test yet")
+                }
+              >
                 {filtered
-                  ? "Change or clear the filters."
+                  ? tx("Change or clear the filters.")
                   : !isHr && ownDevice
-                    ? "Answers to own-device papers are shown to HR only."
+                    ? tx("Answers to own-device papers are shown to HR only.")
                     : isHr
-                      ? "Give it to people under Audience and delivery, or from Assignments."
-                      : "No one in your teams has requested or been given it."}
+                      ? tx("Give it to people under Audience and delivery, or from Assignments.")
+                      : tx("No one in your teams has requested or been given it.")}
               </Empty>
             </div>
           ) : (
@@ -239,7 +248,7 @@ export function TestPeopleTab({
               <PersonAssessmentsTable
                 rows={people.data.data.rows}
                 mode="test"
-                caption={`People who were given ${code}`}
+                caption={tx("People who were given {0}", code)}
               />
               <div className="px-2 pb-2">
                 <Pager meta={people.data.meta} onPage={setPage} />
@@ -248,8 +257,9 @@ export function TestPeopleTab({
           )}
           {!isHr ? (
             <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              You see people in your teams only: employees whose request was made in your team and
-              candidates who applied to it. Scores only; correct answers stay with HR.
+              {tx(
+                "You see people in your teams only: employees whose request was made in your team and candidates who applied to it. Scores only; correct answers stay with HR.",
+              )}
             </p>
           ) : null}
         </Card>

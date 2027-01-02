@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
@@ -90,6 +91,7 @@ export function EditDetailsDialog({
   actions: Actions;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const [form, setForm] = useState<CandidateForm>(() => formFromDetail(detail));
   const [tried, setTried] = useState(false);
   const problems = formProblems(form);
@@ -100,7 +102,7 @@ export function EditDetailsDialog({
     if (!body) return close();
     actions.update.mutate(body, {
       onSuccess: () => {
-        toast.success("Details saved.");
+        toast.success(tx("Details saved."));
         close();
       },
     });
@@ -108,17 +110,17 @@ export function EditDetailsDialog({
   return (
     <Shell
       wide
-      title={`Edit ${detail.name}`}
-      description="The team applied to decides which leader sees his results."
+      title={tx("Edit {0}", detail.name)}
+      description={tx("The team applied to decides which leader sees his results.")}
       close={close}
       busy={actions.update.isPending}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={actions.update.isPending}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button loading={actions.update.isPending} onClick={save}>
-            Save details
+            {tx("Save details")}
           </Button>
         </>
       }
@@ -152,6 +154,7 @@ export function AddExamDialog({
   actions: Actions;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const [selected, setSelected] = useState<string[]>([]);
   const [requestKey] = useState(newRequestKey);
   // Exams he already has (except cancelled ones, which the server drops) stay out of the list.
@@ -161,7 +164,9 @@ export function AddExamDialog({
       { instrument_ids: selected, revision: detail.revision ?? 0, request_key: requestKey },
       {
         onSuccess: () => {
-          toast.success(selected.length === 1 ? "Exam added." : `${selected.length} exams added.`);
+          toast.success(
+            selected.length === 1 ? tx("Exam added.") : tx("{0} exams added.", selected.length),
+          );
           close();
         },
       },
@@ -169,21 +174,23 @@ export function AddExamDialog({
   return (
     <Shell
       wide
-      title={`Add exams for ${detail.name}`}
-      description="Any published exam from the bank. No request or leader step, and no level order."
+      title={tx("Add exams for {0}", detail.name)}
+      description={tx(
+        "Any published exam from the bank. No request or leader step, and no level order.",
+      )}
       close={close}
       busy={actions.addExams.isPending}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={actions.addExams.isPending}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             loading={actions.addExams.isPending}
             disabled={selected.length === 0}
             onClick={save}
           >
-            {selected.length > 1 ? `Add ${selected.length} exams` : "Add exam"}
+            {selected.length > 1 ? tx("Add {0} exams", selected.length) : tx("Add exam")}
           </Button>
         </>
       }
@@ -210,29 +217,34 @@ export function RemoveExamDialog({
   actions: Actions;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const remove = () =>
     actions.removeExam.mutate(
       { requestId: exam.request_id, revision: detail.revision ?? 0 },
       {
         onSuccess: () => {
-          toast.success("Exam removed.");
+          toast.success(tx("Exam removed."));
           close();
         },
       },
     );
   return (
     <Shell
-      title="Remove this exam?"
-      description={`${examLine(exam)} comes off ${detail.name}'s list. You can add it again later.`}
+      title={tx("Remove this exam?")}
+      description={tx(
+        "{0} comes off {1}'s list. You can add it again later.",
+        examLine(exam),
+        detail.name,
+      )}
       close={close}
       busy={actions.removeExam.isPending}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={actions.removeExam.isPending}>
-            Keep it
+            {tx("Keep it")}
           </Button>
           <Button variant="destructive" loading={actions.removeExam.isPending} onClick={remove}>
-            Remove exam
+            {tx("Remove exam")}
           </Button>
         </>
       }
@@ -251,6 +263,7 @@ export function ExtendDialog({
   actions: Actions;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const [days, setDays] = useState("7");
   const [tried, setTried] = useState(false);
   const problem = extendProblem(days);
@@ -261,7 +274,7 @@ export function ExtendDialog({
       { days: Number(days.trim()), revision: detail.revision ?? 0 },
       {
         onSuccess: (next) => {
-          toast.success(`Sign-in now ends ${formatDay(next.account_expires_at)}.`);
+          toast.success(tx("Sign-in now ends {0}.", formatDay(next.account_expires_at)));
           close();
         },
       },
@@ -269,17 +282,20 @@ export function ExtendDialog({
   };
   return (
     <Shell
-      title={`Extend ${detail.name}'s sign-in`}
-      description={`It ends ${formatDay(detail.account_expires_at)}. The extra days are added to that date, or to today if it has passed.`}
+      title={tx("Extend {0}'s sign-in", detail.name)}
+      description={tx(
+        "It ends {0}. The extra days are added to that date, or to today if it has passed.",
+        tx.time(formatDay(detail.account_expires_at)),
+      )}
       close={close}
       busy={actions.extend.isPending}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={actions.extend.isPending}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button loading={actions.extend.isPending} onClick={save}>
-            Extend sign-in
+            {tx("Extend sign-in")}
           </Button>
         </>
       }
@@ -292,10 +308,10 @@ export function ExtendDialog({
         }}
       >
         <Field
-          label="Days to add"
+          label={tx("Days to add")}
           htmlFor="extend-days"
           error={tried ? problem : null}
-          hint={`${EXTEND_MIN_DAYS} to ${EXTEND_MAX_DAYS} days.`}
+          hint={tx("{0} to {1} days.", EXTEND_MIN_DAYS, EXTEND_MAX_DAYS)}
         >
           <Input
             id="extend-days"
@@ -322,6 +338,7 @@ export function OutcomeDialog({
   actions: Actions;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const hired = outcome === "hired";
   const team = detail.applied_team?.name;
   const save = () =>
@@ -333,11 +350,14 @@ export function OutcomeDialog({
             const sent = "invitation_sent" in result ? result.invitation_sent : false;
             toast.success(
               sent
-                ? `${detail.name} is hired. The invitation email is on its way.`
-                : `${detail.name} is hired, but the invitation email didn't send. Resend it from People.`,
+                ? tx("{0} is hired. The invitation email is on its way.", detail.name)
+                : tx(
+                    "{0} is hired, but the invitation email didn't send. Resend it from People.",
+                    detail.name,
+                  ),
             );
           } else {
-            toast.success(`${detail.name} is marked not hired. He can no longer sign in.`);
+            toast.success(tx("{0} is marked not hired. He can no longer sign in.", detail.name));
           }
           close();
         },
@@ -345,21 +365,21 @@ export function OutcomeDialog({
     );
   return (
     <Shell
-      title={hired ? `Hire ${detail.name}?` : `Mark ${detail.name} not hired?`}
-      description="This can't be undone from here."
+      title={hired ? tx("Hire {0}?", detail.name) : tx("Mark {0} not hired?", detail.name)}
+      description={tx("This can't be undone from here.")}
       close={close}
       busy={actions.outcome.isPending}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={actions.outcome.isPending}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             variant={hired ? "default" : "destructive"}
             loading={actions.outcome.isPending}
             onClick={save}
           >
-            {hired ? "Hire" : "Mark not hired"}
+            {hired ? tx("Hire") : tx("Mark not hired")}
           </Button>
         </>
       }
@@ -367,20 +387,26 @@ export function OutcomeDialog({
       <ul className="cand-consequences">
         {hired ? (
           <>
-            <li>He becomes an employee and gets the usual invitation email to set his password.</li>
+            <li>
+              {tx(
+                "He becomes an employee and gets the usual invitation email to set his password.",
+              )}
+            </li>
             <li>
               {team
-                ? `He joins ${team}, the team he applied to.`
-                : "He applied to no team, so add him to one from People afterwards."}
+                ? tx("He joins {0}, the team he applied to.", team)
+                : tx("He applied to no team, so add him to one from People afterwards.")}
             </li>
-            <li>His temporary password stops working.</li>
-            <li>His exam results stay on his record.</li>
+            <li>{tx("His temporary password stops working.")}</li>
+            <li>{tx("His exam results stay on his record.")}</li>
           </>
         ) : (
           <>
-            <li>His sign-in at the exam link stops now.</li>
+            <li>{tx("His sign-in at the exam link stops now.")}</li>
             <li>
-              His details, answers and results are deleted automatically six months from today.
+              {tx(
+                "His details, answers and results are deleted automatically six months from today.",
+              )}
             </li>
           </>
         )}
@@ -401,25 +427,28 @@ export function DeleteDialog({
   close: () => void;
   deleted: () => void;
 }) {
+  const tx = useAdminText();
   const [typed, setTyped] = useState("");
   const ok = deleteConfirmed(typed, detail.name);
   const remove = () =>
     actions.remove.mutate(detail.name, {
       onSuccess: () => {
-        toast.success(`${detail.name} is deleted.`);
+        toast.success(tx("{0} is deleted.", detail.name));
         deleted();
       },
     });
   return (
     <Shell
-      title={`Delete ${detail.name}?`}
-      description="His details, exam answers and results are erased now. This can't be undone."
+      title={tx("Delete {0}?", detail.name)}
+      description={tx(
+        "His details, exam answers and results are erased now. This can't be undone.",
+      )}
       close={close}
       busy={actions.remove.isPending}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={actions.remove.isPending}>
-            Keep him
+            {tx("Keep him")}
           </Button>
           <Button
             variant="destructive"
@@ -427,7 +456,7 @@ export function DeleteDialog({
             loading={actions.remove.isPending}
             onClick={remove}
           >
-            Delete candidate
+            {tx("Delete candidate")}
           </Button>
         </>
       }
@@ -439,7 +468,7 @@ export function DeleteDialog({
           if (ok) remove();
         }}
       >
-        <Field label={`Type ${detail.name} to confirm`} htmlFor="delete-confirm">
+        <Field label={tx("Type {0} to confirm", detail.name)} htmlFor="delete-confirm">
           <Input
             id="delete-confirm"
             autoComplete="off"
@@ -472,29 +501,33 @@ export function ResetPasswordDialog({
   confirm: () => void;
   close: () => void;
 }) {
+  const tx = useAdminText();
   return (
     <Shell
-      title={`Reset ${name}'s password?`}
-      description="You'll see the new password once. Give it to him in person; it is never emailed."
+      title={tx("Reset {0}'s password?", name)}
+      description={tx(
+        "You'll see the new password once. Give it to him in person; it is never emailed.",
+      )}
       close={close}
       busy={busy}
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={busy}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button variant="destructive" loading={busy} onClick={confirm}>
-            Reset password
+            {tx("Reset password")}
           </Button>
         </>
       }
     >
       <ul className="cand-consequences">
-        {hasPassword ? <li>The password he has now stops working at once.</li> : null}
-        <li>If he is signed in to take an exam, that session ends now.</li>
+        {hasPassword ? <li>{tx("The password he has now stops working at once.")}</li> : null}
+        <li>{tx("If he is signed in to take an exam, that session ends now.")}</li>
         <li>
-          An exam he already started keeps its saved answers and its deadline. He signs in again
-          with the new password to finish it.
+          {tx(
+            "An exam he already started keeps its saved answers and its deadline. He signs in again with the new password to finish it.",
+          )}
         </li>
       </ul>
       {error ? (

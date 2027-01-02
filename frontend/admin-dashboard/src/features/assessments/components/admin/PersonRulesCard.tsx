@@ -1,5 +1,6 @@
 // Employee profile, Assessments tab: the rules reaching this person, and
 // "Assign a test" directly to him (a rule with a people audience).
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -21,6 +22,7 @@ import { AssignTestsDialog } from "./AssignTestsDialog";
 import { RuleEditorDialog } from "./RuleEditor";
 
 export function PersonRulesCard({ employeeId, name }: { employeeId: string; name: string }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const rules = usePersonRules(employeeId);
   const [assigning, setAssigning] = useState(false);
@@ -30,25 +32,27 @@ export function PersonRulesCard({ employeeId, name }: { employeeId: string; name
     <Card className="p-0">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
         <div>
-          <CardTitle>Tests set for {name}</CardTitle>
+          <CardTitle>
+            {tx("Tests set for")} {name}
+          </CardTitle>
           <p className="text-xs text-muted-foreground">
             {access?.is_hr
-              ? "Every rule that reaches this person, and why."
-              : "Rules of your tests that reach this person."}
+              ? tx("Every rule that reaches this person, and why.")
+              : tx("Rules of your tests that reach this person.")}
           </p>
         </div>
         {canAssign ? (
           <Button size="sm" onClick={() => setAssigning(true)}>
-            <Plus className="h-4 w-4" /> Assign a test
+            <Plus className="h-4 w-4" /> {tx("Assign a test")}
           </Button>
         ) : null}
       </CardHeader>
       <div className="px-4 pb-4">
-        <QueryState query={rules} subject="tests set for this person">
+        <QueryState query={rules} subject={tx("tests set for this person")}>
           {(items) =>
             items.length === 0 ? (
-              <Empty title="No rule reaches this person yet">
-                {canAssign ? "Use “Assign a test” to give one or more directly." : null}
+              <Empty title={tx("No rule reaches this person yet")}>
+                {canAssign ? tx("Use “Assign a test” to give one or more directly.") : null}
               </Empty>
             ) : (
               <ul className="divide-y divide-border">
@@ -67,8 +71,8 @@ export function PersonRulesCard({ employeeId, name }: { employeeId: string; name
                       </Link>{" "}
                       <span className="text-xs text-muted-foreground">{rule.instrument.code}</span>
                       <p className="text-xs text-muted-foreground">
-                        {DELIVERY_TEXT[rule.delivery]}, for {rule.audience_phrase}.{" "}
-                        {timingPhrase(rule, formatDay)}.
+                        {tx.label(DELIVERY_TEXT[rule.delivery])}
+                        {tx(", for")} {rule.audience_phrase}. {timingPhrase(rule, formatDay)}.
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

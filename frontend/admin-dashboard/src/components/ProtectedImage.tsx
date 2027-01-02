@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ImageOff, RotateCw } from "lucide-react";
@@ -27,6 +28,7 @@ export function ProtectedImage({
   alt,
   ...props
 }: ProtectedImageProps) {
+  const tx = useAdminText();
   const imageRef = useRef<HTMLElement | null>(null);
   const errorReported = useRef(false);
   const [visible, setVisible] = useState(eager);
@@ -89,14 +91,14 @@ export function ProtectedImage({
           imageRef.current = element;
         }}
         role="img"
-        aria-label={typeof alt === "string" ? `${alt} unavailable` : "Image unavailable"}
+        aria-label={typeof alt === "string" ? tx("{0} unavailable", alt) : tx("Image unavailable")}
         className={cn(
           "flex flex-col items-center justify-center gap-1.5 bg-muted/50 p-2 text-center text-[10px] font-semibold text-muted-foreground",
           className,
         )}
       >
         <ImageOff className="h-4 w-4" aria-hidden="true" />
-        <span>Image unavailable</span>
+        <span>{tx("Image unavailable")}</span>
         <span
           role="button"
           tabIndex={0}
@@ -114,7 +116,7 @@ export function ProtectedImage({
           }}
         >
           <RotateCw className="h-3 w-3" aria-hidden="true" />
-          Retry
+          {tx("Retry")}
         </span>
       </span>
     );

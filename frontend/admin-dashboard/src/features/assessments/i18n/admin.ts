@@ -1,17 +1,5 @@
-// Spec 019 part A: the English/Arabic choice for the admin Assessments area.
-//
-// How a page opts in to Arabic (pages that don't stay English, left to right):
-//   1. Put its strings in i18n/<page>-en.ts and i18n/<page>-ar.ts (same keys;
-//      type the Arabic file with the English file's type so the checker
-//      enforces it), e.g. admin-overview-en.ts / admin-overview-ar.ts.
-//   2. In the page: `const { language } = useAdminLanguage();` then
-//      `const s = pickAdminStrings(language, overviewEn, overviewAr);`.
-//   3. Render `<AssessmentsPage translated title={s.title} ...>`. With Arabic
-//      chosen, `translated` sets dir="rtl" lang="ar" on the whole page. A page
-//      that doesn't use AssessmentsPage spreads `adminAreaProps(language)` on
-//      its root element instead.
-// The navigation is always translated and sets its own dir/lang.
-// Numbers stay Western digits in both languages.
+// Shared by the admin shell and its feature dictionaries. Retain the original
+// storage key so the existing assessment preference survives the rollout.
 
 import { useCallback, useSyncExternalStore } from "react";
 import { adminAr } from "./admin-ar.ts";

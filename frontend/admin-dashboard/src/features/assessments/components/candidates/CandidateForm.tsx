@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -33,11 +34,12 @@ export function CandidateFields({
   problems: FormProblems | null;
   idPrefix: string;
 }) {
+  const tx = useAdminText();
   const teams = useTeamOptions();
   const id = (name: string) => `${idPrefix}-${name}`;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Full name" htmlFor={id("name")} error={problems?.name}>
+      <Field label={tx("Full name")} htmlFor={id("name")} error={problems?.name}>
         <Input
           id={id("name")}
           value={form.name}
@@ -46,7 +48,7 @@ export function CandidateFields({
           onChange={(event) => set({ name: event.target.value })}
         />
       </Field>
-      <Field label="Email" htmlFor={id("email")} error={problems?.email}>
+      <Field label={tx("Email")} htmlFor={id("email")} error={problems?.email}>
         <Input
           id={id("email")}
           type="email"
@@ -55,7 +57,7 @@ export function CandidateFields({
           onChange={(event) => set({ email: event.target.value })}
         />
       </Field>
-      <Field label="Phone (optional)" htmlFor={id("phone")} error={problems?.phone}>
+      <Field label={tx("Phone (optional)")} htmlFor={id("phone")} error={problems?.phone}>
         <Input
           id={id("phone")}
           type="tel"
@@ -65,7 +67,7 @@ export function CandidateFields({
           onChange={(event) => set({ phone: event.target.value })}
         />
       </Field>
-      <Field label="Position applied for" htmlFor={id("position")} error={problems?.position}>
+      <Field label={tx("Position applied for")} htmlFor={id("position")} error={problems?.position}>
         <Input
           id={id("position")}
           value={form.position}
@@ -74,19 +76,19 @@ export function CandidateFields({
         />
       </Field>
       <Field
-        label="Team applied to (optional)"
+        label={tx("Team applied to (optional)")}
         htmlFor={id("team")}
-        hint="Its leader sees his results. He joins the team only if hired."
+        hint={tx("Its leader sees his results. He joins the team only if hired.")}
       >
         <Select
           value={form.applied_team_id || NO_TEAM}
           onValueChange={(value) => set({ applied_team_id: value === NO_TEAM ? "" : value })}
         >
           <SelectTrigger id={id("team")}>
-            <SelectValue placeholder={teams.isPending ? "Loading teams…" : "No team"} />
+            <SelectValue placeholder={teams.isPending ? tx("Loading teams…") : tx("No team")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NO_TEAM}>No team</SelectItem>
+            <SelectItem value={NO_TEAM}>{tx("No team")}</SelectItem>
             {(teams.data ?? []).map((team) => (
               <SelectItem key={team.id} value={team.id}>
                 {team.name}
@@ -96,7 +98,7 @@ export function CandidateFields({
         </Select>
       </Field>
       <Field
-        label="Interview date (optional)"
+        label={tx("Interview date (optional)")}
         htmlFor={id("interview")}
         error={problems?.interview_date}
       >
@@ -126,6 +128,7 @@ export function ExamPicker({
   exclude?: string[];
   idPrefix: string;
 }) {
+  const tx = useAdminText();
   const [search, setSearch] = useState("");
   const term = useDebounced(search, 300);
   const options = useCandidateExamOptions(term);
@@ -154,8 +157,8 @@ export function ExamPicker({
         />
         <Input
           id={`${idPrefix}-exam-search`}
-          aria-label="Search published exams"
-          placeholder="Search exams by title or code"
+          aria-label={tx("Search published exams")}
+          placeholder={tx("Search exams by title or code")}
           className="pl-9"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -164,21 +167,21 @@ export function ExamPicker({
       {options.isError && options.data === undefined ? (
         <ErrorNote
           error={options.error}
-          subject="published exams"
+          subject={tx("published exams")}
           retry={() => void options.refetch()}
         />
       ) : options.isPending ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Loading published exams…
+          {tx("Loading published exams…")}
         </p>
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {term.trim()
-            ? "No published exam matches that search."
-            : "There are no published exams in the bank yet."}
+            ? tx("No published exam matches that search.")
+            : tx("There are no published exams in the bank yet.")}
         </p>
       ) : (
-        <div className="cand-picker-list" role="group" aria-label="Published exams">
+        <div className="cand-picker-list" role="group" aria-label={tx("Published exams")}>
           {rows.map((option) => {
             const checked = selected.includes(option.instrument_id);
             return (
@@ -195,7 +198,7 @@ export function ExamPicker({
                       option.time_limit_minutes ? `${option.time_limit_minutes} min` : null,
                     ]
                       .filter(Boolean)
-                      .join(", ") || "No subject"}
+                      .join(", ") || tx("No subject")}
                   </small>
                 </span>
               </label>
@@ -205,10 +208,10 @@ export function ExamPicker({
       )}
       <p className="text-xs text-muted-foreground" aria-live="polite">
         {selected.length === 0
-          ? "No exams chosen."
+          ? tx("No exams chosen.")
           : selected.length === 1
-            ? "1 exam chosen."
-            : `${selected.length} exams chosen.`}
+            ? tx("1 exam chosen.")
+            : tx("{0} exams chosen.", selected.length)}
       </p>
     </div>
   );

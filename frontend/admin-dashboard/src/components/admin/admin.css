@@ -220,7 +220,7 @@
   border: 1px solid var(--admin-line);
   border-radius: 14px;
   background: var(--admin-card);
-  text-align: left;
+  text-align: start;
   text-decoration: none;
 }
 .admin-ui :is(button, a).admin-metric:hover {
@@ -381,7 +381,7 @@
   box-shadow: 0 24px 80px #1c163626;
 }
 .admin-ui.admin-dialog :is(h2, [id^="radix-"][class*="text-lg"]) {
-  padding-right: 24px;
+  padding-inline-end: 24px;
 }
 .admin-ui.admin-popover {
   border: 1px solid var(--admin-line);
@@ -427,7 +427,7 @@
 }
 .admin-ui .admin-hero-icon {
   position: absolute;
-  right: 14px;
+  inset-inline-end: 14px;
   top: 14px;
   display: grid;
   place-items: center;
@@ -466,7 +466,7 @@
   width: 86px;
   height: 48px;
   flex: 0 0 86px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .admin-ui .admin-classification-chart {
   background: var(--admin-soft);
@@ -539,4 +539,26 @@
   .admin-ui.admin-dialog {
     padding: 16px;
   }
+}
+
+:root[dir="rtl"] :is(.admin-shell, .admin-ui) {
+  font-family: "Tajawal", system-ui, sans-serif;
+}
+:root[dir="rtl"] :is(.admin-shell, .admin-ui) :is(h1, h2, h3, h4, .uppercase) {
+  letter-spacing: normal;
+}
+:root[dir="rtl"]
+  .admin-ui
+  :is(
+    input[type="time"],
+    input[type="email"],
+    input[type="tel"],
+    input[type="number"],
+    input[inputmode="numeric"],
+    .recharts-wrapper
+  ) {
+  direction: ltr;
+}
+:root[dir="rtl"] .admin-ui .admin-pagination button svg {
+  transform: scaleX(-1);
 }

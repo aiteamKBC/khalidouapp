@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -33,6 +34,7 @@ export const Route = createFileRoute("/_app/audit-log")({
 const PAGE_SIZE = 100;
 
 function AuditLogPage() {
+  const tx = useAdminText();
   const { can } = useAuth();
   const canViewAudit = can(permissions.auditView);
   const [userId, setUserId] = useState("all");
@@ -104,18 +106,18 @@ function AuditLogPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Audit Log"
-        description="Historical record of admin actions and system events."
+        title={tx("Audit Log")}
+        description={tx("Historical record of admin actions and system events.")}
       />
 
       <Card className="p-4 mb-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <Select value={userId} onValueChange={onUserChange}>
             <SelectTrigger>
-              <SelectValue placeholder="User" />
+              <SelectValue placeholder={tx("User")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All users</SelectItem>
+              <SelectItem value="all">{tx("All users")}</SelectItem>
               {(users.data ?? []).map((u) => (
                 <SelectItem key={u.id} value={u.id}>
                   {u.name}
@@ -125,10 +127,10 @@ function AuditLogPage() {
           </Select>
           <Select value={action} onValueChange={onActionChange}>
             <SelectTrigger>
-              <SelectValue placeholder="Action" />
+              <SelectValue placeholder={tx("Action")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All actions</SelectItem>
+              <SelectItem value="all">{tx("All actions")}</SelectItem>
               {actions.map((a) => (
                 <SelectItem key={a} value={a}>
                   {a}
@@ -138,10 +140,10 @@ function AuditLogPage() {
           </Select>
           <Select value={entity} onValueChange={onEntityChange}>
             <SelectTrigger>
-              <SelectValue placeholder="Entity" />
+              <SelectValue placeholder={tx("Entity")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All entities</SelectItem>
+              <SelectItem value="all">{tx("All entities")}</SelectItem>
               {entities.map((e) => (
                 <SelectItem key={e} value={e}>
                   {e}
@@ -162,7 +164,7 @@ function AuditLogPage() {
               setPage(1);
             }}
           >
-            Reset
+            {tx("Reset")}
           </Button>
         </div>
       </Card>
@@ -171,20 +173,20 @@ function AuditLogPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>User</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Entity</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>IP</TableHead>
-              <TableHead>Details</TableHead>
+              <TableHead>{tx("When")}</TableHead>
+              <TableHead>{tx("User")}</TableHead>
+              <TableHead>{tx("Action")}</TableHead>
+              <TableHead>{tx("Entity")}</TableHead>
+              <TableHead>{tx("Name")}</TableHead>
+              <TableHead>{tx("IP")}</TableHead>
+              <TableHead>{tx("Details")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="text-sm text-muted-foreground">
-                  {formatDateTime(e.at)}
+                  {tx.time(formatDateTime(e.at))}
                 </TableCell>
                 <TableCell>{e.userName}</TableCell>
                 <TableCell className="text-sm capitalize">{e.action.replace(/_/g, " ")}</TableCell>
@@ -201,8 +203,14 @@ function AuditLogPage() {
       <div className="mt-3 flex items-center justify-between text-sm text-muted-foreground">
         <span>
           {total === 0
-            ? "No matching events"
-            : `Page ${page} of ${totalPages} • ${total} event${total === 1 ? "" : "s"}`}
+            ? tx("No matching events")
+            : tx(
+                "Page {0} of {1} • {2} event{3}",
+                page,
+                totalPages,
+                total,
+                total === 1 || tx.rtl ? "" : "s",
+              )}
         </span>
         <div className="flex gap-2">
           <Button
@@ -211,7 +219,7 @@ function AuditLogPage() {
             disabled={page <= 1 || log.isFetching}
             onClick={() => setPage((current) => Math.max(1, current - 1))}
           >
-            Previous
+            {tx("Previous")}
           </Button>
           <Button
             variant="outline"
@@ -219,7 +227,7 @@ function AuditLogPage() {
             disabled={page >= totalPages || log.isFetching}
             onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
           >
-            Next
+            {tx("Next")}
           </Button>
         </div>
       </div>
