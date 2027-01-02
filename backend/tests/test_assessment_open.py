@@ -259,13 +259,14 @@ def test_checkin_opens_when_it_is_sent_repeats_monthly_and_pauses_screenshots(h,
 
 def test_each_checkin_has_its_own_pause_time_and_hr_can_reset_it(h, monkeypatch):
     for code in ("PSY", "RCL"):
-        roll(h, source(h, code=code, module="M2", classification="restricted"))
-    opens, _closes = checkin_window()
+        sent = roll(h, source(h, code=code, module="M2", classification="restricted"))
+    opens = datetime.fromisoformat(sent["opens_at"])
     clock = {"now": opens + timedelta(hours=1)}
     monkeypatch.setattr(assessment_survey, "now", lambda: clock["now"])
     monkeypatch.setattr(assessment_open, "now", lambda: clock["now"])
     monkeypatch.setattr(assessment_survey, "cap_seconds", lambda: 120)
-    first, second = data(me(h, "GET", "/open"))["checkin"]["assignment_ids"]
+    # Sent one after the other, so they do not open at the same instant.
+    first, second = [row["id"] for row in data(me(h, "GET", "/open"))["assignments"]]
 
     def pause(assignment):
         body = {"reason": "wellbeing", "assignment_id": assignment}
