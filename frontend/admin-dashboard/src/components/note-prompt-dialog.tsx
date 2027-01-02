@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useCallback, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ type NotePromptOptions = {
  * await the trimmed note, or null if the admin cancelled.
  */
 export function useNotePrompt() {
+  const tx = useAdminText();
   const [options, setOptions] = useState<NotePromptOptions | null>(null);
   const [value, setValue] = useState("");
   const resolverRef = useRef<((note: string | null) => void) | null>(null);
@@ -62,10 +64,10 @@ export function useNotePrompt() {
         />
         <DialogFooter>
           <Button variant="outline" onClick={() => resolve(null)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button disabled={required && !value.trim()} onClick={() => resolve(value.trim())}>
-            {options?.confirmLabel ?? "Submit"}
+            {options?.confirmLabel ?? tx("Submit")}
           </Button>
         </DialogFooter>
       </DialogContent>

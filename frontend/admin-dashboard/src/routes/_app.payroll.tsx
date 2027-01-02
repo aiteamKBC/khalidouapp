@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
 import { validRange } from "@/features/cycle-review/model/ledger";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -132,6 +133,7 @@ export const Route = createFileRoute("/_app/payroll")({
 const currentMonth = reportingMonth();
 
 function PayrollPage() {
+  const tx = useAdminText();
   const search = Route.useSearch();
   const { scopedTeamIds, can } = useAuth();
   const queryClient = useQueryClient();
@@ -212,7 +214,7 @@ function PayrollPage() {
     mutationFn: (next: "draft" | "approved" | "locked" | "paid") =>
       updatePayrollRunStatus(sheet.data!.run.id, next),
     onSuccess: () => {
-      toast.success("Payroll status updated");
+      toast.success(tx("Payroll status updated"));
       void queryClient.invalidateQueries({ queryKey: ["payroll-sheet"] });
     },
     onError: showError,
@@ -234,30 +236,34 @@ function PayrollPage() {
   return (
     <div className="studio-page-wide space-y-5">
       <PageHeader
-        title="Payroll & attendance control"
-        description="Review attendance signals, make payroll decisions, then approve and lock the monthly sheet."
+        title={tx("Payroll & attendance control")}
+        description={tx(
+          "Review attendance signals, make payroll decisions, then approve and lock the monthly sheet.",
+        )}
         actions={
           <>
             <Button
               variant={showAmounts ? "secondary" : "outline"}
               onClick={() => setShowAmounts((current) => !current)}
               aria-pressed={showAmounts}
-              title={showAmounts ? "Hide all salary amounts" : "Reveal amounts for 30 seconds"}
+              title={
+                showAmounts ? tx("Hide all salary amounts") : tx("Reveal amounts for 30 seconds")
+              }
             >
               {showAmounts ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
-              {showAmounts ? "Hide amounts" : "Show amounts"}
+              {showAmounts ? tx("Hide amounts") : tx("Show amounts")}
             </Button>
             <Button variant="outline" onClick={() => setOverrideOpen(true)} disabled={!canManage}>
               <CalendarClock className="mr-2 h-4 w-4" />
-              Schedule override
+              {tx("Schedule override")}
             </Button>
             <Button variant="outline" onClick={() => setSettingsOpen(true)} disabled={!canManage}>
               <Settings2 className="mr-2 h-4 w-4" />
-              Cycle settings
+              {tx("Cycle settings")}
             </Button>
             <Button variant="outline" asChild>
               <Link to="/khaliduo-monitoring" search={{ start: periodStart, end: periodEnd }}>
-                Attendance Overview
+                {tx("Attendance Overview")}
               </Link>
             </Button>
             <ExportMenu filters={filters} />
@@ -267,38 +273,38 @@ function PayrollPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
-          label="Employees"
+          label={tx("Employees")}
           value={sheetUnavailable ? "—" : (sheet.data?.summary.employees ?? 0)}
           icon={Users}
-          hint="In this payroll"
+          hint={tx("In this payroll")}
         />
         <StatCard
-          label="Needs review"
+          label={tx("Needs review")}
           value={sheetUnavailable ? "—" : (sheet.data?.summary.needs_review ?? 0)}
           icon={AlertTriangle}
           tone="warning"
-          hint="Open decisions"
+          hint={tx("Open decisions")}
         />
         <StatCard
-          label="Late"
+          label={tx("Late")}
           value={sheetUnavailable ? "—" : (sheet.data?.summary.late_employees ?? 0)}
           icon={Clock3}
           tone="destructive"
-          hint="After grace period"
+          hint={tx("After grace period")}
         />
         <StatCard
-          label="Overtime"
+          label={tx("Overtime")}
           value={sheetUnavailable ? "—" : (sheet.data?.summary.overtime_employees ?? 0)}
           icon={CalendarClock}
           tone="info"
-          hint="Recorded, not auto-paid"
+          hint={tx("Recorded, not auto-paid")}
         />
         <StatCard
-          label="Net payroll"
+          label={tx("Net payroll")}
           value={
             currencyTotals.length === 1
               ? privateMoney(showAmounts, currencyTotals[0][1].final, currencyTotals[0][0])
-              : `${currencyTotals.length} currencies`
+              : tx("{0} currencies", currencyTotals.length)
           }
           icon={Banknote}
           tone="success"
@@ -307,7 +313,7 @@ function PayrollPage() {
               ? currencyTotals
                   .map(([code, totals]) => privateMoney(showAmounts, totals.final, code))
                   .join(" · ")
-              : "After decisions"
+              : tx("After decisions")
           }
         />
       </div>
@@ -316,28 +322,28 @@ function PayrollPage() {
         <CardContent className="p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3 py-2 text-sm">
             <span className="font-semibold">
-              Effective payroll period: {sheet.data?.run.period_start ?? "—"} →{" "}
+              {tx("Effective payroll period:")} {sheet.data?.run.period_start ?? "—"} →{" "}
               {sheet.data?.run.period_end ?? "—"}
             </span>
             <span className="text-muted-foreground">
-              {sheet.data?.run.cycle_timezone ?? "Africa/Cairo"}
+              {sheet.data?.run.cycle_timezone ?? tx("Africa/Cairo")}
             </span>
           </div>
           <div className="grid gap-3 lg:grid-cols-[180px_minmax(180px,1fr)_180px_180px_auto]">
-            <Field label="Cycle ending month">
+            <Field label={tx("Cycle ending month")}>
               <Input
                 type="month"
                 value={month}
                 onChange={(event) => setMonth(event.target.value)}
               />
             </Field>
-            <Field label="Employee">
+            <Field label={tx("Employee")}>
               <Select value={employeeId} onValueChange={setEmployeeId}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All employees</SelectItem>
+                  <SelectItem value="all">{tx("All employees")}</SelectItem>
                   {(employees.data ?? []).map((employee) => (
                     <SelectItem key={employee.id} value={employee.id}>
                       {employee.name}
@@ -346,13 +352,13 @@ function PayrollPage() {
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Team">
+            <Field label={tx("Team")}>
               <Select value={team} onValueChange={setTeam}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All teams</SelectItem>
+                  <SelectItem value="all">{tx("All teams")}</SelectItem>
                   {(sheet.data?.teams ?? []).map((item) => (
                     <SelectItem key={item} value={item}>
                       {item}
@@ -361,16 +367,16 @@ function PayrollPage() {
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Status">
+            <Field label={tx("Status")}>
               <Select value={status} onValueChange={setStatus}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="needs_review">Needs review</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="all">{tx("All statuses")}</SelectItem>
+                  <SelectItem value="draft">{tx("Draft")}</SelectItem>
+                  <SelectItem value="needs_review">{tx("Needs review")}</SelectItem>
+                  <SelectItem value="approved">{tx("Approved")}</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
@@ -382,7 +388,7 @@ function PayrollPage() {
                 disabled={sheet.isFetching}
               >
                 <RefreshCw className={`mr-2 h-4 w-4 ${sheet.isFetching ? "animate-spin" : ""}`} />
-                Refresh
+                {tx("Refresh")}
               </Button>
             </div>
           </div>
@@ -392,16 +398,16 @@ function PayrollPage() {
                 checked={customRange}
                 onCheckedChange={(value) => setCustomRange(value === true)}
               />
-              Custom range
+              {tx("Custom range")}
             </label>
-            <Field label="Custom start">
+            <Field label={tx("Custom start")}>
               <DateInput
                 disabled={!customRange}
                 value={customStart}
                 onChange={(event) => setCustomStart(event.target.value)}
               />
             </Field>
-            <Field label="Custom end">
+            <Field label={tx("Custom end")}>
               <DateInput
                 disabled={!customRange}
                 value={customEnd}
@@ -409,7 +415,7 @@ function PayrollPage() {
               />
             </Field>
             <p className="pb-2 text-xs text-muted-foreground">
-              Leave custom range off to use the configured company cycle.
+              {tx("Leave custom range off to use the configured company cycle.")}
             </p>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
@@ -428,7 +434,7 @@ function PayrollPage() {
                 variant={signal === value ? "default" : "outline"}
                 onClick={() => setSignal(value)}
               >
-                {label}
+                {tx.label(label)}
               </Button>
             ))}
           </div>
@@ -442,13 +448,15 @@ function PayrollPage() {
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
               <div>
                 <p className="font-semibold text-destructive">
-                  {sheet.data ? "Payroll refresh failed" : "Payroll sheet could not be loaded"}
+                  {sheet.data
+                    ? tx("Payroll refresh failed")
+                    : tx("Payroll sheet could not be loaded")}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {sheet.error instanceof Error
                     ? sheet.error.message
-                    : "The server did not return payroll data."}
-                  {sheet.data ? " Previously loaded rows are still shown." : ""}
+                    : tx("The server did not return payroll data.")}
+                  {sheet.data ? " " + tx("Previously loaded rows are still shown.") : ""}
                 </p>
               </div>
             </div>
@@ -458,7 +466,7 @@ function PayrollPage() {
               disabled={sheet.isFetching}
             >
               <RefreshCw className={`mr-2 h-4 w-4 ${sheet.isFetching ? "animate-spin" : ""}`} />
-              Retry payroll
+              {tx("Retry payroll")}
             </Button>
           </CardContent>
         </Card>
@@ -472,7 +480,7 @@ function PayrollPage() {
             onClick={() => setTab("sheet")}
           >
             <FileSpreadsheet className="mr-2 h-4 w-4" />
-            Payroll sheet
+            {tx("Payroll sheet")}
           </Button>
           <Button
             size="sm"
@@ -480,11 +488,11 @@ function PayrollPage() {
             onClick={() => setTab("exceptions")}
           >
             <AlertTriangle className="mr-2 h-4 w-4" />
-            Attendance exceptions
+            {tx("Attendance exceptions")}
           </Button>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Run:</span>
+          <span className="text-sm text-muted-foreground">{tx("Run:")}</span>
           {sheet.data?.run.status && <StatusBadge status={sheet.data.run.status as never} />}
           {canManage && sheet.data && (
             <RunActions
@@ -570,75 +578,84 @@ function PayrollTable({
   periodEnd: string;
   showAmounts: boolean;
 }) {
+  const tx = useAdminText();
   return (
     <Card className="overflow-hidden">
       <CardHeader className="border-b bg-muted/20 py-4">
-        <CardTitle className="text-base">Monthly payroll sheet</CardTitle>
+        <CardTitle className="text-base">{tx("Monthly payroll sheet")}</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="sticky left-0 z-10 min-w-[210px] bg-card">Employee</TableHead>
-              <TableHead>Expected</TableHead>
-              <TableHead>Worked</TableHead>
-              <TableHead>Leave / absent</TableHead>
-              <TableHead>Normal</TableHead>
-              <TableHead>Payable</TableHead>
-              <TableHead>Manual</TableHead>
-              <TableHead>Breaks</TableHead>
-              <TableHead>Idle</TableHead>
-              <TableHead>Late</TableHead>
-              <TableHead>Early leave</TableHead>
-              <TableHead>Overtime</TableHead>
-              <TableHead>Base</TableHead>
-              <TableHead>Deductions</TableHead>
-              <TableHead>Bonuses</TableHead>
-              <TableHead>Final</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Action</TableHead>
+              <TableHead className="sticky start-0 z-10 min-w-[210px] bg-card">
+                {tx("Employee")}
+              </TableHead>
+              <TableHead>{tx("Expected")}</TableHead>
+              <TableHead>{tx("Worked")}</TableHead>
+              <TableHead>{tx("Leave / absent")}</TableHead>
+              <TableHead>{tx("Normal")}</TableHead>
+              <TableHead>{tx("Payable")}</TableHead>
+              <TableHead>{tx("Manual")}</TableHead>
+              <TableHead>{tx("Breaks")}</TableHead>
+              <TableHead>{tx("Idle")}</TableHead>
+              <TableHead>{tx("Late")}</TableHead>
+              <TableHead>{tx("Early leave")}</TableHead>
+              <TableHead>{tx("Overtime")}</TableHead>
+              <TableHead>{tx("Base")}</TableHead>
+              <TableHead>{tx("Deductions")}</TableHead>
+              <TableHead>{tx("Bonuses")}</TableHead>
+              <TableHead>{tx("Final")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead className="text-right">{tx("Action")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
                 <TableCell colSpan={18} className="h-40 text-center text-muted-foreground">
-                  Calculating payroll…
+                  {tx("Calculating payroll…")}
                 </TableCell>
               </TableRow>
             ) : error ? (
               <TableRow>
                 <TableCell colSpan={18} className="h-40 text-center text-destructive">
-                  Payroll data is unavailable. Review the error above and retry.
+                  {tx("Payroll data is unavailable. Review the error above and retry.")}
                 </TableCell>
               </TableRow>
             ) : entries.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={18} className="h-40 text-center text-muted-foreground">
                   {hasActiveFilters
-                    ? "No employees match the current employee, team, status, or signal filters."
-                    : "No payroll employees are available for this period. Verify employee start dates and your access scope."}
+                    ? tx(
+                        "No employees match the current employee, team, status, or signal filters.",
+                      )
+                    : tx(
+                        "No payroll employees are available for this period. Verify employee start dates and your access scope.",
+                      )}
                 </TableCell>
               </TableRow>
             ) : (
               entries.map((entry) => (
                 <TableRow key={entry.id}>
-                  <TableCell className="sticky left-0 z-10 bg-card">
+                  <TableCell className="sticky start-0 z-10 bg-card">
                     <div className="font-semibold">{entry.employee_name}</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      {entry.team || "No team"} · {entry.job_title || "No job title"}
+                      {entry.team || tx("No team")} · {entry.job_title || tx("No job title")}
                     </div>
                   </TableCell>
                   <TimeCell
                     seconds={entry.expected_seconds}
-                    note={`${entry.expected_work_days} scheduled days`}
+                    note={tx("{0} scheduled days", entry.expected_work_days)}
                   />
                   <TimeCell
                     seconds={entry.worked_seconds}
-                    note={`${entry.worked_days} worked days`}
+                    note={tx("{0} worked days", entry.worked_days)}
                   />
                   <TableCell className="whitespace-nowrap">
-                    <div className="font-semibold">{entry.leave_days} leave</div>
+                    <div className="font-semibold">
+                      {entry.leave_days} {tx("leave")}
+                    </div>
                     <div
                       className={
                         entry.absence_days
@@ -646,7 +663,7 @@ function PayrollTable({
                           : "text-xs text-muted-foreground"
                       }
                     >
-                      {entry.absence_days} absent
+                      {entry.absence_days} {tx("absent")}
                     </div>
                   </TableCell>
                   <TimeCell seconds={entry.normal_seconds} />
@@ -655,14 +672,14 @@ function PayrollTable({
                     seconds={entry.approved_manual_seconds}
                     note={
                       entry.pending_manual_seconds
-                        ? `${shortTime(entry.pending_manual_seconds)} pending`
+                        ? tx("{0} pending", tx.time(shortTime(entry.pending_manual_seconds)))
                         : undefined
                     }
                     warning={entry.pending_manual_seconds > 0}
                   />
                   <TimeCell
                     seconds={entry.paid_break_seconds}
-                    note={`${shortTime(entry.unpaid_break_seconds)} unpaid`}
+                    note={tx("{0} unpaid", tx.time(shortTime(entry.unpaid_break_seconds)))}
                   />
                   <TimeCell seconds={entry.idle_seconds} warning={entry.idle_seconds > 0} />
                   <TableCell
@@ -672,9 +689,13 @@ function PayrollTable({
                         : "text-muted-foreground"
                     }
                   >
-                    <div>{entry.late_minutes}m deductible</div>
+                    <div>
+                      {entry.late_minutes}
+                      {tx("m deductible")}
+                    </div>
                     <div className="text-xs font-normal text-muted-foreground">
-                      {entry.raw_late_minutes}m raw
+                      {entry.raw_late_minutes}
+                      {tx("m raw")}
                     </div>
                   </TableCell>
                   <TableCell
@@ -684,11 +705,12 @@ function PayrollTable({
                         : "text-muted-foreground"
                     }
                   >
-                    {entry.early_leave_minutes}m
+                    {entry.early_leave_minutes}
+                    {tx("m")}
                   </TableCell>
                   <TimeCell
                     seconds={entry.recorded_overtime_seconds}
-                    note={entry.overtime_eligible ? "Eligible" : "Recorded only"}
+                    note={entry.overtime_eligible ? tx("Eligible") : tx("Recorded only")}
                     warning={
                       entry.recorded_overtime_seconds > 0 && entry.overtime_decision === "pending"
                     }
@@ -722,7 +744,7 @@ function PayrollTable({
                         onClick={() => onOpenAttendance(entry.employee_id)}
                       >
                         <CalendarDays className="mr-1 h-4 w-4" />
-                        Attendance
+                        {tx("Attendance")}
                       </Button>
                       <Button size="sm" variant="outline" asChild>
                         <Link
@@ -734,11 +756,11 @@ function PayrollTable({
                           }}
                         >
                           <Images className="mr-1 h-4 w-4" />
-                          Screenshots
+                          {tx("Screenshots")}
                         </Link>
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => onOpen(entry.id)}>
-                        Review
+                        {tx("Review")}
                       </Button>
                     </div>
                   </TableCell>
@@ -767,6 +789,7 @@ function MonthlyAttendanceDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const tx = useAdminText();
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const history = useQuery({
     queryKey: ["employee-attendance-range", employeeId, startDate, endDate],
@@ -798,18 +821,18 @@ function MonthlyAttendanceDialog({
             <div className="flex flex-wrap items-start justify-between gap-3 pr-7">
               <div>
                 <DialogTitle>
-                  {employeeName ?? history.data?.employeeName ?? "Attendance history"}
+                  {employeeName ?? history.data?.employeeName ?? tx("Attendance history")}
                 </DialogTitle>
                 <DialogDescription>
-                  Daily attendance from {startDate} through {endDate}. Select a date to inspect its
-                  full activity timeline.
+                  {tx("Daily attendance from")} {startDate} {tx("through")} {endDate}
+                  {tx(". Select a date to inspect its full activity timeline.")}
                 </DialogDescription>
               </div>
               {employeeId && (
                 <Button type="button" variant="outline" size="sm" asChild>
                   <Link to="/screenshots" search={{ employeeId, startDate, endDate }}>
                     <Images className="mr-1 h-4 w-4" />
-                    View period screenshots
+                    {tx("View period screenshots")}
                   </Link>
                 </Button>
               )}
@@ -820,37 +843,43 @@ function MonthlyAttendanceDialog({
             <div className="h-64 animate-pulse rounded-xl bg-muted" />
           ) : history.isError ? (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive">
-              Attendance history could not be loaded.
+              {tx("Attendance history could not be loaded.")}
             </div>
           ) : history.data ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <MiniMetric
-                  label="Scheduled days"
+                  label={tx("Scheduled days")}
                   value={String(history.data.summary.scheduledDays)}
                 />
-                <MiniMetric label="Worked days" value={String(history.data.summary.workedDays)} />
                 <MiniMetric
-                  label="Total late"
-                  value={shortTime(history.data.summary.lateSeconds)}
+                  label={tx("Worked days")}
+                  value={String(history.data.summary.workedDays)}
                 />
-                <MiniMetric label="Screenshots" value={String(history.data.summary.screenshots)} />
+                <MiniMetric
+                  label={tx("Total late")}
+                  value={tx.time(shortTime(history.data.summary.lateSeconds))}
+                />
+                <MiniMetric
+                  label={tx("Screenshots")}
+                  value={String(history.data.summary.screenshots)}
+                />
               </div>
 
               <div className="overflow-hidden rounded-xl border [&>div]:max-h-[54vh] [&>div]:overflow-auto">
                 <Table>
                   <TableHeader className="sticky top-0 z-20 bg-card shadow-sm [&_th]:bg-card">
                     <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Schedule</TableHead>
-                      <TableHead>First / last / sign-out</TableHead>
-                      <TableHead>Normal</TableHead>
-                      <TableHead>Idle</TableHead>
-                      <TableHead>Late</TableHead>
-                      <TableHead>Payable</TableHead>
-                      <TableHead>Extra / overtime</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Evidence</TableHead>
+                      <TableHead>{tx("Date")}</TableHead>
+                      <TableHead>{tx("Schedule")}</TableHead>
+                      <TableHead>{tx("First / last / sign-out")}</TableHead>
+                      <TableHead>{tx("Normal")}</TableHead>
+                      <TableHead>{tx("Idle")}</TableHead>
+                      <TableHead>{tx("Late")}</TableHead>
+                      <TableHead>{tx("Payable")}</TableHead>
+                      <TableHead>{tx("Extra / overtime")}</TableHead>
+                      <TableHead>{tx("Status")}</TableHead>
+                      <TableHead className="text-right">{tx("Evidence")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -860,7 +889,7 @@ function MonthlyAttendanceDialog({
                     {rows.length === 0 && (
                       <TableRow>
                         <TableCell colSpan={10} className="py-10 text-center text-muted-foreground">
-                          No attendance days were found in this payroll period.
+                          {tx("No attendance days were found in this payroll period.")}
                         </TableCell>
                       </TableRow>
                     )}
@@ -881,18 +910,18 @@ function MonthlyAttendanceDialog({
             <div className="flex flex-wrap items-start justify-between gap-3 pr-7">
               <div>
                 <DialogTitle>
-                  {employeeName ?? history.data?.employeeName ?? "Attendance detail"} ·{" "}
+                  {employeeName ?? history.data?.employeeName ?? tx("Attendance detail")} ·{" "}
                   {selectedDay}
                 </DialogTitle>
                 <DialogDescription>
-                  Full tracked activity, idle, breaks and overtime for this day.
+                  {tx("Full tracked activity, idle, breaks and overtime for this day.")}
                 </DialogDescription>
               </div>
               {employeeId && selectedDay && (
                 <Button type="button" variant="outline" size="sm" asChild>
                   <Link to="/screenshots" search={{ employeeId, day: selectedDay }}>
                     <Images className="mr-1 h-4 w-4" />
-                    View day screenshots
+                    {tx("View day screenshots")}
                   </Link>
                 </Button>
               )}
@@ -903,58 +932,71 @@ function MonthlyAttendanceDialog({
             <div className="h-64 animate-pulse rounded-xl bg-muted" />
           ) : dayDetail.isError ? (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive">
-              Attendance detail could not be loaded.
+              {tx("Attendance detail could not be loaded.")}
             </div>
           ) : dayDetail.data ? (
             <div className="space-y-5">
               <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <MiniMetric
-                  label="Started"
-                  value={formatAttendanceStart(
-                    dayDetail.data.actualFirstActivityAt,
-                    dayDetail.data.timezone,
-                    dayDetail.data.continuedFromPreviousDay,
-                    dayDetail.data.continuedSessionStartedAt,
+                  label={tx("Started")}
+                  value={tx.time(
+                    formatAttendanceStart(
+                      dayDetail.data.actualFirstActivityAt,
+                      dayDetail.data.timezone,
+                      dayDetail.data.continuedFromPreviousDay,
+                      dayDetail.data.continuedSessionStartedAt,
+                    ),
                   )}
                 />
                 <MiniMetric
-                  label="Last activity"
+                  label={tx("Last activity")}
                   value={attendanceClock(
                     dayDetail.data.actualLastActivityAt,
                     dayDetail.data.timezone,
                   )}
                 />
                 <MiniMetric
-                  label="Session"
-                  value={formatSessionStatus(
-                    dayDetail.data.isRunning,
-                    dayDetail.data.actualSignOutAt,
-                    dayDetail.data.timezone,
+                  label={tx("Session")}
+                  value={tx.time(
+                    formatSessionStatus(
+                      dayDetail.data.isRunning,
+                      dayDetail.data.actualSignOutAt,
+                      dayDetail.data.timezone,
+                    ),
                   )}
                 />
-                <MiniMetric label="Normal" value={shortTime(dayDetail.data.normalWorkedSeconds)} />
-                <MiniMetric label="Idle" value={shortTime(dayDetail.data.idleSeconds)} />
                 <MiniMetric
-                  label="Paid breaks"
-                  value={shortTime(dayDetail.data.paidBreakSeconds)}
+                  label={tx("Normal")}
+                  value={tx.time(shortTime(dayDetail.data.normalWorkedSeconds))}
                 />
                 <MiniMetric
-                  label="Unpaid breaks"
-                  value={shortTime(dayDetail.data.unpaidBreakSeconds)}
+                  label={tx("Idle")}
+                  value={tx.time(shortTime(dayDetail.data.idleSeconds))}
                 />
                 <MiniMetric
-                  label="Before shift"
-                  value={shortTime(dayDetail.data.preShiftExtraSeconds)}
+                  label={tx("Paid breaks")}
+                  value={tx.time(shortTime(dayDetail.data.paidBreakSeconds))}
                 />
                 <MiniMetric
-                  label="After shift"
-                  value={shortTime(dayDetail.data.postShiftExtraSeconds)}
+                  label={tx("Unpaid breaks")}
+                  value={tx.time(shortTime(dayDetail.data.unpaidBreakSeconds))}
                 />
                 <MiniMetric
-                  label="Overtime"
-                  value={shortTime(dayDetail.data.recordedOvertimeSeconds)}
+                  label={tx("Before shift")}
+                  value={tx.time(shortTime(dayDetail.data.preShiftExtraSeconds))}
                 />
-                <MiniMetric label="Payable" value={shortTime(dayDetail.data.totalPayableSeconds)} />
+                <MiniMetric
+                  label={tx("After shift")}
+                  value={tx.time(shortTime(dayDetail.data.postShiftExtraSeconds))}
+                />
+                <MiniMetric
+                  label={tx("Overtime")}
+                  value={tx.time(shortTime(dayDetail.data.recordedOvertimeSeconds))}
+                />
+                <MiniMetric
+                  label={tx("Payable")}
+                  value={tx.time(shortTime(dayDetail.data.totalPayableSeconds))}
+                />
               </div>
               <WorkdayTimeline timeline={dayDetail.data.timeline} />
             </div>
@@ -972,12 +1014,13 @@ function MonthlyAttendanceRow({
   row: DailyAttendance;
   onSelectDay: (day: string) => void;
 }) {
+  const tx = useAdminText();
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap font-semibold">
         <button
           type="button"
-          className="rounded text-left text-info underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded text-start text-info underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => onSelectDay(row.date)}
         >
           {row.date}
@@ -988,11 +1031,13 @@ function MonthlyAttendanceRow({
         {attendanceClock(row.scheduledEndAt, row.timezone)}
       </TableCell>
       <TableCell className="whitespace-nowrap text-xs">
-        {formatAttendanceStart(
-          row.actualFirstActivityAt,
-          row.timezone,
-          row.continuedFromPreviousDay,
-          row.continuedSessionStartedAt,
+        {tx.time(
+          formatAttendanceStart(
+            row.actualFirstActivityAt,
+            row.timezone,
+            row.continuedFromPreviousDay,
+            row.continuedSessionStartedAt,
+          ),
         )}{" "}
         – {attendanceClock(row.actualLastActivityAt, row.timezone)}
         <span
@@ -1000,18 +1045,18 @@ function MonthlyAttendanceRow({
             row.isRunning ? "font-semibold text-emerald-700" : "text-muted-foreground"
           }`}
         >
-          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone)}
+          {tx.time(formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone))}
         </span>
       </TableCell>
-      <TableCell>{shortTime(row.normalWorkedSeconds)}</TableCell>
-      <TableCell>{shortTime(row.idleSeconds)}</TableCell>
+      <TableCell>{tx.time(shortTime(row.normalWorkedSeconds))}</TableCell>
+      <TableCell>{tx.time(shortTime(row.idleSeconds))}</TableCell>
       <TableCell>
-        {shortTime(row.deductibleLateSeconds)}
+        {tx.time(shortTime(row.deductibleLateSeconds))}
         <span className="block text-[10px] text-muted-foreground">
-          {shortTime(row.rawLateSeconds)} raw
+          {tx.time(shortTime(row.rawLateSeconds))} {tx("raw")}
         </span>
       </TableCell>
-      <TableCell className="font-semibold">{shortTime(row.totalPayableSeconds)}</TableCell>
+      <TableCell className="font-semibold">{tx.time(shortTime(row.totalPayableSeconds))}</TableCell>
       <AttendanceOvertimeCell row={row} />
       <TableCell>
         <AttendanceStatusBadges
@@ -1024,7 +1069,7 @@ function MonthlyAttendanceRow({
         <Button type="button" size="sm" variant="outline" asChild>
           <Link to="/screenshots" search={{ employeeId: row.employeeId, day: row.date }}>
             <Images className="mr-1 h-4 w-4" />
-            {row.screenshotCount} screenshots
+            {row.screenshotCount} {tx("screenshots")}
           </Link>
         </Button>
       </TableCell>
@@ -1033,11 +1078,14 @@ function MonthlyAttendanceRow({
 }
 
 function AttendanceOvertimeCell({ row }: { row: DailyAttendance }) {
+  const tx = useAdminText();
   const notes = [
-    row.status === "worked_off_day" ? "Extra day" : null,
-    row.approvedOvertimeSeconds > 0 ? `${shortTime(row.approvedOvertimeSeconds)} approved` : null,
+    row.status === "worked_off_day" ? tx("Extra day") : null,
+    row.approvedOvertimeSeconds > 0
+      ? tx("{0} approved", tx.time(shortTime(row.approvedOvertimeSeconds)))
+      : null,
     row.unapprovedOvertimeSeconds > 0
-      ? `${shortTime(row.unapprovedOvertimeSeconds)} pending`
+      ? tx("{0} pending", tx.time(shortTime(row.unapprovedOvertimeSeconds)))
       : null,
   ].filter(Boolean);
 
@@ -1048,10 +1096,10 @@ function AttendanceOvertimeCell({ row }: { row: DailyAttendance }) {
           row.recordedOvertimeSeconds > 0 ? "font-semibold text-info" : "text-muted-foreground"
         }
       >
-        {shortTime(row.recordedOvertimeSeconds)}
+        {tx.time(shortTime(row.recordedOvertimeSeconds))}
       </span>
       <span className="block text-[10px] text-muted-foreground">
-        {notes.length ? notes.join(" · ") : "No extra time"}
+        {notes.length ? notes.join(" · ") : tx("No extra time")}
       </span>
     </TableCell>
   );
@@ -1074,6 +1122,7 @@ function PayrollReviewSheet({
   showAmounts: boolean;
   onToggleAmounts: () => void;
 }) {
+  const tx = useAdminText();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<PayrollEntryUpdate>({});
   const [profileOpen, setProfileOpen] = useState(false);
@@ -1109,7 +1158,7 @@ function PayrollReviewSheet({
   const save = useMutation({
     mutationFn: () => updatePayrollEntry(entryId!, form),
     onSuccess: () => {
-      toast.success("Payroll decision saved");
+      toast.success(tx("Payroll decision saved"));
       void queryClient.invalidateQueries({ queryKey: ["payroll-sheet"] });
       void queryClient.invalidateQueries({ queryKey: ["payroll-entry", entryId] });
     },
@@ -1121,62 +1170,78 @@ function PayrollReviewSheet({
       <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
         <SheetHeader className="border-b pb-4">
           <div className="flex items-center justify-between gap-3 pr-8">
-            <SheetTitle>{entry?.employee_name ?? "Payroll review"}</SheetTitle>
+            <SheetTitle>{entry?.employee_name ?? tx("Payroll review")}</SheetTitle>
             <Button type="button" size="sm" variant="outline" onClick={onToggleAmounts}>
               {showAmounts ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}
-              {showAmounts ? "Hide amounts" : "Show amounts"}
+              {showAmounts ? tx("Hide amounts") : tx("Show amounts")}
             </Button>
           </div>
           <SheetDescription>
             {entry
               ? `${entry.team || "No team"} · ${entry.job_title || "No job title"} · ${month}`
-              : "Loading calculation…"}
+              : tx("Loading calculation…")}
           </SheetDescription>
         </SheetHeader>
         {entry && (
           <div className="space-y-5 py-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <MiniMetric
-                label="Base salary"
+                label={tx("Base salary")}
                 value={privateMoney(showAmounts, entry.base_salary, entry.currency)}
               />
-              <MiniMetric label="Worked" value={shortTime(entry.worked_seconds)} />
+              <MiniMetric label={tx("Worked")} value={tx.time(shortTime(entry.worked_seconds))} />
               <MiniMetric
-                label="Deductions"
+                label={tx("Deductions")}
                 value={privateMoney(showAmounts, entry.total_deductions, entry.currency)}
                 tone="danger"
               />
               <MiniMetric
-                label="Final salary"
+                label={tx("Final salary")}
                 value={privateMoney(showAmounts, entry.final_salary, entry.currency)}
                 tone="success"
               />
             </div>
             <Section
-              title="Attendance evidence"
-              description={`Lateness rules are applied automatically (${privateMoney(showAmounts, entry.automatic_lateness_deduction_amount ?? 0, entry.currency)}). Manual deductions below are additional.`}
+              title={tx("Attendance evidence")}
+              description={tx(
+                "Lateness rules are applied automatically ({0}). Manual deductions below are additional.",
+                privateMoney(
+                  showAmounts,
+                  entry.automatic_lateness_deduction_amount ?? 0,
+                  entry.currency,
+                ),
+              )}
             >
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <MiniMetric label="Expected" value={shortTime(entry.expected_seconds)} />
-                <MiniMetric label="Idle" value={shortTime(entry.idle_seconds)} />
-                <MiniMetric label="Late" value={`${entry.late_minutes}m`} />
-                <MiniMetric label="Absent" value={`${entry.absence_days} days`} />
+                <MiniMetric
+                  label={tx("Expected")}
+                  value={tx.time(shortTime(entry.expected_seconds))}
+                />
+                <MiniMetric label={tx("Idle")} value={tx.time(shortTime(entry.idle_seconds))} />
+                <MiniMetric label={tx("Late")} value={`${entry.late_minutes}m`} />
+                <MiniMetric label={tx("Absent")} value={`${entry.absence_days} days`} />
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniMetric
-                  label="Manual approved"
-                  value={shortTime(entry.approved_manual_seconds)}
+                  label={tx("Manual approved")}
+                  value={tx.time(shortTime(entry.approved_manual_seconds))}
                 />
                 <MiniMetric
-                  label="Manual pending"
-                  value={shortTime(entry.pending_manual_seconds)}
+                  label={tx("Manual pending")}
+                  value={tx.time(shortTime(entry.pending_manual_seconds))}
                 />
-                <MiniMetric label="Paid breaks" value={shortTime(entry.paid_break_seconds)} />
-                <MiniMetric label="Unpaid breaks" value={shortTime(entry.unpaid_break_seconds)} />
+                <MiniMetric
+                  label={tx("Paid breaks")}
+                  value={tx.time(shortTime(entry.paid_break_seconds))}
+                />
+                <MiniMetric
+                  label={tx("Unpaid breaks")}
+                  value={tx.time(shortTime(entry.unpaid_break_seconds))}
+                />
               </div>
             </Section>
             <DecisionBlock
-              title="Lateness decision"
+              title={tx("Lateness decision")}
               checked={form.deduct_lateness === true}
               disabled={!canManage}
               onChecked={(checked) => setForm({ ...form, deduct_lateness: checked })}
@@ -1188,7 +1253,7 @@ function PayrollReviewSheet({
               showAmount={showAmounts}
             />
             <DecisionBlock
-              title="Idle decision"
+              title={tx("Idle decision")}
               checked={form.deduct_idle === true}
               disabled={!canManage}
               onChecked={(checked) => setForm({ ...form, deduct_idle: checked })}
@@ -1200,7 +1265,7 @@ function PayrollReviewSheet({
               showAmount={showAmounts}
             />
             <DecisionBlock
-              title="Unpaid break decision"
+              title={tx("Unpaid break decision")}
               checked={form.deduct_unpaid_breaks === true}
               disabled={!canManage}
               onChecked={(checked) => setForm({ ...form, deduct_unpaid_breaks: checked })}
@@ -1212,11 +1277,17 @@ function PayrollReviewSheet({
               showAmount={showAmounts}
             />
             <Section
-              title="Overtime decision"
-              description={`${shortTime(entry.recorded_overtime_seconds)} recorded · ${entry.overtime_eligible ? "Employee is eligible" : "Employee is not eligible by default"}`}
+              title={tx("Overtime decision")}
+              description={tx(
+                "{0} recorded · {1}",
+                tx.time(shortTime(entry.recorded_overtime_seconds)),
+                entry.overtime_eligible
+                  ? "Employee is eligible"
+                  : "Employee is not eligible by default",
+              )}
             >
               <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Decision">
+                <Field label={tx("Decision")}>
                   <Select
                     value={form.overtime_decision ?? "pending"}
                     disabled={!canManage}
@@ -1231,13 +1302,13 @@ function PayrollReviewSheet({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="pending">Pending review</SelectItem>
-                      <SelectItem value="paid">Pay overtime</SelectItem>
-                      <SelectItem value="rejected">Reject overtime</SelectItem>
+                      <SelectItem value="pending">{tx("Pending review")}</SelectItem>
+                      <SelectItem value="paid">{tx("Pay overtime")}</SelectItem>
+                      <SelectItem value="rejected">{tx("Reject overtime")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Multiplier">
+                <Field label={tx("Multiplier")}>
                   <Select
                     value={String(form.overtime_multiplier ?? 1)}
                     disabled={!canManage || form.overtime_decision !== "paid"}
@@ -1251,20 +1322,21 @@ function PayrollReviewSheet({
                     <SelectContent>
                       {[1, 1.25, 1.5, 2].map((value) => (
                         <SelectItem key={value} value={String(value)}>
-                          {value}x
+                          {value}
+                          {tx("x")}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label={`Custom amount (${entry.currency})`}>
+                <Field label={tx("Custom amount ({0})", entry.currency)}>
                   <Input
                     type={showAmounts ? "number" : "password"}
                     min="0"
                     step="0.01"
                     disabled={!showAmounts || !canManage || form.overtime_decision !== "paid"}
                     value={form.custom_overtime_amount ?? ""}
-                    placeholder="Auto calculate"
+                    placeholder={tx("Auto calculate")}
                     onChange={(event) =>
                       setForm({
                         ...form,
@@ -1275,7 +1347,7 @@ function PayrollReviewSheet({
                   />
                 </Field>
               </div>
-              <Field label="Decision note (required when paid or rejected)">
+              <Field label={tx("Decision note (required when paid or rejected)")}>
                 <Textarea
                   disabled={!canManage}
                   value={form.overtime_note ?? ""}
@@ -1284,11 +1356,11 @@ function PayrollReviewSheet({
               </Field>
             </Section>
             <Section
-              title="Bonus & manual deduction"
-              description="Direct monthly corrections. Any deduction requires a reason."
+              title={tx("Bonus & manual deduction")}
+              description={tx("Direct monthly corrections. Any deduction requires a reason.")}
             >
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={`Bonus (${entry.currency})`}>
+                <Field label={tx("Bonus ({0})", entry.currency)}>
                   <Input
                     type={showAmounts ? "number" : "password"}
                     min="0"
@@ -1300,7 +1372,7 @@ function PayrollReviewSheet({
                     }
                   />
                 </Field>
-                <Field label={`Manual deduction (${entry.currency})`}>
+                <Field label={tx("Manual deduction ({0})", entry.currency)}>
                   <Input
                     type={showAmounts ? "number" : "password"}
                     min="0"
@@ -1313,7 +1385,7 @@ function PayrollReviewSheet({
                   />
                 </Field>
               </div>
-              <Field label="Reason / payroll note">
+              <Field label={tx("Reason / payroll note")}>
                 <Textarea
                   disabled={!canManage}
                   value={form.adjustment_note ?? ""}
@@ -1322,10 +1394,12 @@ function PayrollReviewSheet({
               </Field>
             </Section>
             <Section
-              title="Row review status"
-              description="Mark this employee reviewed after all attendance and payroll decisions are complete."
+              title={tx("Row review status")}
+              description={tx(
+                "Mark this employee reviewed after all attendance and payroll decisions are complete.",
+              )}
             >
-              <Field label="Status">
+              <Field label={tx("Status")}>
                 <Select
                   value={form.status ?? "draft"}
                   disabled={!canManage}
@@ -1337,22 +1411,24 @@ function PayrollReviewSheet({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="needs_review">Needs review</SelectItem>
-                    <SelectItem value="approved">Reviewed & approved</SelectItem>
-                    <SelectItem value="draft">Draft</SelectItem>
+                    <SelectItem value="needs_review">{tx("Needs review")}</SelectItem>
+                    <SelectItem value="approved">{tx("Reviewed & approved")}</SelectItem>
+                    <SelectItem value="draft">{tx("Draft")}</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
             </Section>
             <Section
-              title="Calculation breakdown"
-              description="The exact components behind the final salary."
+              title={tx("Calculation breakdown")}
+              description={tx("The exact components behind the final salary.")}
             >
               <CalculationGrid entry={entry} showAmounts={showAmounts} />
             </Section>
             <Section
-              title="Manual adjustments"
-              description="Audited bonus, deduction, correction, unpaid leave, or exception entries."
+              title={tx("Manual adjustments")}
+              description={tx(
+                "Audited bonus, deduction, correction, unpaid leave, or exception entries.",
+              )}
             >
               <div className="space-y-2">
                 {(entry.adjustments ?? []).map((item) => (
@@ -1371,31 +1447,31 @@ function PayrollReviewSheet({
                   </div>
                 ))}
                 {(entry.adjustments ?? []).length === 0 && (
-                  <p className="text-sm text-muted-foreground">No extra adjustments.</p>
+                  <p className="text-sm text-muted-foreground">{tx("No extra adjustments.")}</p>
                 )}
               </div>
               {canManage && (
                 <Button variant="outline" onClick={() => setAdjustmentOpen(true)}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Add adjustment
+                  {tx("Add adjustment")}
                 </Button>
               )}
             </Section>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setProfileOpen(true)}>
                 <Settings2 className="mr-2 h-4 w-4" />
-                Employee payroll profile
+                {tx("Employee payroll profile")}
               </Button>
             </div>
           </div>
         )}
         <SheetFooter className="sticky bottom-0 border-t bg-card py-4">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {tx("Close")}
           </Button>
           {canManage && (
             <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              {save.isPending ? "Saving…" : "Save decisions"}
+              {save.isPending ? tx("Saving…") : tx("Save decisions")}
             </Button>
           )}
         </SheetFooter>
@@ -1445,10 +1521,11 @@ function DecisionBlock({
   currency: string;
   showAmount: boolean;
 }) {
+  const tx = useAdminText();
   return (
     <Section
       title={title}
-      description="Shown for review. Enable only if it should reduce this payroll."
+      description={tx("Shown for review. Enable only if it should reduce this payroll.")}
     >
       <label className="flex items-center gap-3 rounded-lg border bg-muted/20 p-3 text-sm font-semibold">
         <Checkbox
@@ -1456,10 +1533,10 @@ function DecisionBlock({
           disabled={disabled}
           onCheckedChange={(value) => onChecked(value === true)}
         />
-        Apply deduction
+        {tx("Apply deduction")}
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={`Deduction amount (${currency})`}>
+        <Field label={tx("Deduction amount ({0})", currency)}>
           <Input
             type={showAmount ? "number" : "password"}
             min="0"
@@ -1469,7 +1546,7 @@ function DecisionBlock({
             onChange={(event) => onAmount(Number(event.target.value))}
           />
         </Field>
-        <Field label="Reason (required when deducted)">
+        <Field label={tx("Reason (required when deducted)")}>
           <Input
             disabled={disabled || !checked}
             value={note}
@@ -1494,6 +1571,7 @@ function EmployeeProfileDialog({
   showAmounts: boolean;
   onToggleAmounts: () => void;
 }) {
+  const tx = useAdminText();
   const queryClient = useQueryClient();
   const profile = useQuery({
     queryKey: ["employee-work-profile", employeeId],
@@ -1525,7 +1603,7 @@ function EmployeeProfileDialog({
   const save = useMutation({
     mutationFn: () => updateWorkProfile(employeeId, form),
     onSuccess: () => {
-      toast.success("Employee payroll profile saved");
+      toast.success(tx("Employee payroll profile saved"));
       onOpenChange(false);
       void queryClient.invalidateQueries({ queryKey: ["payroll-sheet"] });
     },
@@ -1536,18 +1614,20 @@ function EmployeeProfileDialog({
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center justify-between gap-3 pr-8">
-            <DialogTitle>Employee payroll profile</DialogTitle>
+            <DialogTitle>{tx("Employee payroll profile")}</DialogTitle>
             <Button type="button" size="sm" variant="outline" onClick={onToggleAmounts}>
               {showAmounts ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              <span className="sr-only">{showAmounts ? "Hide salary" : "Show salary"}</span>
+              <span className="sr-only">{showAmounts ? tx("Hide salary") : tx("Show salary")}</span>
             </Button>
           </div>
           <DialogDescription>
-            Salary, shift, lateness grace, and overtime eligibility used for future calculations.
+            {tx(
+              "Salary, shift, lateness grace, and overtime eligibility used for future calculations.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Salary type">
+          <Field label={tx("Salary type")}>
             <Select
               value={form.salaryType ?? "monthly"}
               onValueChange={(value) =>
@@ -1558,12 +1638,12 @@ function EmployeeProfileDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="monthly">Monthly</SelectItem>
-                <SelectItem value="hourly">Hourly</SelectItem>
+                <SelectItem value="monthly">{tx("Monthly")}</SelectItem>
+                <SelectItem value="hourly">{tx("Hourly")}</SelectItem>
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Salary / hourly rate">
+          <Field label={tx("Salary / hourly rate")}>
             <Input
               type={showAmounts ? "number" : "password"}
               min="0"
@@ -1579,7 +1659,7 @@ function EmployeeProfileDialog({
               onChange={(event) => setForm({ ...form, salaryAmount: Number(event.target.value) })}
             />
           </Field>
-          <Field label="Currency">
+          <Field label={tx("Currency")}>
             <Select
               value={form.salaryCurrency ?? "EGP"}
               onValueChange={(value) =>
@@ -1598,24 +1678,24 @@ function EmployeeProfileDialog({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Bank account number (11 or 13 digits)">
+          <Field label={tx("Bank account number (11 or 13 digits)")}>
             <Input
               type="text"
               inputMode="numeric"
               maxLength={13}
-              placeholder="Required for Visa export"
+              placeholder={tx("Required for Visa export")}
               value={form.bankAccountNumber ?? ""}
               onChange={(event) =>
                 setForm({ ...form, bankAccountNumber: event.target.value.replace(/\D/g, "") })
               }
             />
           </Field>
-          <Field label="Bank employee ID (10 digits)">
+          <Field label={tx("Bank employee ID (10 digits)")}>
             <Input
               type="text"
               inputMode="numeric"
               maxLength={10}
-              placeholder="Required for Visa export"
+              placeholder={tx("Required for Visa export")}
               value={form.bankEmployeeId ?? ""}
               onChange={(event) =>
                 setForm({ ...form, bankEmployeeId: event.target.value.replace(/\D/g, "") })
@@ -1623,10 +1703,11 @@ function EmployeeProfileDialog({
             />
           </Field>
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            These two protected fields are used only for the Visa bank payroll upload. They are
-            encrypted at rest and visible to payroll-authorized administrators.
+            {tx(
+              "These two protected fields are used only for the Visa bank payroll upload. They are encrypted at rest and visible to payroll-authorized administrators.",
+            )}
           </p>
-          <Field label="Late grace minutes">
+          <Field label={tx("Late grace minutes")}>
             <Input
               type="number"
               min="0"
@@ -1636,14 +1717,14 @@ function EmployeeProfileDialog({
               }
             />
           </Field>
-          <Field label="Shift start">
+          <Field label={tx("Shift start")}>
             <Input
               type="time"
               value={form.shiftStart ?? ""}
               onChange={(event) => setForm({ ...form, shiftStart: event.target.value })}
             />
           </Field>
-          <Field label="Shift end">
+          <Field label={tx("Shift end")}>
             <Input
               type="time"
               value={form.shiftEnd ?? ""}
@@ -1656,13 +1737,13 @@ function EmployeeProfileDialog({
               onCheckedChange={(value) => setForm({ ...form, overtimeEnabled: value === true })}
             />
             <span>
-              <span className="block text-sm font-semibold">Overtime eligible</span>
+              <span className="block text-sm font-semibold">{tx("Overtime eligible")}</span>
               <span className="text-xs text-muted-foreground">
-                Overtime is always recorded; this sets the employee default eligibility.
+                {tx("Overtime is always recorded; this sets the employee default eligibility.")}
               </span>
             </span>
           </label>
-          <Field label="Default multiplier">
+          <Field label={tx("Default multiplier")}>
             <Input
               type="number"
               min="0"
@@ -1677,10 +1758,10 @@ function EmployeeProfileDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? "Saving…" : "Save profile"}
+            {save.isPending ? tx("Saving…") : tx("Save profile")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1699,6 +1780,7 @@ function ScheduleOverrideDialog({
   employees: Awaited<ReturnType<typeof listEmployees>>;
   onSaved: () => void;
 }) {
+  const tx = useAdminText();
   const [scope, setScope] = useState<"employee" | "employees" | "company">("employee");
   const [employeeId, setEmployeeId] = useState("");
   const [employeeIds, setEmployeeIds] = useState<string[]>([]);
@@ -1740,7 +1822,7 @@ function ScheduleOverrideDialog({
         reason,
       }),
     onSuccess: (data) => {
-      toast.success(`Override saved for ${data.affected_employees} employee(s)`);
+      toast.success(tx("Override saved for {0} employee(s)", data.affected_employees));
       onOpenChange(false);
       onSaved();
     },
@@ -1750,41 +1832,41 @@ function ScheduleOverrideDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Shift & break override</DialogTitle>
+          <DialogTitle>{tx("Shift & break override")}</DialogTitle>
           <DialogDescription>
-            Apply a one-day exception or update the permanent employee/company schedule.
+            {tx("Apply a one-day exception or update the permanent employee/company schedule.")}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Scope">
+          <Field label={tx("Scope")}>
             <Select value={scope} onValueChange={(value) => setScope(value as typeof scope)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="employee">One employee</SelectItem>
-                <SelectItem value="employees">Selected employees</SelectItem>
-                <SelectItem value="company">All employees</SelectItem>
+                <SelectItem value="employee">{tx("One employee")}</SelectItem>
+                <SelectItem value="employees">{tx("Selected employees")}</SelectItem>
+                <SelectItem value="company">{tx("All employees")}</SelectItem>
               </SelectContent>
             </Select>
           </Field>
-          <Field label="What changes">
+          <Field label={tx("What changes")}>
             <Select value={type} onValueChange={(value) => setType(value as typeof type)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="shift">Shift only</SelectItem>
-                <SelectItem value="breaks">Breaks only</SelectItem>
-                <SelectItem value="both">Shift and breaks</SelectItem>
+                <SelectItem value="shift">{tx("Shift only")}</SelectItem>
+                <SelectItem value="breaks">{tx("Breaks only")}</SelectItem>
+                <SelectItem value="both">{tx("Shift and breaks")}</SelectItem>
               </SelectContent>
             </Select>
           </Field>
           {scope === "employee" && (
-            <Field label="Employee">
+            <Field label={tx("Employee")}>
               <Select value={employeeId} onValueChange={setEmployeeId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Choose employee" />
+                  <SelectValue placeholder={tx("Choose employee")} />
                 </SelectTrigger>
                 <SelectContent>
                   {employees.map((employee) => (
@@ -1798,7 +1880,7 @@ function ScheduleOverrideDialog({
           )}
           {scope === "employees" && (
             <div className="space-y-2 sm:col-span-2">
-              <Label>Employees</Label>
+              <Label>{tx("Employees")}</Label>
               <div className="grid max-h-48 gap-2 overflow-y-auto rounded-xl border p-3 sm:grid-cols-2">
                 {employees.map((employee) => (
                   <label
@@ -1824,7 +1906,9 @@ function ScheduleOverrideDialog({
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">{employeeIds.length} selected</p>
+              <p className="text-xs text-muted-foreground">
+                {employeeIds.length} {tx("selected")}
+              </p>
             </div>
           )}
           <label className="flex items-center gap-3 rounded-lg border p-3">
@@ -1833,14 +1917,14 @@ function ScheduleOverrideDialog({
               onCheckedChange={(value) => setPermanent(value === true)}
             />
             <span>
-              <span className="block text-sm font-semibold">Permanent change</span>
+              <span className="block text-sm font-semibold">{tx("Permanent change")}</span>
               <span className="text-xs text-muted-foreground">
-                Otherwise this applies to one day only.
+                {tx("Otherwise this applies to one day only.")}
               </span>
             </span>
           </label>
           {!permanent && (
-            <Field label="Date">
+            <Field label={tx("Date")}>
               <DateInput
                 value={effectiveDate}
                 onChange={(event) => setEffectiveDate(event.target.value)}
@@ -1849,21 +1933,21 @@ function ScheduleOverrideDialog({
           )}
           {type !== "breaks" && (
             <>
-              <Field label="Shift start">
+              <Field label={tx("Shift start")}>
                 <Input
                   type="time"
                   value={start}
                   onChange={(event) => setStart(event.target.value)}
                 />
               </Field>
-              <Field label="Shift end">
+              <Field label={tx("Shift end")}>
                 <Input type="time" value={end} onChange={(event) => setEnd(event.target.value)} />
               </Field>
             </>
           )}
           {type !== "shift" && (
             <div className="space-y-3 sm:col-span-2">
-              <Label>Breaks</Label>
+              <Label>{tx("Breaks")}</Label>
               {awaitingDefaults && <BreakDefaultsStatus {...defaults} />}
               {breaks.map((item, index) => (
                 <div
@@ -1913,14 +1997,14 @@ function ScheduleOverrideDialog({
                         )
                       }
                     />
-                    Paid
+                    {tx("Paid")}
                   </label>
                   <Button
                     type="button"
                     variant="ghost"
                     onClick={() => setBreaks(breaks.filter((_, i) => i !== index))}
                   >
-                    Remove
+                    {tx("Remove")}
                   </Button>
                 </div>
               ))}
@@ -1935,19 +2019,19 @@ function ScheduleOverrideDialog({
                   ])
                 }
               >
-                <Plus /> Add break
+                <Plus /> {tx("Add break")}
               </Button>
             </div>
           )}
           <div className="sm:col-span-2">
-            <Field label="Reason (required)">
+            <Field label={tx("Reason (required)")}>
               <Textarea value={reason} onChange={(event) => setReason(event.target.value)} />
             </Field>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             onClick={() => save.mutate()}
@@ -1959,7 +2043,7 @@ function ScheduleOverrideDialog({
               (type !== "shift" && invalidBreak)
             }
           >
-            {save.isPending ? "Saving…" : "Apply override"}
+            {save.isPending ? tx("Saving…") : tx("Apply override")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1980,6 +2064,7 @@ function AdjustmentDialog({
   showAmounts: boolean;
   onToggleAmounts: () => void;
 }) {
+  const tx = useAdminText();
   const queryClient = useQueryClient();
   const [type, setType] = useState("bonus");
   const [amount, setAmount] = useState(0);
@@ -1987,7 +2072,7 @@ function AdjustmentDialog({
   const save = useMutation({
     mutationFn: () => addPayrollAdjustment(entry.id, { adjustment_type: type, amount, reason }),
     onSuccess: () => {
-      toast.success("Adjustment added");
+      toast.success(tx("Adjustment added"));
       onOpenChange(false);
       setAmount(0);
       setReason("");
@@ -2001,17 +2086,17 @@ function AdjustmentDialog({
       <DialogContent>
         <DialogHeader>
           <div className="flex items-center justify-between gap-3 pr-8">
-            <DialogTitle>Add manual adjustment</DialogTitle>
+            <DialogTitle>{tx("Add manual adjustment")}</DialogTitle>
             <Button type="button" size="sm" variant="outline" onClick={onToggleAmounts}>
               {showAmounts ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              <span className="sr-only">{showAmounts ? "Hide amount" : "Show amount"}</span>
+              <span className="sr-only">{showAmounts ? tx("Hide amount") : tx("Show amount")}</span>
             </Button>
           </div>
           <DialogDescription>
-            Every adjustment is saved with its author, time, amount, and reason.
+            {tx("Every adjustment is saved with its author, time, amount, and reason.")}
           </DialogDescription>
         </DialogHeader>
-        <Field label="Type">
+        <Field label={tx("Type")}>
           <Select value={type} onValueChange={setType}>
             <SelectTrigger>
               <SelectValue />
@@ -2034,7 +2119,7 @@ function AdjustmentDialog({
             </SelectContent>
           </Select>
         </Field>
-        <Field label={`Amount (${entry.currency})`}>
+        <Field label={tx("Amount ({0})", entry.currency)}>
           <Input
             type={showAmounts ? "number" : "password"}
             min="0.01"
@@ -2044,18 +2129,18 @@ function AdjustmentDialog({
             onChange={(event) => setAmount(Number(event.target.value))}
           />
         </Field>
-        <Field label="Reason">
+        <Field label={tx("Reason")}>
           <Textarea value={reason} onChange={(event) => setReason(event.target.value)} />
         </Field>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             disabled={!showAmounts || save.isPending || amount <= 0 || reason.trim().length < 3}
             onClick={() => save.mutate()}
           >
-            Add adjustment
+            {tx("Add adjustment")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -2064,11 +2149,12 @@ function AdjustmentDialog({
 }
 
 function RemoveAdjustmentButton({ id, entryId }: { id: string; entryId: string }) {
+  const tx = useAdminText();
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: () => removePayrollAdjustment(id),
     onSuccess: () => {
-      toast.success("Adjustment removed");
+      toast.success(tx("Adjustment removed"));
       void queryClient.invalidateQueries({ queryKey: ["payroll-entry", entryId] });
       void queryClient.invalidateQueries({ queryKey: ["payroll-sheet"] });
     },
@@ -2082,7 +2168,7 @@ function RemoveAdjustmentButton({ id, entryId }: { id: string; entryId: string }
       disabled={remove.isPending}
       onClick={() => remove.mutate()}
     >
-      Remove
+      {tx("Remove")}
     </Button>
   );
 }
@@ -2096,6 +2182,7 @@ function ExceptionsView({
   loading: boolean;
   onOpen: (id: string) => void;
 }) {
+  const tx = useAdminText();
   const labels: Record<string, string> = {
     late: "Late employees",
     high_idle: "High idle time",
@@ -2110,7 +2197,7 @@ function ExceptionsView({
     return (
       <Card>
         <CardContent className="p-12 text-center text-muted-foreground">
-          Loading attendance exceptions…
+          {tx("Loading attendance exceptions…")}
         </CardContent>
       </Card>
     );
@@ -2119,7 +2206,7 @@ function ExceptionsView({
       {Object.entries(labels).map(([key, label]) => (
         <Card key={key}>
           <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">{label}</CardTitle>
+            <CardTitle className="text-base">{tx.label(label)}</CardTitle>
             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold">
               {data[key]?.length ?? 0}
             </span>
@@ -2128,18 +2215,20 @@ function ExceptionsView({
             {(data[key] ?? []).slice(0, 8).map((entry) => (
               <button
                 key={entry.id}
-                className="flex w-full items-center justify-between rounded-lg border p-3 text-left transition hover:bg-muted/50"
+                className="flex w-full items-center justify-between rounded-lg border p-3 text-start transition hover:bg-muted/50"
                 onClick={() => onOpen(entry.id)}
               >
                 <div>
                   <div className="text-sm font-semibold">{entry.employee_name}</div>
-                  <div className="text-xs text-muted-foreground">{entry.team || "No team"}</div>
+                  <div className="text-xs text-muted-foreground">{entry.team || tx("No team")}</div>
                 </div>
                 <MoreHorizontal className="h-4 w-4" />
               </button>
             ))}
             {(data[key]?.length ?? 0) === 0 && (
-              <p className="py-6 text-center text-sm text-muted-foreground">No exceptions</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {tx("No exceptions")}
+              </p>
             )}
           </CardContent>
         </Card>
@@ -2157,18 +2246,19 @@ function RunActions({
   pending: boolean;
   onChange: (value: "draft" | "approved" | "locked" | "paid") => void;
 }) {
+  const tx = useAdminText();
   if (status === "paid")
-    return <span className="text-sm font-semibold text-success">Paid and closed</span>;
+    return <span className="text-sm font-semibold text-success">{tx("Paid and closed")}</span>;
   if (status === "locked")
     return (
       <>
         <Button size="sm" variant="outline" disabled={pending} onClick={() => onChange("draft")}>
           <Lock className="mr-2 h-4 w-4" />
-          Unlock
+          {tx("Unlock")}
         </Button>
         <Button size="sm" disabled={pending} onClick={() => onChange("paid")}>
           <Banknote className="mr-2 h-4 w-4" />
-          Mark paid
+          {tx("Mark paid")}
         </Button>
       </>
     );
@@ -2176,13 +2266,13 @@ function RunActions({
     return (
       <Button size="sm" disabled={pending} onClick={() => onChange("locked")}>
         <Lock className="mr-2 h-4 w-4" />
-        Lock payroll
+        {tx("Lock payroll")}
       </Button>
     );
   return (
     <Button size="sm" disabled={pending} onClick={() => onChange("approved")}>
       <ShieldCheck className="mr-2 h-4 w-4" />
-      Approve payroll
+      {tx("Approve payroll")}
     </Button>
   );
 }
@@ -2198,6 +2288,7 @@ function PayrollCycleDialog({
   current?: PayrollSettings;
   onSaved: () => void;
 }) {
+  const tx = useAdminText();
   const settings = useQuery({
     queryKey: ["payroll-settings"],
     queryFn: ({ signal }) => getPayrollSettings(signal),
@@ -2215,7 +2306,7 @@ function PayrollCycleDialog({
   const save = useMutation({
     mutationFn: () => updatePayrollSettings(form),
     onSuccess: () => {
-      toast.success("Payroll cycle settings saved");
+      toast.success(tx("Payroll cycle settings saved"));
       onOpenChange(false);
       onSaved();
     },
@@ -2225,40 +2316,40 @@ function PayrollCycleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Payroll cycle settings</DialogTitle>
+          <DialogTitle>{tx("Payroll cycle settings")}</DialogTitle>
           <DialogDescription>
-            The reporting month is fixed from day 26 to day 25. Salary conversion always uses a
-            fixed 30-day month. A 31-day calendar period does not add another paid day. Custom
-            ranges remain available in the payroll filters.
+            {tx(
+              "The reporting month is fixed from day 26 to day 25. Salary conversion always uses a fixed 30-day month. A 31-day calendar period does not add another paid day. Custom ranges remain available in the payroll filters.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Cycle starts on day">
+          <Field label={tx("Cycle starts on day")}>
             <Input type="number" min="1" max="31" value={26} readOnly />
           </Field>
-          <Field label="Cycle ends on day">
+          <Field label={tx("Cycle ends on day")}>
             <Input type="number" min="1" max="31" value={25} readOnly />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Company timezone">
+            <Field label={tx("Company timezone")}>
               <Input
                 value={form.timezone}
                 onChange={(event) => setForm({ ...form, timezone: event.target.value })}
-                placeholder="Africa/Cairo"
+                placeholder={tx("Africa/Cairo")}
               />
             </Field>
           </div>
           <div className="rounded-xl border bg-muted/20 p-3 text-sm sm:col-span-2">
-            Reporting period: day {form.cycle_start_day} of the previous month → day{" "}
-            {form.cycle_end_day} of the selected ending month.
+            {tx("Reporting period: day")} {form.cycle_start_day} {tx("of the previous month → day")}{" "}
+            {form.cycle_end_day} {tx("of the selected ending month.")}
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button loading={save.isPending} disabled={save.isPending} onClick={() => save.mutate()}>
-            Save cycle
+            {tx("Save cycle")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -2267,6 +2358,7 @@ function PayrollCycleDialog({
 }
 
 function ExportMenu({ filters }: { filters: PayrollFilters }) {
+  const tx = useAdminText();
   const [pending, setPending] = useState(false);
   const run = async (format: "csv" | "excel" | "pdf" | "visa") => {
     setPending(true);
@@ -2274,8 +2366,8 @@ function ExportMenu({ filters }: { filters: PayrollFilters }) {
       await downloadPayroll(filters, format);
       toast.success(
         format === "visa"
-          ? "Visa bank file downloaded"
-          : `${format.toUpperCase()} export downloaded`,
+          ? tx("Visa bank file downloaded")
+          : tx("{0} export downloaded", format.toUpperCase()),
       );
     } catch (error) {
       showError(error);
@@ -2290,19 +2382,20 @@ function ExportMenu({ filters }: { filters: PayrollFilters }) {
     >
       <SelectTrigger className="w-[190px]">
         <Download className="mr-2 h-4 w-4" />
-        <SelectValue placeholder={pending ? "Exporting…" : "Export"} />
+        <SelectValue placeholder={pending ? tx("Exporting…") : tx("Export")} />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="excel">Excel</SelectItem>
         <SelectItem value="csv">CSV</SelectItem>
         <SelectItem value="pdf">PDF</SelectItem>
-        <SelectItem value="visa">Visa bank file</SelectItem>
+        <SelectItem value="visa">{tx("Visa bank file")}</SelectItem>
       </SelectContent>
     </Select>
   );
 }
 
 function CalculationGrid({ entry, showAmounts }: { entry: PayrollEntry; showAmounts: boolean }) {
+  const tx = useAdminText();
   const rows = [
     ["Base salary", privateMoney(showAmounts, entry.base_salary, entry.currency)],
     ["Hourly rate", privateMoney(showAmounts, entry.hourly_rate, entry.currency)],
@@ -2329,8 +2422,8 @@ function CalculationGrid({ entry, showAmounts }: { entry: PayrollEntry; showAmou
     <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2">
       {rows.map(([label, value]) => (
         <div key={label} className="flex items-center justify-between bg-card px-3 py-2.5 text-sm">
-          <span className="text-muted-foreground">{label}</span>
-          <span className="font-semibold">{value}</span>
+          <span className="text-muted-foreground">{tx.label(label)}</span>
+          <span className="font-semibold">{tx.time(value)}</span>
         </div>
       ))}
     </div>
@@ -2384,9 +2477,12 @@ function TimeCell({
   note?: string;
   warning?: boolean;
 }) {
+  const tx = useAdminText();
   return (
     <TableCell className={warning ? "text-warning-foreground" : ""}>
-      <div className="whitespace-nowrap font-mono-numeric font-semibold">{shortTime(seconds)}</div>
+      <div className="whitespace-nowrap font-mono-numeric font-semibold">
+        {tx.time(shortTime(seconds))}
+      </div>
       {note && (
         <div className="mt-0.5 whitespace-nowrap text-[10px] text-muted-foreground">{note}</div>
       )}

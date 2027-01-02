@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -42,6 +43,7 @@ function EmployeesPage() {
 }
 
 export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
+  const tx = useAdminText();
   const { scopedTeamIds, can } = useAuth();
   const canManagePeople = can(permissions.peopleManage);
   const scope = scopedTeamIds();
@@ -94,14 +96,14 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
     <div>
       {!embedded && (
         <PageHeader
-          title="Employees"
-          description="Monitor employee activity. Add or manage people from the People page."
+          title={tx("Employees")}
+          description={tx("Monitor employee activity. Add or manage people from the People page.")}
           actions={
             canManagePeople && (
               <Button asChild>
                 <Link to="/people" search={{ tab: "directory" }}>
                   <Plus className="h-4 w-4 mr-2" />
-                  Add person
+                  {tx("Add person")}
                 </Link>
               </Button>
             )
@@ -112,20 +114,20 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
       <Card className="p-4 mb-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search employees..."
+              placeholder={tx("Search employees...")}
               value={q}
               onChange={(event) => setQ(event.target.value)}
-              className="pl-8"
+              className="ps-8"
             />
           </div>
           <Select value={teamId} onValueChange={setTeamId}>
             <SelectTrigger>
-              <SelectValue placeholder="Team" />
+              <SelectValue placeholder={tx("Team")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All teams</SelectItem>
+              <SelectItem value="all">{tx("All teams")}</SelectItem>
               {(teams.data ?? []).map((team) => (
                 <SelectItem key={team.id} value={team.id}>
                   {team.name}
@@ -135,10 +137,10 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
           </Select>
           <Select value={jobTitle} onValueChange={setJobTitle}>
             <SelectTrigger>
-              <SelectValue placeholder="Job title" />
+              <SelectValue placeholder={tx("Job title")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All job titles</SelectItem>
+              <SelectItem value="all">{tx("All job titles")}</SelectItem>
               {jobTitles.map((value) => (
                 <SelectItem key={value} value={value}>
                   {value}
@@ -148,20 +150,20 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
           </Select>
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger>
-              <SelectValue placeholder="Status" />
+              <SelectValue placeholder={tx("Status")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="invited">Invited</SelectItem>
-              <SelectItem value="app_pending">App pending</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="idle">Idle</SelectItem>
-              <SelectItem value="locked">Locked</SelectItem>
-              <SelectItem value="sleeping">Sleeping</SelectItem>
-              <SelectItem value="on_break">On break</SelectItem>
-              <SelectItem value="break_work">Working during break</SelectItem>
-              <SelectItem value="off_shift">Off shift</SelectItem>
-              <SelectItem value="offline">Offline</SelectItem>
+              <SelectItem value="all">{tx("All statuses")}</SelectItem>
+              <SelectItem value="invited">{tx("Invited")}</SelectItem>
+              <SelectItem value="app_pending">{tx("App pending")}</SelectItem>
+              <SelectItem value="active">{tx("Active")}</SelectItem>
+              <SelectItem value="idle">{tx("Idle")}</SelectItem>
+              <SelectItem value="locked">{tx("Locked")}</SelectItem>
+              <SelectItem value="sleeping">{tx("Sleeping")}</SelectItem>
+              <SelectItem value="on_break">{tx("On break")}</SelectItem>
+              <SelectItem value="break_work">{tx("Working during break")}</SelectItem>
+              <SelectItem value="off_shift">{tx("Off shift")}</SelectItem>
+              <SelectItem value="offline">{tx("Offline")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -171,16 +173,16 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Code</TableHead>
-              <TableHead>Job title</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Worked today</TableHead>
-              <TableHead>Active</TableHead>
-              <TableHead>Idle</TableHead>
-              <TableHead>Last heartbeat</TableHead>
-              <TableHead>Device</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Employee")}</TableHead>
+              <TableHead>{tx("Code")}</TableHead>
+              <TableHead>{tx("Job title")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead>{tx("Worked today")}</TableHead>
+              <TableHead>{tx("Active")}</TableHead>
+              <TableHead>{tx("Idle")}</TableHead>
+              <TableHead>{tx("Last heartbeat")}</TableHead>
+              <TableHead>{tx("Device")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -195,11 +197,11 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
                 <TableCell>
                   <StatusBadge status={employeeDisplayStatus(employee)} />
                 </TableCell>
-                <TableCell>{formatMinutes(employee.workedTodayMinutes)}</TableCell>
-                <TableCell>{formatMinutes(employee.activeMinutes)}</TableCell>
-                <TableCell>{formatMinutes(employee.idleMinutes)}</TableCell>
+                <TableCell>{tx.time(formatMinutes(employee.workedTodayMinutes))}</TableCell>
+                <TableCell>{tx.time(formatMinutes(employee.activeMinutes))}</TableCell>
+                <TableCell>{tx.time(formatMinutes(employee.idleMinutes))}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
-                  {formatRelative(employee.lastHeartbeat)}
+                  {tx.time(formatRelative(employee.lastHeartbeat))}
                 </TableCell>
                 <TableCell className="text-sm">{employee.currentDeviceName ?? "-"}</TableCell>
                 <TableCell className="text-right">
@@ -212,7 +214,7 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
                         tab: "attendance",
                       }}
                     >
-                      Monitor
+                      {tx("Monitor")}
                     </Link>
                   </Button>
                 </TableCell>
@@ -221,7 +223,7 @@ export function EmployeesList({ embedded = false }: { embedded?: boolean }) {
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={10} className="py-10 text-center text-sm text-muted-foreground">
-                  No employees match your filters.
+                  {tx("No employees match your filters.")}
                 </TableCell>
               </TableRow>
             )}

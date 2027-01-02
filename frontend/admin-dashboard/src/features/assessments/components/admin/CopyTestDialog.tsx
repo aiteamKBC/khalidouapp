@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Button } from "@/components/admin/button";
 import {
@@ -27,12 +28,13 @@ export function CopyTestDialog({
   close: () => void;
   copied: (detail: TestDetail) => void;
 }) {
+  const tx = useAdminText();
   const copy = useCopyTest();
   const [code, setCode] = useState(`${source.code}-COPY`.slice(0, 40));
   const [title, setTitle] = useState(source.title);
   const codeError =
     code && !CODE_PATTERN.test(code)
-      ? "Capital letters, digits, - and _ only, starting with a letter."
+      ? tx("Capital letters, digits, - and _ only, starting with a letter.")
       : null;
   const submit = () =>
     copy.mutate(
@@ -46,14 +48,17 @@ export function CopyTestDialog({
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Copy {source.code}</DialogTitle>
+          <DialogTitle>
+            {tx("Copy")} {source.code}
+          </DialogTitle>
           <DialogDescription>
-            The copy is a new draft that you wrote. Answer keys come along only if you may see the
-            original's keys.
+            {tx(
+              "The copy is a new draft that you wrote. Answer keys come along only if you may see the original's keys.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="New code" htmlFor="copy-code" error={codeError}>
+          <Field label={tx("New code")} htmlFor="copy-code" error={codeError}>
             <Input
               id="copy-code"
               value={code}
@@ -61,7 +66,7 @@ export function CopyTestDialog({
               onChange={(event) => setCode(event.target.value.toUpperCase())}
             />
           </Field>
-          <Field label="Title" htmlFor="copy-title">
+          <Field label={tx("Title")} htmlFor="copy-title">
             <Input
               id="copy-title"
               value={title}
@@ -75,16 +80,16 @@ export function CopyTestDialog({
             {errorCode(copy.error) === "BANK_TEST_WITHHELD"
               ? CONTENT_WITHHELD_TEXT
               : errorCode(copy.error) === "ASSESSMENT_CODE_EXISTS"
-                ? "A test with this code already exists. Choose another code."
-                : errorMessage(copy.error, "Couldn't copy the test.")}
+                ? tx("A test with this code already exists. Choose another code.")
+                : errorMessage(copy.error, tx("Couldn't copy the test."))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button disabled={!CODE_PATTERN.test(code)} loading={copy.isPending} onClick={submit}>
-            Copy into a new draft
+            {tx("Copy into a new draft")}
           </Button>
         </DialogFooter>
       </DialogContent>

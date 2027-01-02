@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import type { useAdminPagination } from "./useAdminPagination";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -12,20 +13,21 @@ export function AdminPagination({
   onPageSizeChange,
   label,
 }: Props) {
+  const tx = useAdminText();
   const start = total ? (page - 1) * pageSize + 1 : 0;
   const end = Math.min(page * pageSize, total);
   return (
-    <nav className="admin-pagination" aria-label={`${label} pagination`}>
+    <nav className="admin-pagination" aria-label={tx("{0} pagination", label)}>
       <p aria-live="polite">
-        {start}–{end} of {total} {label.toLowerCase()}
+        {start}–{end} {tx("of")} {total} {label.toLowerCase()}
       </p>
       <div className="admin-pagination-controls">
         <label>
-          Rows{" "}
+          {tx("Rows")}{" "}
           <select
             value={pageSize}
             onChange={(event) => onPageSizeChange(Number(event.target.value))}
-            aria-label={`${label} rows per page`}
+            aria-label={tx("{0} rows per page", label)}
           >
             {[10, 15, 25, 50].map((size) => (
               <option key={size} value={size}>
@@ -38,18 +40,18 @@ export function AdminPagination({
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          aria-label={`Previous ${label.toLowerCase()} page`}
+          aria-label={tx("Previous {0} page", label.toLowerCase())}
         >
           <ChevronLeft aria-hidden="true" />
         </button>
         <span>
-          Page {page} of {pageCount}
+          {tx("Page")} {page} {tx("of")} {pageCount}
         </span>
         <button
           type="button"
           disabled={page >= pageCount}
           onClick={() => onPageChange(page + 1)}
-          aria-label={`Next ${label.toLowerCase()} page`}
+          aria-label={tx("Next {0} page", label.toLowerCase())}
         >
           <ChevronRight aria-hidden="true" />
         </button>

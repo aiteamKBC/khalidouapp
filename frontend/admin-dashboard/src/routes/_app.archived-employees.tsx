@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/_app/archived-employees")({
 });
 
 function ArchivedEmployeesPage() {
+  const tx = useAdminText();
   const { can } = useAuth();
   const canView = can(permissions.peopleView);
   const queryClient = useQueryClient();
@@ -46,7 +48,9 @@ function ArchivedEmployeesPage() {
         ? restorePerson("admin", employee.adminUserId)
         : restorePerson("employee", employee.id),
     onSuccess: async (_, employee) => {
-      toast.success(`${employee.name} restored. They need to sign in to the desktop app again.`);
+      toast.success(
+        tx("{0} restored. They need to sign in to the desktop app again.", employee.name),
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["archived-employees"] }),
         queryClient.invalidateQueries({ queryKey: ["employees"] }),
@@ -55,7 +59,7 @@ function ArchivedEmployeesPage() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to restore employee"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to restore employee")),
   });
 
   if (!canView) return <Navigate to="/dashboard" replace />;
@@ -66,13 +70,15 @@ function ArchivedEmployeesPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Archived employees"
-        description="Fired or resigned employees. They are hidden from current views and were paid only through their last working day; closed payroll keeps their records."
+        title={tx("Archived employees")}
+        description={tx(
+          "Fired or resigned employees. They are hidden from current views and were paid only through their last working day; closed payroll keeps their records.",
+        )}
       />
       <Card className="mb-4 p-4">
         <Input
           value={search}
-          placeholder="Search by name, email, or employee code"
+          placeholder={tx("Search by name, email, or employee code")}
           onChange={(event) => setSearch(event.target.value)}
           className="max-w-md"
         />
@@ -81,32 +87,32 @@ function ArchivedEmployeesPage() {
         <Card className="p-6 text-sm text-destructive">
           {archived.error instanceof Error
             ? archived.error.message
-            : "Failed to load archived employees."}
+            : tx("Failed to load archived employees.")}
         </Card>
       ) : !archived.isLoading && rows.length === 0 ? (
         <EmptyState
           icon={Archive}
-          title={search.trim() ? "No archived employees match" : "No archived employees"}
-          description="Employees archived by HR as fired or resigned appear here."
+          title={search.trim() ? tx("No archived employees match") : tx("No archived employees")}
+          description={tx("Employees archived by HR as fired or resigned appear here.")}
         />
       ) : (
         <Card className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Employee</TableHead>
-                <TableHead>Reason</TableHead>
-                <TableHead>Last working day</TableHead>
-                <TableHead>Archived</TableHead>
-                <TableHead>Archived by</TableHead>
-                {canRestore && <TableHead className="text-right">Actions</TableHead>}
+                <TableHead>{tx("Employee")}</TableHead>
+                <TableHead>{tx("Reason")}</TableHead>
+                <TableHead>{tx("Last working day")}</TableHead>
+                <TableHead>{tx("Archived")}</TableHead>
+                <TableHead>{tx("Archived by")}</TableHead>
+                {canRestore && <TableHead className="text-right">{tx("Actions")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {archived.isLoading ? (
                 <TableRow>
                   <TableCell colSpan={canRestore ? 6 : 5} className="text-muted-foreground">
-                    Loading...
+                    {tx("Loading...")}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -130,11 +136,11 @@ function ArchivedEmployeesPage() {
                     </TableCell>
                     <TableCell>
                       {employee.lastWorkingDay
-                        ? formatDate(`${employee.lastWorkingDay}T00:00:00`)
+                        ? tx.time(formatDate(`${employee.lastWorkingDay}T00:00:00`))
                         : "—"}
                     </TableCell>
                     <TableCell>
-                      {employee.archivedAt ? formatDateTime(employee.archivedAt) : "—"}
+                      {employee.archivedAt ? tx.time(formatDateTime(employee.archivedAt)) : "—"}
                     </TableCell>
                     <TableCell>{employee.archivedByName ?? "—"}</TableCell>
                     {canRestore && (
@@ -146,7 +152,7 @@ function ArchivedEmployeesPage() {
                           onClick={() => restore.mutate(employee)}
                         >
                           <ArchiveRestore className="mr-2 h-4 w-4" />
-                          Restore
+                          {tx("Restore")}
                         </Button>
                       </TableCell>
                     )}

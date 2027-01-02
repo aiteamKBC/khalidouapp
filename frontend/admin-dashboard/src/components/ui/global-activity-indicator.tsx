@@ -1,8 +1,10 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
 export function GlobalActivityIndicator() {
+  const tx = useAdminText();
   const routeIsLoading = useRouterState({
     select: (state) => state.isLoading || state.status === "pending",
   });
@@ -15,7 +17,11 @@ export function GlobalActivityIndicator() {
   const mutations = useIsMutating();
   const isBusy = routeIsLoading || foregroundFetches > 0 || mutations > 0;
   const message =
-    mutations > 0 ? "Saving changes..." : routeIsLoading ? "Opening page..." : "Loading data...";
+    mutations > 0
+      ? tx("Saving changes...")
+      : routeIsLoading
+        ? tx("Opening page...")
+        : tx("Loading data...");
 
   if (!isBusy) return null;
 

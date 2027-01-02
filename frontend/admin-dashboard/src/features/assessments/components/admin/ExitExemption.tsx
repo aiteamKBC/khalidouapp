@@ -4,6 +4,7 @@
 // attempt at open and keeps both in step). The exits are still counted and shown; only the automatic
 // submit is switched off. Setting needs a reason (3 to 500 characters, kept
 // sealed and in the audit log); removing asks first, naming the exam.
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { ShieldOff } from "lucide-react";
 import { toast } from "sonner";
@@ -58,6 +59,7 @@ export function ExitExemptionAction({ row }: { row: PersonAssessmentRow }) {
 
 /** "No forced submit for this attempt", or its state with "Remove". */
 export function ExitExemptionControl({ target }: { target: ExemptionTarget }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState<"set" | "remove" | null>(null);
   const what = `${target.person}, ${target.exam}`;
   return (
@@ -66,15 +68,20 @@ export function ExitExemptionControl({ target }: { target: ExemptionTarget }) {
         <span className="inline-flex flex-wrap items-center gap-2 text-sm">
           <span className="inline-flex items-center gap-1 font-medium">
             <ShieldOff className="h-4 w-4" aria-hidden="true" />
-            No forced submit for this attempt
+            {tx("No forced submit for this attempt")}
           </span>
           <Button size="sm" variant="ghost" onClick={() => setOpen("remove")}>
-            Remove<span className="sr-only"> no forced submit for {what}</span>
+            {tx("Remove")}
+            <span className="sr-only">
+              {" "}
+              {tx("no forced submit for")} {what}
+            </span>
           </Button>
         </span>
       ) : (
         <Button size="sm" variant="ghost" onClick={() => setOpen("set")}>
-          <ShieldOff className="h-4 w-4" aria-hidden="true" /> No forced submit for this attempt
+          <ShieldOff className="h-4 w-4" aria-hidden="true" />{" "}
+          {tx("No forced submit for this attempt")}
           <span className="sr-only">: {what}</span>
         </Button>
       )}
@@ -85,6 +92,7 @@ export function ExitExemptionControl({ target }: { target: ExemptionTarget }) {
 }
 
 function SetDialog({ target, close }: { target: ExemptionTarget; close: () => void }) {
+  const tx = useAdminText();
   const save = useExitExemption();
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
@@ -97,7 +105,7 @@ function SetDialog({ target, close }: { target: ExemptionTarget; close: () => vo
       { ref: target, reason: reason.trim() },
       {
         onSuccess: () => {
-          toast.success(`${target.person} won't be submitted automatically on this attempt.`);
+          toast.success(tx("{0} won't be submitted automatically on this attempt.", target.person));
           close();
         },
       },
@@ -108,11 +116,12 @@ function SetDialog({ target, close }: { target: ExemptionTarget; close: () => vo
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            No forced submit for {target.person}, {target.exam}?
+            {tx("No forced submit for")} {target.person}, {target.exam}?
           </DialogTitle>
           <DialogDescription>
-            Leaving the exam page will not submit this attempt. Every exit is still counted and
-            shown on the answer sheet. Use this only with a reason, for example a medical need.
+            {tx(
+              "Leaving the exam page will not submit this attempt. Every exit is still counted and shown on the answer sheet. Use this only with a reason, for example a medical need.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -123,7 +132,7 @@ function SetDialog({ target, close }: { target: ExemptionTarget; close: () => vo
           }}
         >
           <label htmlFor="asm-exempt-reason" className="font-medium">
-            Reason (sealed; kept in the audit log)
+            {tx("Reason (sealed; kept in the audit log)")}
           </label>
           <Textarea
             id="asm-exempt-reason"
@@ -143,15 +152,15 @@ function SetDialog({ target, close }: { target: ExemptionTarget; close: () => vo
           ) : null}
           {save.isError ? (
             <p role="alert" className="text-destructive">
-              {failureText(save.error, "Couldn't save. Check the connection and try again.")}
+              {failureText(save.error, tx("Couldn't save. Check the connection and try again."))}
             </p>
           ) : null}
           <DialogFooter className="mt-3">
             <Button type="button" variant="outline" onClick={close}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button type="submit" loading={save.isPending} disabled={save.isPending}>
-              Turn off forced submit
+              {tx("Turn off forced submit")}
             </Button>
           </DialogFooter>
         </form>
@@ -161,13 +170,14 @@ function SetDialog({ target, close }: { target: ExemptionTarget; close: () => vo
 }
 
 function RemoveDialog({ target, close }: { target: ExemptionTarget; close: () => void }) {
+  const tx = useAdminText();
   const remove = useExitExemption();
   const submit = () =>
     remove.mutate(
       { ref: target, reason: null },
       {
         onSuccess: () => {
-          toast.success(`The exit rule applies to ${target.person} again.`);
+          toast.success(tx("The exit rule applies to {0} again.", target.person));
           close();
         },
       },
@@ -177,24 +187,25 @@ function RemoveDialog({ target, close }: { target: ExemptionTarget; close: () =>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Apply the exit rule to {target.person}, {target.exam} again?
+            {tx("Apply the exit rule to")} {target.person}, {target.exam} {tx("again?")}
           </DialogTitle>
           <DialogDescription>
-            When this exam starts, leaving the exam page too many times submits it automatically,
-            like everyone else's.
+            {tx(
+              "When this exam starts, leaving the exam page too many times submits it automatically, like everyone else's.",
+            )}
           </DialogDescription>
         </DialogHeader>
         {remove.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {failureText(remove.error, "Couldn't save. Check the connection and try again.")}
+            {failureText(remove.error, tx("Couldn't save. Check the connection and try again."))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close} autoFocus>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button loading={remove.isPending} disabled={remove.isPending} onClick={submit}>
-            Apply the rule again
+            {tx("Apply the rule again")}
           </Button>
         </DialogFooter>
       </DialogContent>

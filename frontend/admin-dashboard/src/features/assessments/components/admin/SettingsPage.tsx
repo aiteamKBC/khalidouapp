@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { Check, Minus, X } from "lucide-react";
 import { Card } from "@/components/admin/card";
 import {
@@ -60,65 +61,74 @@ const RULES: { what: string; leader: Cell; hr: Cell; note?: string }[] = [
 ];
 
 function Mark({ cell }: { cell: Cell }) {
+  const tx = useAdminText();
   if (cell === "yes")
     return (
       <span className="inline-flex items-center gap-1 text-[var(--admin-green)]">
-        <Check className="h-4 w-4" aria-hidden="true" /> Yes
+        <Check className="h-4 w-4" aria-hidden="true" /> {tx("Yes")}
       </span>
     );
   if (cell === "own")
     return (
       <span className="inline-flex items-center gap-1 text-[var(--admin-plum-2)]">
-        <Minus className="h-4 w-4" aria-hidden="true" /> Own teams or tests
+        <Minus className="h-4 w-4" aria-hidden="true" /> {tx("Own teams or tests")}
       </span>
     );
   return (
     <span className="inline-flex items-center gap-1 text-muted-foreground">
-      <X className="h-4 w-4" aria-hidden="true" /> No
+      <X className="h-4 w-4" aria-hidden="true" /> {tx("No")}
     </span>
   );
 }
 
 export function SettingsPage() {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const you =
     access?.is_hr && access.is_leader
-      ? "HR and a team leader"
+      ? tx("HR and a team leader")
       : access?.is_hr
         ? "HR"
         : "a team leader";
   return (
     <AssessmentsPage
-      title="Access and tests by team"
-      description="Who can do what with assessments, and which tests reach each team."
+      title={tx("Access and tests by team")}
+      description={tx("Who can do what with assessments, and which tests reach each team.")}
     >
       <Card className="mb-5 p-0">
         <div className="border-b border-border px-5 py-3">
-          <h2 className="text-sm font-semibold">Who can do what</h2>
+          <h2 className="text-sm font-semibold">{tx("Who can do what")}</h2>
           <p className="text-xs text-muted-foreground">
-            HR means an HR or General Admin account with company scope. A team leader is a team
-            owner account and acts only for the teams he owns. You are signed in as {you}
+            {tx(
+              "HR means an HR or General Admin account with company scope. A team leader is a team owner account and acts only for the teams he owns. You are signed in as",
+            )}{" "}
+            {you}
             {access?.is_leader
-              ? ` for ${access.leader_team_ids.length} ${access.leader_team_ids.length === 1 ? "team" : "teams"}`
+              ? " " +
+                tx(
+                  "for {0} {1}",
+                  access.leader_team_ids.length,
+                  access.leader_team_ids.length === 1 ? "team" : "teams",
+                )
               : ""}
-            . This is set by the admin role in People, not here.
+            {tx(". This is set by the admin role in People, not here.")}
           </p>
         </div>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Action</TableHead>
-              <TableHead>Team leader</TableHead>
-              <TableHead>HR / General Admin</TableHead>
+              <TableHead>{tx("Action")}</TableHead>
+              <TableHead>{tx("Team leader")}</TableHead>
+              <TableHead>{tx("HR / General Admin")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {RULES.map((rule) => (
               <TableRow key={rule.what}>
                 <TableCell>
-                  {rule.what}
+                  {tx.label(rule.what)}
                   {rule.note ? (
-                    <div className="text-xs text-muted-foreground">{rule.note}</div>
+                    <div className="text-xs text-muted-foreground">{tx.label(rule.note)}</div>
                   ) : null}
                 </TableCell>
                 <TableCell className="text-sm">

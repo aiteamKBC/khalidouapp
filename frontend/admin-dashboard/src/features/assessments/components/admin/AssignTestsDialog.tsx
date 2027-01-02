@@ -2,6 +2,7 @@
 // (spec 015 section 6): several tests at once, one assigned rule per test
 // (POST /assessments/rules/bulk-assign). The reach is shown before saving and
 // always confirmed; the server checks every limit again.
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -65,6 +66,7 @@ export function AssignTestsDialog({
   close: () => void;
   onDone?: () => void;
 }) {
+  const tx = useAdminText();
   const actions = useRuleActions();
   const [tests, setTests] = useState<PickedTest[]>([]);
   const [dueOn, setDueOn] = useState("");
@@ -101,7 +103,7 @@ export function AssignTestsDialog({
       { ...body, confirmed_reach: shown.reach, request_key: requestKey },
       {
         onSuccess: (result) => {
-          toast.success(`${testsCount(result.rules.length)} assigned to ${who}.`);
+          toast.success(tx("{0} assigned to {1}.", testsCount(result.rules.length), who));
           onDone?.();
           close();
         },
@@ -115,13 +117,16 @@ export function AssignTestsDialog({
             const reach = changedReach(details);
             setError(
               reach === null
-                ? "Who this reaches has changed. Check the list and review again."
-                : `Who this reaches has changed: it now reaches ${peopleCount(reach)}. Check the list and review again.`,
+                ? tx("Who this reaches has changed. Check the list and review again.")
+                : tx(
+                    "Who this reaches has changed: it now reaches {0}. Check the list and review again.",
+                    peopleCount(reach),
+                  ),
             );
           } else if (code === "ASSESSMENT_BULK_REFUSED") {
-            setError("Some tests can't be assigned. Remove them and try again.");
+            setError(tx("Some tests can't be assigned. Remove them and try again."));
           } else {
-            setError(ruleErrorText(failure, "Couldn't assign the tests."));
+            setError(ruleErrorText(failure, tx("Couldn't assign the tests.")));
           }
           void preview.refetch();
         },
@@ -135,16 +140,18 @@ export function AssignTestsDialog({
         {step === "choose" ? (
           <>
             <DialogHeader>
-              <DialogTitle>Assign tests to {who}</DialogTitle>
+              <DialogTitle>
+                {tx("Assign tests to")} {who}
+              </DialogTitle>
               <DialogDescription>
-                Each test is given directly and appears in their to-do. Archived, inactive and
-                not-hired people are skipped. You can change or end each one later in Assessments,
-                Assignments.
+                {tx(
+                  "Each test is given directly and appears in their to-do. Archived, inactive and not-hired people are skipped. You can change or end each one later in Assessments, Assignments.",
+                )}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-5">
               <TestChecklist chosen={tests} onToggle={toggle} />
-              <Field label="Due date (optional)" htmlFor="bulk-due-on">
+              <Field label={tx("Due date (optional)")} htmlFor="bulk-due-on">
                 <div className="flex items-center gap-2">
                   <Input
                     id="bulk-due-on"
@@ -156,7 +163,7 @@ export function AssignTestsDialog({
                   />
                   {dueOn ? (
                     <Button size="sm" variant="ghost" onClick={() => setDueOn("")}>
-                      No due date
+                      {tx("No due date")}
                     </Button>
                   ) : null}
                 </div>
@@ -193,7 +200,7 @@ export function AssignTestsDialog({
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={close}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 disabled={!ready}
@@ -202,7 +209,7 @@ export function AssignTestsDialog({
                   setStep("confirm");
                 }}
               >
-                Review
+                {tx("Review")}
               </Button>
             </DialogFooter>
           </>
@@ -210,11 +217,15 @@ export function AssignTestsDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                Assign {testsCount(tests.length)} to {peopleCount(shown?.reach ?? 0)}?
+                {tx("Assign")} {testsCount(tests.length)} {tx("to")}{" "}
+                {peopleCount(shown?.reach ?? 0)}?
               </DialogTitle>
               <DialogDescription>
-                Each of them is given these tests directly and sees them in their to-do
-                {body?.due_at ? `, due ${formatDay(body.due_at)}` : ", with no due date"}.
+                {tx("Each of them is given these tests directly and sees them in their to-do")}
+                {body?.due_at
+                  ? tx(", due {0}", tx.time(formatDay(body.due_at)))
+                  : tx(", with no due date")}
+                .
               </DialogDescription>
             </DialogHeader>
             <ul className="grid gap-1 rounded-lg border border-border p-3 text-sm">
@@ -227,10 +238,10 @@ export function AssignTestsDialog({
             </ul>
             <DialogFooter>
               <Button variant="outline" onClick={() => setStep("choose")} disabled={saving}>
-                Go back
+                {tx("Go back")}
               </Button>
               <Button loading={saving} onClick={save}>
-                {`Assign ${testsCount(tests.length)} to ${peopleCount(shown?.reach ?? 0)}`}
+                {tx("Assign {0} to {1}", testsCount(tests.length), peopleCount(shown?.reach ?? 0))}
               </Button>
             </DialogFooter>
           </>
@@ -252,6 +263,7 @@ function TestChecklist({
   chosen: PickedTest[];
   onToggle: (test: PickedTest, on: boolean) => void;
 }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const [search, setSearch] = useState("");
   const settled = useDebounced(search, 300);
@@ -264,9 +276,9 @@ function TestChecklist({
   const full = chosen.length >= BULK_LIMITS.tests;
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-semibold">Tests</legend>
+      <legend className="mb-1 text-sm font-semibold">{tx("Tests")}</legend>
       {chosen.length > 0 ? (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Chosen tests">
+        <ul className="flex flex-wrap gap-1.5" aria-label={tx("Chosen tests")}>
           {chosen.map((test) => (
             <li
               key={test.id}
@@ -276,7 +288,7 @@ function TestChecklist({
               <button
                 type="button"
                 className="rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label={`Remove ${test.title}`}
+                aria-label={tx("Remove {0}", test.title)}
                 onClick={() => onToggle(test, false)}
               >
                 <X className="h-3 w-3" />
@@ -286,14 +298,14 @@ function TestChecklist({
         </ul>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Tick one or more published tests, up to {BULK_LIMITS.tests}.
+          {tx("Tick one or more published tests, up to")} {BULK_LIMITS.tests}.
         </p>
       )}
       <div className="relative">
         <Search className="pointer-events-none absolute start-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
-          aria-label="Search tests"
-          placeholder="Search title or code"
+          aria-label={tx("Search tests")}
+          placeholder={tx("Search title or code")}
           className="ps-8"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -302,20 +314,20 @@ function TestChecklist({
       <div className="max-h-56 overflow-auto rounded-lg border border-border">
         {tests.isError ? (
           <p className="p-3 text-sm text-destructive">
-            Couldn't load tests.{" "}
+            {tx("Couldn't load tests.")}{" "}
             <button type="button" className="underline" onClick={() => void tests.refetch()}>
-              Try again
+              {tx("Try again")}
             </button>
           </p>
         ) : tests.isPending ? (
-          <p className="p-3 text-sm text-muted-foreground">Loading tests…</p>
+          <p className="p-3 text-sm text-muted-foreground">{tx("Loading tests…")}</p>
         ) : rows.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">
             {settled
-              ? "No published test matches this search."
+              ? tx("No published test matches this search.")
               : access?.is_hr
-                ? "No published tests yet."
-                : "You have no published tests yet. Only tests you wrote can be assigned."}
+                ? tx("No published tests yet.")
+                : tx("You have no published tests yet. Only tests you wrote can be assigned.")}
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -351,7 +363,7 @@ function TestChecklist({
       </div>
       {full ? (
         <p className="text-xs text-muted-foreground">
-          That's {BULK_LIMITS.tests} tests, the most at once.
+          {tx("That's")} {BULK_LIMITS.tests} {tx("tests, the most at once.")}
         </p>
       ) : null}
     </fieldset>
@@ -376,16 +388,17 @@ function ReachPanel({
   tests: PickedTest[];
   remove: (id: string) => void;
 }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState(false);
   const titles = new Map(tests.map((test) => [test.id, test.title]));
   if (failed) {
     return (
       <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
         <p className="text-destructive">
-          {ruleErrorText(failure, "Couldn't count who this reaches.")}
+          {ruleErrorText(failure, tx("Couldn't count who this reaches."))}
         </p>
         <button type="button" className="mt-1 underline" onClick={retry}>
-          Try again
+          {tx("Try again")}
         </button>
       </div>
     );
@@ -396,7 +409,7 @@ function ReachPanel({
         className="rounded-lg border border-border p-3 text-sm text-muted-foreground"
         aria-live="polite"
       >
-        Counting who this reaches…
+        {tx("Counting who this reaches…")}
       </p>
     );
   }
@@ -405,25 +418,28 @@ function ReachPanel({
     <section
       className="grid gap-2 rounded-lg border border-border p-3"
       aria-live="polite"
-      aria-label="Who this reaches"
+      aria-label={tx("Who this reaches")}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">
           {reachText(preview.reach)}
           {updating ? (
-            <span className="ms-2 text-xs font-normal text-muted-foreground">Updating…</span>
+            <span className="ms-2 text-xs font-normal text-muted-foreground">
+              {tx("Updating…")}
+            </span>
           ) : null}
         </p>
         {preview.people.length > 0 ? (
           <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)}>
-            {open ? "Hide the list" : "See the list"}
+            {open ? tx("Hide the list") : tx("See the list")}
           </Button>
         ) : null}
       </div>
       {preview.reach === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Nobody here can be given these tests. They may be archived, not hired or outside your
-          teams.
+          {tx(
+            "Nobody here can be given these tests. They may be archived, not hired or outside your teams.",
+          )}
         </p>
       ) : null}
       {open && preview.people.length > 0 ? (
@@ -432,13 +448,16 @@ function ReachPanel({
             {preview.people.map((person) => (
               <li key={person.employee_id} className="flex justify-between gap-3 px-3 py-1.5">
                 <span>{person.name}</span>
-                <span className="text-xs text-muted-foreground">{person.team ?? "No team"}</span>
+                <span className="text-xs text-muted-foreground">
+                  {person.team ?? tx("No team")}
+                </span>
               </li>
             ))}
           </ul>
           {more > 0 ? (
             <p className="text-xs text-muted-foreground">
-              Showing the first {preview.people.length}, and {peopleCount(more)} more.
+              {tx("Showing the first")} {preview.people.length}
+              {tx(", and")} {peopleCount(more)} {tx("more.")}
             </p>
           ) : null}
         </>
@@ -447,8 +466,8 @@ function ReachPanel({
         <div role="alert" className="grid gap-1.5 border-t border-border pt-2">
           <p className="text-sm font-medium text-destructive">
             {preview.refused.length === 1
-              ? "One test can't be assigned. Remove it to continue."
-              : `${preview.refused.length} tests can't be assigned. Remove them to continue.`}
+              ? tx("One test can't be assigned. Remove it to continue.")
+              : tx("{0} tests can't be assigned. Remove them to continue.", preview.refused.length)}
           </p>
           <ul className="grid gap-1 text-sm">
             {preview.refused.map((row) => (
@@ -457,11 +476,13 @@ function ReachPanel({
                 className="flex flex-wrap items-center justify-between gap-2"
               >
                 <span>
-                  <span className="font-medium">{titles.get(row.instrument_id) ?? "A test"}</span>
+                  <span className="font-medium">
+                    {titles.get(row.instrument_id) ?? tx("A test")}
+                  </span>
                   <span className="text-muted-foreground">: {row.reason}</span>
                 </span>
                 <Button size="sm" variant="outline" onClick={() => remove(row.instrument_id)}>
-                  Remove
+                  {tx("Remove")}
                 </Button>
               </li>
             ))}

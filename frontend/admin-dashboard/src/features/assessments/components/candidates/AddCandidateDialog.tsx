@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
@@ -29,6 +30,7 @@ import { PasswordPanel } from "./OneTimeSecret";
 
 /** People page hook: renders nothing unless HR and the candidates switch is on. */
 export function AddCandidateButton({ className }: { className?: string }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess();
   const [open, setOpen] = useState(false);
   // The one-time password lives here, in component state only, until closed.
@@ -38,7 +40,7 @@ export function AddCandidateButton({ className }: { className?: string }) {
   return (
     <>
       <Button variant="outline" className={className} onClick={() => setOpen(true)}>
-        <UserPlus className="mr-2 h-4 w-4" /> Add candidate
+        <UserPlus className="mr-2 h-4 w-4" /> {tx("Add candidate")}
       </Button>
       {open ? (
         <AddCandidateDialog
@@ -57,9 +59,9 @@ export function AddCandidateButton({ className }: { className?: string }) {
           onClose={() => {
             const { id, name } = secret;
             setSecret(null);
-            toast.success(`${name} is on the Candidates list.`, {
+            toast.success(tx("{0} is on the Candidates list.", name), {
               action: {
-                label: "Open",
+                label: tx("Open"),
                 onClick: () =>
                   void navigate({
                     to: "/assessments/candidates/$candidateId",
@@ -81,6 +83,7 @@ function AddCandidateDialog({
   close: () => void;
   created: (value: { id: string; name: string; password: string }) => void;
 }) {
+  const tx = useAdminText();
   const create = useCreateCandidate();
   const [form, setForm] = useState<CandidateForm>(blankCandidateForm);
   const [exams, setExams] = useState<string[]>([]);
@@ -113,11 +116,11 @@ function AddCandidateDialog({
     <Dialog open onOpenChange={(value) => (!value && !create.pending ? close() : undefined)}>
       <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add candidate</DialogTitle>
+          <DialogTitle>{tx("Add candidate")}</DialogTitle>
           <DialogDescription>
-            For interview testing only. He is not staff: he signs in only at the exam link, with his
-            email and a temporary password, until his sign-in expires (14 days by default) or his
-            last exam is submitted. No email is ever sent to him.
+            {tx(
+              "For interview testing only. He is not staff: he signs in only at the exam link, with his email and a temporary password, until his sign-in expires (14 days by default) or his last exam is submitted. No email is ever sent to him.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -134,7 +137,10 @@ function AddCandidateDialog({
             problems={tried ? problems : null}
             idPrefix="add-candidate"
           />
-          <Field label="Exams to take (optional)" hint="You can add or remove exams later.">
+          <Field
+            label={tx("Exams to take (optional)")}
+            hint={tx("You can add or remove exams later.")}
+          >
             <ExamPicker selected={exams} onChange={setExams} idPrefix="add-candidate" />
           </Field>
           {failure ? (
@@ -144,10 +150,10 @@ function AddCandidateDialog({
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={create.pending} onClick={close}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button type="submit" loading={create.pending}>
-              Add candidate
+              {tx("Add candidate")}
             </Button>
           </DialogFooter>
         </form>

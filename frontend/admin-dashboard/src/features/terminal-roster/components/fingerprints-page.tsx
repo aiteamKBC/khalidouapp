@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { Link } from "@tanstack/react-router";
 import { SyncHealth } from "./sync-health";
 import { BackupComputers } from "./backup-computers";
@@ -19,6 +20,7 @@ import { PunchLedger } from "./punch-ledger";
 import { useReview } from "../use-review";
 
 export function FingerprintsPage() {
+  const tx = useAdminText();
   const { user, can } = useAuth();
   if (
     !user ||
@@ -27,7 +29,7 @@ export function FingerprintsPage() {
     !can(permissions.devicesManage) ||
     !can(permissions.peopleView)
   )
-    return <p>Company HR access is required to review terminal names.</p>;
+    return <p>{tx("Company HR access is required to review terminal names.")}</p>;
   return <ReviewPage key={user.id} />;
 }
 
@@ -47,6 +49,7 @@ type Decision = {
 };
 
 function ReviewPage() {
+  const tx = useAdminText();
   const { busy, error, filter, data, run } = useReview();
   const { can } = useAuth();
   const manage = can(permissions.peopleManage);
@@ -94,12 +97,14 @@ function ReviewPage() {
   return (
     <div className="space-y-5" aria-busy={busy}>
       <PageHeader
-        title="Fingerprints"
-        description="Connect approved HR computers and link MB20 registrations to employee profiles. Punches are for review only."
+        title={tx("Fingerprints")}
+        description={tx(
+          "Connect approved HR computers and link MB20 registrations to employee profiles. Punches are for review only.",
+        )}
         actions={
           <Button variant="outline" disabled={busy} onClick={() => void run(filter)}>
             <RefreshCw className={busy ? "animate-spin" : ""} />
-            Refresh
+            {tx("Refresh")}
           </Button>
         }
       />
@@ -113,11 +118,11 @@ function ReviewPage() {
           <div className="flex items-center flex-wrap gap-2">
             <Button disabled={busy} onClick={() => showLedger("dashboard")}>
               <Fingerprint />
-              Fingerprint dashboard
+              {tx("Fingerprint dashboard")}
             </Button>
             <Button disabled={busy} variant="outline" onClick={() => showLedger("ledger")}>
               <Fingerprint />
-              Attendance
+              {tx("Attendance")}
             </Button>
             {(["terminal", "employees", "changes"] as const).map((tab) => (
               <Button
@@ -134,17 +139,17 @@ function ReviewPage() {
                 {tab === "changes" ? (
                   <>
                     <Info className={data.alerts ? "text-amber-500" : ""} />
-                    Changes · {data.alerts ?? 0}
+                    {tx("Changes ·")} {data.alerts ?? 0}
                   </>
                 ) : tab === "terminal" ? (
                   <>
                     <Fingerprint />
-                    Terminal · {data.count}
+                    {tx("Terminal ·")} {data.count}
                   </>
                 ) : (
                   <>
                     <UsersRound />
-                    Employees · {data.employees}
+                    {tx("Employees ·")} {data.employees}
                   </>
                 )}
               </Button>
@@ -158,18 +163,22 @@ function ReviewPage() {
           >
             {resolving && (
               <DialogContent>
-                <DialogTitle>Review terminal ID #{resolving.number}</DialogTitle>
+                <DialogTitle>
+                  {tx("Review terminal ID #")}
+                  {resolving.number}
+                </DialogTitle>
                 <DialogDescription>
-                  Check the registration before clearing this alert. If it belongs to a different
-                  person, cancel and unlink the old profile first.
+                  {tx(
+                    "Check the registration before clearing this alert. If it belongs to a different person, cancel and unlink the old profile first.",
+                  )}
                 </DialogDescription>
                 <p className="rounded-lg bg-muted p-4">
-                  <bdi>{resolving.name || "Unnamed"}</bdi> ·{" "}
-                  <bdi>{resolving.profile || "Unlinked"}</bdi>
+                  <bdi>{resolving.name || tx("Unnamed")}</bdi> ·{" "}
+                  <bdi>{resolving.profile || tx("Unlinked")}</bdi>
                 </p>
                 <DialogFooter>
                   <Button variant="outline" disabled={busy} onClick={() => resolve(undefined)}>
-                    Cancel
+                    {tx("Cancel")}
                   </Button>
                   <Button
                     disabled={busy}
@@ -186,7 +195,7 @@ function ReviewPage() {
                       resolve(undefined);
                     }}
                   >
-                    {resolving.employee_id ? "Keep current link" : "Mark reviewed"}
+                    {resolving.employee_id ? tx("Keep current link") : tx("Mark reviewed")}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -200,10 +209,11 @@ function ReviewPage() {
           >
             {editing && (
               <DialogContent>
-                <DialogTitle>Directory label</DialogTitle>
+                <DialogTitle>{tx("Directory label")}</DialogTitle>
                 <DialogDescription>
-                  Shown in Fingerprints only. This will not change the terminal, role, or
-                  attendance.
+                  {tx(
+                    "Shown in Fingerprints only. This will not change the terminal, role, or attendance.",
+                  )}
                 </DialogDescription>
                 <label className="grid gap-2">
                   <bdi>{editing.name || editing.number}</bdi>
@@ -212,7 +222,7 @@ function ReviewPage() {
                     value={editing.label}
                     onChange={(e) => edit({ ...editing, label: e.target.value })}
                   >
-                    <option value="">No label</option>
+                    <option value="">{tx("No label")}</option>
                     {["IT", "Sales", "Remote", "Terminal only"].map((v) => (
                       <option key={v}>{v}</option>
                     ))}
@@ -220,7 +230,7 @@ function ReviewPage() {
                 </label>
                 <DialogFooter>
                   <Button variant="outline" disabled={busy} onClick={() => edit(undefined)}>
-                    Cancel
+                    {tx("Cancel")}
                   </Button>
                   <Button
                     disabled={busy}
@@ -235,7 +245,7 @@ function ReviewPage() {
                       edit(undefined);
                     }}
                   >
-                    Save label
+                    {tx("Save label")}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -244,9 +254,9 @@ function ReviewPage() {
           {choosing && !terminal && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-primary/5 rounded-lg border p-4">
               <div>
-                Choose a profile for{" "}
+                {tx("Choose a profile for")}{" "}
                 <strong>
-                  #{choosing.number} · <bdi>{choosing.name || "Unnamed"}</bdi>
+                  #{choosing.number} · <bdi>{choosing.name || tx("Unnamed")}</bdi>
                 </strong>
               </div>
               <Button
@@ -258,7 +268,7 @@ function ReviewPage() {
                   void run({ tab: "terminal", page: 1, search: "" });
                 }}
               >
-                Cancel
+                {tx("Cancel")}
               </Button>
             </div>
           )}
@@ -271,24 +281,26 @@ function ReviewPage() {
             {decision && (
               <DialogContent>
                 <DialogTitle>
-                  {decision.action === "link" ? "Confirm profile link" : "Remove profile link?"}
+                  {decision.action === "link"
+                    ? tx("Confirm profile link")
+                    : tx("Remove profile link?")}
                 </DialogTitle>
                 <DialogDescription>
-                  Check both IDs before you confirm. Recorded hours will stay unchanged.
+                  {tx("Check both IDs before you confirm. Recorded hours will stay unchanged.")}
                 </DialogDescription>
                 <div className="space-y-3 rounded-lg bg-muted p-4">
                   <div>
-                    <p className="text-xs text-muted-foreground">MB20 terminal ID</p>#
-                    {decision.person.number} · <bdi>{decision.person.name || "Unnamed"}</bdi>
+                    <p className="text-xs text-muted-foreground">{tx("MB20 terminal ID")}</p>#
+                    {decision.person.number} · <bdi>{decision.person.name || tx("Unnamed")}</bdi>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Khaliduo profile</p>
+                    <p className="text-xs text-muted-foreground">{tx("Khaliduo profile")}</p>
                     {decision.employee.code} · <bdi>{decision.employee.name}</bdi>
                   </div>
                 </div>
                 <DialogFooter>
                   <Button variant="outline" disabled={busy} onClick={() => confirm(undefined)}>
-                    Cancel
+                    {tx("Cancel")}
                   </Button>
                   <Button
                     disabled={busy}
@@ -310,7 +322,7 @@ function ReviewPage() {
                       confirm(undefined);
                     }}
                   >
-                    {decision.action === "link" ? "Confirm link" : "Confirm unlink"}
+                    {decision.action === "link" ? tx("Confirm link") : tx("Confirm unlink")}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -324,7 +336,7 @@ function ReviewPage() {
                     <div className="flex items-center gap-3">
                       <Fingerprint className="text-primary" size={28} />
                       <div>
-                        <h2 className="font-semibold">Primary HR computer approved</h2>
+                        <h2 className="font-semibold">{tx("Primary HR computer approved")}</h2>
                         <SyncHealth status={station} failed={!!error} />
                       </div>
                     </div>
@@ -333,7 +345,7 @@ function ReviewPage() {
                       disabled={busy}
                       onClick={() => setDisconnect(station.id)}
                     >
-                      {station.backups?.length ? "Disconnect all" : "Disconnect"}
+                      {station.backups?.length ? tx("Disconnect all") : tx("Disconnect")}
                     </Button>
                   </div>
                   <BackupComputers
@@ -344,8 +356,9 @@ function ReviewPage() {
                   />
                   {!station.directory_at && (
                     <p className="text-sm text-muted-foreground">
-                      Keep Khaliduo HR running. Names will appear here after the first upload.
-                      Select Refresh to check again.
+                      {tx(
+                        "Keep Khaliduo HR running. Names will appear here after the first upload. Select Refresh to check again.",
+                      )}
                     </p>
                   )}
                   <Dialog
@@ -355,11 +368,11 @@ function ReviewPage() {
                     }}
                   >
                     <DialogContent>
-                      <DialogTitle>Disconnect all approved HR computers?</DialogTitle>
+                      <DialogTitle>{tx("Disconnect all approved HR computers?")}</DialogTitle>
                       <DialogDescription>
-                        The primary and all backups will stop uploading. Existing names, profile
-                        links and punches will remain. A new device number will be needed to
-                        reconnect.
+                        {tx(
+                          "The primary and all backups will stop uploading. Existing names, profile links and punches will remain. A new device number will be needed to reconnect.",
+                        )}
                       </DialogDescription>
                       <DialogFooter>
                         <Button
@@ -367,7 +380,7 @@ function ReviewPage() {
                           disabled={busy}
                           onClick={() => setDisconnect(undefined)}
                         >
-                          Cancel
+                          {tx("Cancel")}
                         </Button>
                         <Button
                           variant="destructive"
@@ -377,7 +390,7 @@ function ReviewPage() {
                             setDisconnect(undefined);
                           }}
                         >
-                          Confirm disconnect
+                          {tx("Confirm disconnect")}
                         </Button>
                       </DialogFooter>
                     </DialogContent>
@@ -390,10 +403,11 @@ function ReviewPage() {
                       <Fingerprint size={28} />
                     </div>
                     <div>
-                      <h2 className="text-lg font-semibold">Approve an HR computer</h2>
+                      <h2 className="text-lg font-semibold">{tx("Approve an HR computer")}</h2>
                       <p className="text-sm text-muted-foreground">
-                        In Khaliduo HR (Build 7 or later), connect the MB20 and select Get device
-                        number.
+                        {tx(
+                          "In Khaliduo HR (Build 7 or later), connect the MB20 and select Get device number.",
+                        )}
                       </p>
                     </div>
                   </div>
@@ -411,7 +425,7 @@ function ReviewPage() {
                     }}
                   >
                     <label className="space-y-1 text-sm font-medium">
-                      Device number
+                      {tx("Device number")}
                       <Input
                         className="max-w-full font-mono text-base tracking-widest"
                         autoComplete="off"
@@ -425,12 +439,13 @@ function ReviewPage() {
                       />
                     </label>
                     <Button disabled={busy || digits.length !== 10} type="submit">
-                      Approve
+                      {tx("Approve")}
                     </Button>
                   </form>
                   <p className="text-sm text-muted-foreground">
-                    The number expires in 10 minutes. Approve only your own HR computer. Approval
-                    allows it to send terminal IDs, names and punch times until disconnected.
+                    {tx(
+                      "The number expires in 10 minutes. Approve only your own HR computer. Approval allows it to send terminal IDs, names and punch times until disconnected.",
+                    )}
                   </p>
                 </>
               )}
@@ -442,17 +457,19 @@ function ReviewPage() {
                 <div>
                   <h2 className="font-semibold">
                     {changes
-                      ? "Changes to review"
+                      ? tx("Changes to review")
                       : terminal
-                        ? "Terminal registrations"
-                        : "Active employees"}
+                        ? tx("Terminal registrations")
+                        : tx("Active employees")}
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     {changes
-                      ? "A missing ID and a new ID may belong to different people. Review both before linking."
+                      ? tx(
+                          "A missing ID and a new ID may belong to different people. Review both before linking.",
+                        )
                       : terminal
                         ? "Last directory update " + new Date(data.imported_at!).toLocaleString()
-                        : "Company directory"}
+                        : tx("Company directory")}
                   </p>
                 </div>
                 <form
@@ -463,8 +480,8 @@ function ReviewPage() {
                   }}
                 >
                   <Input
-                    aria-label="Name or number"
-                    placeholder="Name or number"
+                    aria-label={tx("Name or number")}
+                    placeholder={tx("Name or number")}
                     maxLength={80}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -474,20 +491,26 @@ function ReviewPage() {
                     size="icon"
                     variant="outline"
                     disabled={busy}
-                    aria-label="Search"
+                    aria-label={tx("Search")}
                   >
                     <Search />
                   </Button>
                 </form>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-start text-sm">
                   <thead className="border-y bg-muted/60 text-xs text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-3">{terminal ? "Terminal ID" : "Employee code"}</th>
-                      <th className="px-4 py-3">{terminal ? "Terminal name" : "Employee name"}</th>
-                      {terminal && <th className="px-4 py-3">Last punch · Cairo</th>}
-                      <th className="px-4 py-3">{terminal ? "Employee profile" : "Terminal ID"}</th>
+                      <th className="px-4 py-3">
+                        {terminal ? tx("Terminal ID") : tx("Employee code")}
+                      </th>
+                      <th className="px-4 py-3">
+                        {terminal ? tx("Terminal name") : tx("Employee name")}
+                      </th>
+                      {terminal && <th className="px-4 py-3">{tx("Last punch · Cairo")}</th>}
+                      <th className="px-4 py-3">
+                        {terminal ? tx("Employee profile") : tx("Terminal ID")}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -495,7 +518,7 @@ function ReviewPage() {
                       <tr key={row.id ?? row.number} className="border-b">
                         <td className="p-4 font-mono">{row.number}</td>
                         <td className="p-4 font-medium">
-                          <bdi>{row.name || "Unnamed"}</bdi>
+                          <bdi>{row.name || tx("Unnamed")}</bdi>
                           {row.label && (
                             <span className="ml-2 rounded-md bg-muted px-2 py-1 text-xs">
                               {row.label}
@@ -505,11 +528,11 @@ function ReviewPage() {
                             <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
                               <p className="flex items-center gap-2">
                                 <Info size={15} />
-                                {changeNames[row.change.kind] ?? "Review change"}
+                                {changeNames[row.change.kind] ?? tx("Review change")}
                               </p>
                               {row.change.before != null && row.change.before !== row.name && (
                                 <p className="mt-1">
-                                  Previously <bdi>{row.change.before || "Unnamed"}</bdi>
+                                  {tx("Previously")} <bdi>{row.change.before || tx("Unnamed")}</bdi>
                                 </p>
                               )}
                               {row.change.at && (
@@ -519,7 +542,9 @@ function ReviewPage() {
                               )}
                               {manage &&
                                 (row.employee && !row.present ? (
-                                  <p className="text-xs">Check the old link before removing it.</p>
+                                  <p className="text-xs">
+                                    {tx("Check the old link before removing it.")}
+                                  </p>
                                 ) : (
                                   <Button
                                     className="mt-2"
@@ -536,7 +561,7 @@ function ReviewPage() {
                                       })
                                     }
                                   >
-                                    Review change
+                                    {tx("Review change")}
                                   </Button>
                                 ))}
                             </div>
@@ -555,12 +580,12 @@ function ReviewPage() {
                                 })
                               }
                             >
-                              {row.label ? "Edit label" : "Add label"}
+                              {row.label ? tx("Edit label") : tx("Add label")}
                             </Button>
                           )}
                           {terminal && row.present === false && !row.change && (
                             <p className="text-xs text-muted-foreground">
-                              Registration missing or changed
+                              {tx("Registration missing or changed")}
                             </p>
                           )}
                         </td>
@@ -594,7 +619,7 @@ function ReviewPage() {
                                         })
                                       }
                                     >
-                                      Unlink
+                                      {tx("Unlink")}
                                     </Button>
                                   )}
                                 </>
@@ -610,10 +635,10 @@ function ReviewPage() {
                                     }
                                   }}
                                 >
-                                  Link profile
+                                  {tx("Link profile")}
                                 </Button>
                               ) : (
-                                "Unlinked"
+                                tx("Unlinked")
                               )
                             ) : row.linked ? (
                               "#" + row.linked
@@ -630,10 +655,10 @@ function ReviewPage() {
                                   })
                                 }
                               >
-                                Select
+                                {tx("Select")}
                               </Button>
                             ) : (
-                              "Unlinked"
+                              tx("Unlinked")
                             )}
                           </div>
                         </td>
@@ -644,7 +669,7 @@ function ReviewPage() {
               </div>
               {!data.rows.length && (
                 <p className="p-6 text-center text-sm text-muted-foreground">
-                  {changes ? "No changes to review" : "No results"}
+                  {changes ? tx("No changes to review") : tx("No results")}
                 </p>
               )}
               <div className="flex items-center justify-end gap-3 p-3 text-sm">
@@ -654,16 +679,16 @@ function ReviewPage() {
                   disabled={busy || filter.page === 1}
                   onClick={() => void run({ ...filter, page: filter.page - 1 })}
                 >
-                  Previous
+                  {tx("Previous")}
                 </Button>
-                Page {filter.page}
+                {tx("Page")} {filter.page}
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={busy || !data.more}
                   onClick={() => void run({ ...filter, page: filter.page + 1 })}
                 >
-                  Next
+                  {tx("Next")}
                 </Button>
               </div>
             </section>

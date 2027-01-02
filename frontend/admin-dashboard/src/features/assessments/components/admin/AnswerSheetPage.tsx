@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
@@ -33,6 +34,7 @@ import "./answer-sheet.css";
 // browser names the PDF after the document title, set here for the print.
 
 export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
+  const tx = useAdminText();
   const sheet = useAnswerSheet(attemptId);
   // Spec 020: HR's correction mode replaces the sheet until saved or cancelled.
   const [correcting, setCorrecting] = useState(false);
@@ -43,12 +45,12 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
   };
   return (
     <AssessmentsPage
-      title="Answer sheet"
-      description="Each question with the answer given. Only HR sees the correct answers."
+      title={tx("Answer sheet")}
+      description={tx("Each question with the answer given. Only HR sees the correct answers.")}
       actions={
         <div className="flex gap-2">
           <Button variant="outline" onClick={back}>
-            <ArrowLeft className="h-4 w-4" /> Back
+            <ArrowLeft className="h-4 w-4" /> {tx("Back")}
           </Button>
           {sheet.data ? <ViewLogButton sheet={sheet.data} /> : null}
           {sheet.data?.can_reset ? <ResetAttemptButton sheet={sheet.data} /> : null}
@@ -56,7 +58,7 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
         </div>
       }
     >
-      <QueryState query={sheet} subject="the answer sheet">
+      <QueryState query={sheet} subject={tx("the answer sheet")}>
         {(data) => (
           <TestImageScope.Provider value={data.exam.instrument_id}>
             {data.exit_log ? <ExitLogBlock log={data.exit_log} /> : null}
@@ -80,13 +82,14 @@ export function AnswerSheetPage({ attemptId }: { attemptId: string }) {
 
 /** Spec 021: HR opens this attempt's log (activity, errors, problem reports). */
 function ViewLogButton({ sheet }: { sheet: AnswerSheet }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const [open, setOpen] = useState(false);
   if (!access?.is_hr) return null;
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
-        <History className="h-4 w-4" aria-hidden="true" /> View log
+        <History className="h-4 w-4" aria-hidden="true" /> {tx("View log")}
       </Button>
       {open ? (
         <TimelineDialog
@@ -100,6 +103,7 @@ function ViewLogButton({ sheet }: { sheet: AnswerSheet }) {
 }
 
 function ResetAttemptButton({ sheet }: { sheet: AnswerSheet }) {
+  const tx = useAdminText();
   const reset = useResetAttempt();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -110,30 +114,39 @@ function ResetAttemptButton({ sheet }: { sheet: AnswerSheet }) {
       {
         onSuccess: () => {
           toast.success(
-            `Attempt reset. ${name} can take this exam again with a new code from Codes & sessions.`,
+            tx(
+              "Attempt reset. {0} can take this exam again with a new code from Codes & sessions.",
+              name,
+            ),
           );
           setOpen(false);
         },
-        onError: (error) => toast.error(errorMessage(error, "The attempt could not be reset.")),
+        onError: (error) => toast.error(errorMessage(error, tx("The attempt could not be reset."))),
       },
     );
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
-        <RotateCcw className="h-4 w-4" /> Reset attempt
+        <RotateCcw className="h-4 w-4" /> {tx("Reset attempt")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reset {name}'s attempt?</DialogTitle>
+            <DialogTitle>
+              {tx("Reset")} {name}
+              {tx("'s attempt?")}
+            </DialogTitle>
             <DialogDescription>
-              The answers and result stay on record, but this attempt no longer counts. The exam is
-              ready again for {name}; reveal a new code when they should take it. If {name} is
-              signed in at the exam link now, that session ends.
+              {tx(
+                "The answers and result stay on record, but this attempt no longer counts. The exam is ready again for",
+              )}{" "}
+              {name}
+              {tx("; reveal a new code when they should take it. If")} {name}{" "}
+              {tx("is signed in at the exam link now, that session ends.")}
             </DialogDescription>
           </DialogHeader>
           <label className="grid gap-1 text-sm">
-            Reason (kept in the record)
+            {tx("Reason (kept in the record)")}
             <Input
               value={reason}
               maxLength={500}
@@ -142,14 +155,14 @@ function ResetAttemptButton({ sheet }: { sheet: AnswerSheet }) {
           </label>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Keep the attempt
+              {tx("Keep the attempt")}
             </Button>
             <Button
               onClick={confirm}
               disabled={!reason.trim() || reset.isPending}
               loading={reset.isPending}
             >
-              Reset attempt
+              {tx("Reset attempt")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -159,6 +172,7 @@ function ResetAttemptButton({ sheet }: { sheet: AnswerSheet }) {
 }
 
 function SavePdfButton({ sheet }: { sheet: AnswerSheet }) {
+  const tx = useAdminText();
   const save = () => {
     const previous = document.title;
     const restore = () => {
@@ -171,7 +185,7 @@ function SavePdfButton({ sheet }: { sheet: AnswerSheet }) {
   };
   return (
     <Button onClick={save}>
-      <FileDown className="h-4 w-4" /> Save as PDF
+      <FileDown className="h-4 w-4" /> {tx("Save as PDF")}
     </Button>
   );
 }

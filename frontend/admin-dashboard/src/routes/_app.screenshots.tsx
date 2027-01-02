@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { reportingPeriod } from "@/lib/reporting-period";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,6 +98,7 @@ function dayIsoDate(offset: number): string {
 }
 
 function ScreenshotsPage() {
+  const tx = useAdminText();
   const search = Route.useSearch();
   const { scopedTeamIds, can } = useAuth();
   const { language } = useAdminLanguage();
@@ -225,8 +227,8 @@ function ScreenshotsPage() {
     onSuccess: async (result) => {
       toast.success(
         result.deductedMinutes > 0
-          ? `Screenshot deleted and ${result.deductedMinutes} tracked minutes deducted`
-          : "Screenshot deleted",
+          ? tx("Screenshot deleted and {0} tracked minutes deducted", result.deductedMinutes)
+          : tx("Screenshot deleted"),
       );
       setOpenIdx(null);
       await Promise.all([
@@ -235,7 +237,7 @@ function ScreenshotsPage() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to delete screenshot"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to delete screenshot")),
   });
 
   useEffect(() => {
@@ -272,20 +274,24 @@ function ScreenshotsPage() {
     ? folders.data?.items.find((folder) => folder.employeeId === selectedFolderId)
     : null;
   const visibleShots = filtered;
-  const periodLabel = rangeMode ? `${rangeStart} to ${rangeEnd}` : date;
+  const periodLabel = rangeMode ? tx("{0} to {1}", rangeStart, rangeEnd) : date;
   const selectedEmployeeName =
     selectedFolderId === "all"
-      ? "All employees"
+      ? tx("All employees")
       : (selectedFolder?.employeeName ?? (selectedFolderId ? empOf(selectedFolderId) : "-"));
 
   return (
     <div className="studio-page">
       <PageHeader
-        title="Screenshots"
+        title={tx("Screenshots")}
         description={
           rangeMode
-            ? `Screenshots captured from ${rangeStart} through ${rangeEnd}.`
-            : `Employee screenshot folders for ${date}${folders.data ? ` · ${folders.data.total} employees` : ""}.`
+            ? tx("Screenshots captured from {0} through {1}.", rangeStart, rangeEnd)
+            : tx(
+                "Employee screenshot folders for {0}{1}.",
+                date,
+                folders.data ? tx(" · {0} employees", folders.data.total) : "",
+              )
         }
         actions={
           <div className="flex flex-wrap gap-2">
@@ -294,10 +300,10 @@ function ScreenshotsPage() {
               onClick={() => (selectedFolderId ? shots.refetch() : folders.refetch())}
               disabled={selectedFolderId ? shots.isFetching : folders.isFetching}
             >
-              <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+              <RefreshCw className="mr-2 h-4 w-4" /> {tx("Refresh")}
             </Button>
             <Button variant="outline" onClick={() => setAuditOpen(true)} disabled={rangeMode}>
-              <ListChecks className="mr-2 h-4 w-4" /> Capture audit
+              <ListChecks className="mr-2 h-4 w-4" /> {tx("Capture audit")}
             </Button>
           </div>
         }
@@ -313,10 +319,10 @@ function ScreenshotsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Employee" />
+              <SelectValue placeholder={tx("Employee")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All employees</SelectItem>
+              <SelectItem value="all">{tx("All employees")}</SelectItem>
               {(emps.data ?? []).map((employee) => (
                 <SelectItem key={employee.id} value={employee.id}>
                   {employee.name}
@@ -335,11 +341,11 @@ function ScreenshotsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Period" />
+              <SelectValue placeholder={tx("Period")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="day">One day</SelectItem>
-              <SelectItem value="range">Date range</SelectItem>
+              <SelectItem value="day">{tx("One day")}</SelectItem>
+              <SelectItem value="range">{tx("Date range")}</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -350,10 +356,10 @@ function ScreenshotsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Team" />
+              <SelectValue placeholder={tx("Team")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All teams</SelectItem>
+              <SelectItem value="all">{tx("All teams")}</SelectItem>
               {(teams.data ?? []).map((team) => (
                 <SelectItem key={team.id} value={team.id}>
                   {team.name}
@@ -364,13 +370,13 @@ function ScreenshotsPage() {
           {rangeMode ? (
             <>
               <DateInput
-                aria-label="Range start"
+                aria-label={tx("Range start")}
                 value={rangeStart}
                 max={rangeEnd}
                 onChange={(event) => setRangeStart(event.target.value)}
               />
               <DateInput
-                aria-label="Range end"
+                aria-label={tx("Range end")}
                 value={rangeEnd}
                 min={rangeStart}
                 onChange={(event) => setRangeEnd(event.target.value)}
@@ -391,12 +397,12 @@ function ScreenshotsPage() {
           )}
           <Select value={workCategory} onValueChange={setWorkCategory}>
             <SelectTrigger>
-              <SelectValue placeholder="Work category" />
+              <SelectValue placeholder={tx("Work category")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All day</SelectItem>
-              <SelectItem value="scheduled_shift">Scheduled shift</SelectItem>
-              <SelectItem value="off_shift">Overtime / off-shift</SelectItem>
+              <SelectItem value="all">{tx("All day")}</SelectItem>
+              <SelectItem value="scheduled_shift">{tx("Scheduled shift")}</SelectItem>
+              <SelectItem value="off_shift">{tx("Overtime / off-shift")}</SelectItem>
             </SelectContent>
           </Select>
           <Button
@@ -413,22 +419,22 @@ function ScreenshotsPage() {
               setFolderStatus("all");
             }}
           >
-            Reset
+            {tx("Reset")}
           </Button>
         </div>
         {rangeMode && !validRange && (
           <p className="mt-3 text-sm font-medium text-destructive">
-            The start date must be on or before the end date.
+            {tx("The start date must be on or before the end date.")}
           </p>
         )}
         {!rangeMode && (
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
             <span className="mr-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-              Quick date
+              {tx("Quick date")}
             </span>
             {[
-              { label: "Today", value: dayIsoDate(0) },
-              { label: "Yesterday", value: dayIsoDate(-1) },
+              { label: tx("Today"), value: dayIsoDate(0) },
+              { label: tx("Yesterday"), value: dayIsoDate(-1) },
             ].map((option) => (
               <button
                 key={option.label}
@@ -445,22 +451,22 @@ function ScreenshotsPage() {
                     : "bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
                 }`}
               >
-                {option.label}
+                {tx.label(option.label)}
               </button>
             ))}
             <span className="mx-1 hidden h-6 w-px bg-border sm:block" />
             <span className="mr-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-              Show
+              {tx("Show")}
             </span>
             {[
-              { label: "Everyone", value: "all", icon: null },
+              { label: tx("Everyone"), value: "all", icon: null },
               ...(date === todayIsoDate()
-                ? [{ label: "Active now", value: "active_now", icon: Activity }]
+                ? [{ label: tx("Active now"), value: "active_now", icon: Activity }]
                 : []),
-              { label: "Worked", value: "worked", icon: MonitorCheck },
-              { label: "No work", value: "no_work", icon: MonitorX },
-              { label: "Has screenshots", value: "with_screenshots", icon: Camera },
-              { label: "Empty folders", value: "empty", icon: FolderOpen },
+              { label: tx("Worked"), value: "worked", icon: MonitorCheck },
+              { label: tx("No work"), value: "no_work", icon: MonitorX },
+              { label: tx("Has screenshots"), value: "with_screenshots", icon: Camera },
+              { label: tx("Empty folders"), value: "empty", icon: FolderOpen },
             ].map((option) => {
               const Icon = option.icon;
               return (
@@ -475,7 +481,7 @@ function ScreenshotsPage() {
                   }`}
                 >
                   {Icon ? <Icon className="h-3.5 w-3.5" /> : null}
-                  {option.label}
+                  {tx.label(option.label)}
                 </button>
               );
             })}
@@ -493,9 +499,9 @@ function ScreenshotsPage() {
         ) : folders.isError ? (
           <EmptyState
             icon={ImageOff}
-            title="Employee folders couldn't be loaded"
-            description="Check the API connection and try again."
-            action={<Button onClick={() => folders.refetch()}>Retry</Button>}
+            title={tx("Employee folders couldn't be loaded")}
+            description={tx("Check the API connection and try again.")}
+            action={<Button onClick={() => folders.refetch()}>{tx("Retry")}</Button>}
           />
         ) : folders.data?.items.length ? (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -508,7 +514,7 @@ function ScreenshotsPage() {
                   setScreenshotPage(1);
                   setOpenIdx(null);
                 }}
-                className="group relative pt-5 text-left outline-none"
+                className="group relative pt-5 text-start outline-none"
               >
                 <span className="absolute left-0 top-0 h-7 w-36 rounded-t-xl border border-b-0 bg-card transition group-hover:border-primary/30" />
                 <span className="absolute left-8 top-2 h-1 w-12 rounded-full bg-primary/80" />
@@ -539,7 +545,11 @@ function ScreenshotsPage() {
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${folder.activeNow || folder.worked ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
                       />
-                      {folder.activeNow ? "Active now" : folder.worked ? "Worked" : "No work"}
+                      {folder.activeNow
+                        ? tx("Active now")
+                        : folder.worked
+                          ? tx("Worked")
+                          : tx("No work")}
                     </span>
                   </span>
 
@@ -573,12 +583,14 @@ function ScreenshotsPage() {
                       <span>
                         <FolderOpen className="mx-auto mb-1 h-6 w-6 text-muted-foreground/50" />
                         <span className="block text-xs font-semibold text-foreground">
-                          {folder.worked ? "No screenshots captured" : "Did not work on this day"}
+                          {folder.worked
+                            ? tx("No screenshots captured")
+                            : tx("Did not work on this day")}
                         </span>
                         <span className="mt-1 block text-xs text-muted-foreground">
                           {folder.worked
-                            ? "Work was recorded, but this folder has no images."
-                            : `No work session was recorded on ${date}.`}
+                            ? tx("Work was recorded, but this folder has no images.")
+                            : tx("No work session was recorded on {0}.", date)}
                         </span>
                       </span>
                     </span>
@@ -591,18 +603,18 @@ function ScreenshotsPage() {
                       </span>
                       <span className="min-w-0 text-xs text-muted-foreground">
                         <span className="block font-semibold text-foreground">
-                          {folder.screenshotCount} screenshot
-                          {folder.screenshotCount === 1 ? "" : "s"}
+                          {folder.screenshotCount}{" "}
+                          {folder.screenshotCount === 1 ? tx("screenshot") : tx("screenshots")}
                         </span>
                         <span className="block truncate">
                           {folder.latestCapture
-                            ? `Latest ${formatDateTime(folder.latestCapture)}`
-                            : "Folder is empty"}
+                            ? tx("Latest {0}", tx.time(formatDateTime(folder.latestCapture)))
+                            : tx("Folder is empty")}
                         </span>
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-primary">
-                      Open <ChevronRight className="h-3.5 w-3.5" />
+                      {tx("Open")} <ChevronRight className="h-3.5 w-3.5" />
                     </span>
                   </span>
                 </span>
@@ -612,8 +624,8 @@ function ScreenshotsPage() {
         ) : (
           <EmptyState
             icon={FolderOpen}
-            title="No employees match these filters"
-            description="Try another employee or team filter."
+            title={tx("No employees match these filters")}
+            description={tx("Try another employee or team filter.")}
           />
         )
       ) : (
@@ -631,14 +643,14 @@ function ScreenshotsPage() {
               }}
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
-              {rangeMode ? "Back to daily folders" : "Back to folders"}
+              {rangeMode ? tx("Back to daily folders") : tx("Back to folders")}
             </Button>
             <div className="flex items-center gap-3 text-sm">
               <CalendarDays className="h-4 w-4 text-primary" />
               <span className="font-semibold">{selectedEmployeeName}</span>
               <span className="text-muted-foreground">{periodLabel}</span>
               <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
-                {shots.data?.total ?? selectedFolder?.screenshotCount ?? 0} screenshots
+                {shots.data?.total ?? selectedFolder?.screenshotCount ?? 0} {tx("screenshots")}
               </span>
             </div>
           </div>
@@ -652,9 +664,9 @@ function ScreenshotsPage() {
           ) : shots.isError ? (
             <EmptyState
               icon={ImageOff}
-              title="Screenshots couldn't be loaded"
-              description="Check the API connection and try again."
-              action={<Button onClick={() => shots.refetch()}>Retry</Button>}
+              title={tx("Screenshots couldn't be loaded")}
+              description={tx("Check the API connection and try again.")}
+              action={<Button onClick={() => shots.refetch()}>{tx("Retry")}</Button>}
             />
           ) : visibleShots.length ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -662,7 +674,7 @@ function ScreenshotsPage() {
                 <button
                   key={shot.id}
                   onClick={() => setOpenIdx(index)}
-                  className="group overflow-hidden rounded-2xl border bg-card p-2 text-left transition duration-200 hover:-translate-y-1 hover:border-primary/25 hover:shadow-lg"
+                  className="group overflow-hidden rounded-2xl border bg-card p-2 text-start transition duration-200 hover:-translate-y-1 hover:border-primary/25 hover:shadow-lg"
                 >
                   <div className="aspect-video overflow-hidden rounded-xl bg-muted ring-1 ring-border">
                     {failedIds.has(shot.id) ? (
@@ -683,10 +695,10 @@ function ScreenshotsPage() {
                   <div className="flex items-center justify-between gap-2 px-1 pb-1 pt-3 text-xs">
                     <div className="truncate">
                       <div className="truncate font-medium text-foreground">
-                        {shot.displayName || "Captured screen"}
+                        {shot.displayName || tx("Captured screen")}
                       </div>
                       <div className="truncate text-muted-foreground">
-                        {formatDateTime(shot.capturedAt)}
+                        {tx.time(formatDateTime(shot.capturedAt))}
                       </div>
                     </div>
                     {shot.isIdle && <StatusBadge status="idle" />}
@@ -699,17 +711,19 @@ function ScreenshotsPage() {
               icon={FolderOpen}
               title={
                 rangeMode
-                  ? "No screenshots in this period"
+                  ? tx("No screenshots in this period")
                   : selectedFolder?.worked
-                    ? "No screenshots captured"
-                    : "Did not work on this day"
+                    ? tx("No screenshots captured")
+                    : tx("Did not work on this day")
               }
               description={
                 rangeMode
-                  ? `No captures matched ${periodLabel} for ${selectedEmployeeName}.`
+                  ? tx("No captures matched {0} for {1}.", periodLabel, selectedEmployeeName)
                   : selectedFolder?.worked
-                    ? "A work session exists, but no screenshots were captured for the selected filters."
-                    : `No work session or screenshots were recorded on ${date}.`
+                    ? tx(
+                        "A work session exists, but no screenshots were captured for the selected filters.",
+                      )
+                    : tx("No work session or screenshots were recorded on {0}.", date)
               }
             />
           )}
@@ -720,7 +734,7 @@ function ScreenshotsPage() {
         (selectedFolderId && shots.data && shots.data.pages > 1)) && (
         <div className="mt-6 flex items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">
-            Page {selectedFolderId ? shots.data?.page : folders.data?.page} of{" "}
+            {tx("Page")} {selectedFolderId ? shots.data?.page : folders.data?.page} {tx("of")}{" "}
             {selectedFolderId ? shots.data?.pages : folders.data?.pages}
           </p>
           <div className="flex gap-2">
@@ -737,7 +751,7 @@ function ScreenshotsPage() {
                   : setFolderPage((currentPage) => currentPage - 1)
               }
             >
-              <ChevronLeft className="mr-1 h-4 w-4" /> Previous
+              <ChevronLeft className="mr-1 h-4 w-4" /> {tx("Previous")}
             </Button>
             <Button
               variant="outline"
@@ -754,7 +768,7 @@ function ScreenshotsPage() {
                   : setFolderPage((currentPage) => currentPage + 1)
               }
             >
-              Next <ChevronRight className="ml-1 h-4 w-4" />
+              {tx("Next")} <ChevronRight className="ml-1 h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -762,7 +776,7 @@ function ScreenshotsPage() {
 
       <Dialog open={current !== null} onOpenChange={(open) => !open && setOpenIdx(null)}>
         <DialogContent className="max-w-4xl">
-          <DialogTitle className="sr-only">Screenshot preview</DialogTitle>
+          <DialogTitle className="sr-only">{tx("Screenshot preview")}</DialogTitle>
           {current && (
             <div>
               <ProtectedImage
@@ -778,12 +792,14 @@ function ScreenshotsPage() {
                   </div>
                   <div className="text-muted-foreground text-xs">{workOf(current)}</div>
                   <div className="text-muted-foreground text-xs">
-                    {formatDateTime(current.capturedAt)} -{" "}
-                    {current.sessionId ? `Session ${current.sessionId}` : "Independent capture"}
+                    {tx.time(formatDateTime(current.capturedAt))} -{" "}
+                    {current.sessionId
+                      ? tx("Session {0}", current.sessionId)
+                      : tx("Independent capture")}
                   </div>
                   {current.displayName && (
                     <div className="text-muted-foreground text-xs">
-                      Display: {current.displayName}
+                      {tx("Display:")} {current.displayName}
                     </div>
                   )}
                 </div>
@@ -811,12 +827,12 @@ function ScreenshotsPage() {
                     size="sm"
                     onClick={() =>
                       downloadScreenshot(current).catch((error) =>
-                        toast.error(error instanceof Error ? error.message : "Download failed"),
+                        toast.error(error instanceof Error ? error.message : tx("Download failed")),
                       )
                     }
                   >
                     <Download className="h-4 w-4 mr-1" />
-                    Download
+                    {tx("Download")}
                   </Button>
                   {canManageScreenshots && (
                     <Button
@@ -827,7 +843,7 @@ function ScreenshotsPage() {
                       onClick={() => deleteMutation.mutate(current.id)}
                     >
                       <Trash2 className="h-4 w-4 mr-1" />
-                      Delete
+                      {tx("Delete")}
                     </Button>
                   )}
                 </div>
@@ -839,16 +855,18 @@ function ScreenshotsPage() {
 
       <Dialog open={auditOpen} onOpenChange={setAuditOpen}>
         <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
-          <DialogTitle>Screenshot capture audit</DialogTitle>
+          <DialogTitle>{tx("Screenshot capture audit")}</DialogTitle>
           <p className="text-sm text-muted-foreground">
-            Server-recorded capture attempts and the exact reason a screenshot was skipped.
+            {tx("Server-recorded capture attempts and the exact reason a screenshot was skipped.")}
           </p>
           <div className="mt-3 overflow-hidden rounded-xl border">
             {captureAudit.isLoading ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">Loading audit…</div>
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                {tx("Loading audit…")}
+              </div>
             ) : captureAudit.isError ? (
               <div className="p-8 text-center text-sm text-destructive">
-                Capture audit could not be loaded.
+                {tx("Capture audit could not be loaded.")}
               </div>
             ) : captureAudit.data?.length ? (
               <div className="divide-y">
@@ -860,18 +878,20 @@ function ScreenshotsPage() {
                     <div>
                       <p className="font-semibold">{event.employeeName}</p>
                       <p className="text-xs text-muted-foreground">
-                        {formatDateTime(event.occurredAt)}
+                        {tx.time(formatDateTime(event.occurredAt))}
                       </p>
                     </div>
                     <div>
                       <p className="font-medium capitalize">{event.outcome}</p>
                       <p className="text-xs text-muted-foreground">
-                        {event.reason?.replaceAll("_", " ") || "Screenshot stored"}
+                        {event.reason?.replaceAll("_", " ") || tx("Screenshot stored")}
                       </p>
                     </div>
                     <div className="text-xs capitalize text-muted-foreground">
                       <p>{event.workCategory.replaceAll("_", " ")}</p>
-                      <p>Power: {event.powerSource}</p>
+                      <p>
+                        {tx("Power:")} {event.powerSource}
+                      </p>
                     </div>
                     <StatusBadge status={event.outcome === "captured" ? "active" : "idle"} />
                   </div>
@@ -879,7 +899,7 @@ function ScreenshotsPage() {
               </div>
             ) : (
               <div className="p-8 text-center text-sm text-muted-foreground">
-                No capture attempts match the current employee/date filters.
+                {tx("No capture attempts match the current employee/date filters.")}
               </div>
             )}
           </div>

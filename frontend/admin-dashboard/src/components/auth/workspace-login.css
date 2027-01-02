@@ -196,7 +196,7 @@
   z-index: 0;
   top: 4px;
   bottom: 4px;
-  left: 4px;
+  inset-inline-start: 4px;
   width: calc(50% - 5px);
   border: 1px solid var(--login-line);
   border-radius: 999px;
@@ -460,4 +460,11 @@
   .workspace-login .login-role-copy {
     animation: none;
   }
+}
+
+:root[dir="rtl"] .workspace-login .login-topbar a svg {
+  transform: scaleX(-1);
+}
+:root[dir="rtl"] .workspace-login :is(h1, .login-caption, .login-footer, .login-brand small) {
+  letter-spacing: normal;
 }

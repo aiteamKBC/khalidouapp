@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { reportingMonth } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -111,6 +112,7 @@ export const Route = createFileRoute("/_app/monitoring")({
 });
 
 function EmployeeMonitoringPage() {
+  const tx = useAdminText();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { scopedTeamIds, can, user } = useAuth();
@@ -277,13 +279,15 @@ function EmployeeMonitoringPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Employee monitoring"
-        description="Daily attendance, screenshots, and application activity in one employee view."
+        title={tx("Employee monitoring")}
+        description={tx(
+          "Daily attendance, screenshots, and application activity in one employee view.",
+        )}
         actions={
           selectedEmployee && (
             <Button variant="outline" asChild>
               <Link to="/employees/$employeeId" params={{ employeeId: selectedEmployee.id }}>
-                Employee profile
+                {tx("Employee profile")}
                 <ExternalLink className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -295,13 +299,15 @@ function EmployeeMonitoringPage() {
         <CardContent className="p-4">
           <div className="grid gap-4 md:grid-cols-2 md:items-end xl:grid-cols-[240px_minmax(280px,1fr)_220px]">
             <div className="space-y-1.5">
-              <Label htmlFor="monitoring-team">Team</Label>
+              <Label htmlFor="monitoring-team">{tx("Team")}</Label>
               <Select value={team} onValueChange={updateTeam}>
                 <SelectTrigger id="monitoring-team">
-                  <SelectValue placeholder={teams.isLoading ? "Loading teams..." : "All teams"} />
+                  <SelectValue
+                    placeholder={teams.isLoading ? tx("Loading teams...") : tx("All teams")}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All teams</SelectItem>
+                  <SelectItem value="all">{tx("All teams")}</SelectItem>
                   {(teams.data ?? []).map((item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.name}
@@ -311,26 +317,26 @@ function EmployeeMonitoringPage() {
               </Select>
               {teams.isError && (
                 <div className="flex items-center justify-between gap-2 text-xs text-rose-600">
-                  <span>Teams couldn't be refreshed.</span>
+                  <span>{tx("Teams couldn't be refreshed.")}</span>
                   <button
                     type="button"
                     className="font-bold underline"
                     onClick={() => teams.refetch()}
                   >
-                    Retry
+                    {tx("Retry")}
                   </button>
                 </div>
               )}
               {teams.isLoading && <div className="h-3 w-24 animate-pulse rounded bg-muted" />}
               {!teams.isLoading && !teams.isError && teams.data?.length === 0 && (
-                <p className="text-xs text-muted-foreground">No teams are available.</p>
+                <p className="text-xs text-muted-foreground">{tx("No teams are available.")}</p>
               )}
               {teams.isFetching && teams.data && (
-                <p className="text-xs font-semibold text-muted-foreground">Refreshing...</p>
+                <p className="text-xs font-semibold text-muted-foreground">{tx("Refreshing...")}</p>
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="monitoring-employee">Employee</Label>
+              <Label htmlFor="monitoring-employee">{tx("Employee")}</Label>
               <Select
                 value={employeeId || undefined}
                 onValueChange={(value) => updateSearch({ employeeId: value })}
@@ -338,7 +344,7 @@ function EmployeeMonitoringPage() {
                 <SelectTrigger id="monitoring-employee">
                   <SelectValue
                     placeholder={
-                      employees.isLoading ? "Loading employees..." : "Choose an employee"
+                      employees.isLoading ? tx("Loading employees...") : tx("Choose an employee")
                     }
                   />
                 </SelectTrigger>
@@ -351,7 +357,7 @@ function EmployeeMonitoringPage() {
                   ))}
                   {!employees.isLoading && teamEmployees.length === 0 && (
                     <SelectItem value="no-employees" disabled>
-                      No employees in this team
+                      {tx("No employees in this team")}
                     </SelectItem>
                   )}
                 </SelectContent>
@@ -359,7 +365,7 @@ function EmployeeMonitoringPage() {
             </div>
             <div className="space-y-1.5 md:col-span-2 xl:col-span-1">
               <div className="flex items-center justify-between">
-                <Label htmlFor="monitoring-day">Workday</Label>
+                <Label htmlFor="monitoring-day">{tx("Workday")}</Label>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -367,7 +373,7 @@ function EmployeeMonitoringPage() {
                   onClick={() => updateSearch({ day: undefined })}
                   disabled={!search.day}
                 >
-                  Today
+                  {tx("Today")}
                 </Button>
               </div>
               <DateInput
@@ -382,34 +388,34 @@ function EmployeeMonitoringPage() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-bold">Employees</p>
+                  <p className="text-sm font-bold">{tx("Employees")}</p>
                   {employees.isFetching && employees.data && (
                     <span className="text-xs font-semibold text-muted-foreground">
-                      Refreshing...
+                      {tx("Refreshing...")}
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Pick a person to open their attendance, screenshots, and app activity.
+                  {tx("Pick a person to open their attendance, screenshots, and app activity.")}
                 </p>
               </div>
               {!employees.isLoading && (
                 <span className="rounded-full border bg-background px-2.5 py-1 text-xs font-semibold text-muted-foreground">
                   {filteredEmployees.length}{" "}
-                  {filteredEmployees.length === 1 ? "employee" : "employees"}
+                  {filteredEmployees.length === 1 ? tx("employee") : tx("employees")}
                 </span>
               )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-[minmax(240px,1fr)_220px]">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  aria-label="Search employees"
-                  placeholder="Search by name, email, code, or job title..."
+                  aria-label={tx("Search employees")}
+                  placeholder={tx("Search by name, email, code, or job title...")}
                   value={query}
                   onChange={(event) => updateSearch({ q: event.target.value })}
-                  className="pl-9"
+                  className="ps-9"
                 />
               </div>
               <Select
@@ -418,22 +424,22 @@ function EmployeeMonitoringPage() {
                   updateSearch({ status: value as MonitoringEmployeeStatus })
                 }
               >
-                <SelectTrigger aria-label="Filter by status">
-                  <SelectValue placeholder="Status" />
+                <SelectTrigger aria-label={tx("Filter by status")}>
+                  <SelectValue placeholder={tx("Status")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="idle">Idle</SelectItem>
-                  <SelectItem value="locked">Locked</SelectItem>
-                  <SelectItem value="sleeping">Sleeping</SelectItem>
-                  <SelectItem value="on_break">On break</SelectItem>
-                  <SelectItem value="break_work">Working during break</SelectItem>
-                  <SelectItem value="off_shift">Off shift</SelectItem>
-                  <SelectItem value="offline">Offline</SelectItem>
-                  <SelectItem value="invited">Invited</SelectItem>
-                  <SelectItem value="app_pending">App pending</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="all">{tx("All statuses")}</SelectItem>
+                  <SelectItem value="active">{tx("Active")}</SelectItem>
+                  <SelectItem value="idle">{tx("Idle")}</SelectItem>
+                  <SelectItem value="locked">{tx("Locked")}</SelectItem>
+                  <SelectItem value="sleeping">{tx("Sleeping")}</SelectItem>
+                  <SelectItem value="on_break">{tx("On break")}</SelectItem>
+                  <SelectItem value="break_work">{tx("Working during break")}</SelectItem>
+                  <SelectItem value="off_shift">{tx("Off shift")}</SelectItem>
+                  <SelectItem value="offline">{tx("Offline")}</SelectItem>
+                  <SelectItem value="invited">{tx("Invited")}</SelectItem>
+                  <SelectItem value="app_pending">{tx("App pending")}</SelectItem>
+                  <SelectItem value="inactive">{tx("Inactive")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -442,10 +448,10 @@ function EmployeeMonitoringPage() {
               {employees.isError && employees.data && (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 text-sm dark:bg-amber-950/20">
                   <span>
-                    The last status refresh failed. The previous statuses are still shown.
+                    {tx("The last status refresh failed. The previous statuses are still shown.")}
                   </span>
                   <Button variant="outline" size="sm" onClick={() => employees.refetch()}>
-                    Retry
+                    {tx("Retry")}
                   </Button>
                 </div>
               )}
@@ -458,26 +464,26 @@ function EmployeeMonitoringPage() {
               ) : employees.isError && !employees.data ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed p-4">
                   <p className="text-sm text-muted-foreground">
-                    Employees couldn't be loaded. Check the connection and try again.
+                    {tx("Employees couldn't be loaded. Check the connection and try again.")}
                   </p>
                   <Button variant="outline" size="sm" onClick={() => employees.refetch()}>
-                    Retry
+                    {tx("Retry")}
                   </Button>
                 </div>
               ) : employees.data?.length === 0 ? (
                 <div className="flex flex-col items-center rounded-xl border border-dashed px-4 py-6 text-center">
                   <Users className="mb-2 h-5 w-5 text-muted-foreground" />
-                  <p className="text-sm font-bold">No employees available</p>
+                  <p className="text-sm font-bold">{tx("No employees available")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Add an employee before opening daily monitoring.
+                    {tx("Add an employee before opening daily monitoring.")}
                   </p>
                 </div>
               ) : filteredEmployees.length === 0 ? (
                 <div className="flex flex-col items-center rounded-xl border border-dashed px-4 py-6 text-center">
                   <Users className="mb-2 h-5 w-5 text-muted-foreground" />
-                  <p className="text-sm font-bold">No employees match these filters</p>
+                  <p className="text-sm font-bold">{tx("No employees match these filters")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Try another search, team, or status.
+                    {tx("Try another search, team, or status.")}
                   </p>
                   {(query || team !== "all" || status !== "all") && (
                     <Button
@@ -486,7 +492,7 @@ function EmployeeMonitoringPage() {
                       className="mt-2"
                       onClick={() => updateSearch({ q: "", team: "all", status: "all" })}
                     >
-                      Clear filters
+                      {tx("Clear filters")}
                     </Button>
                   )}
                 </div>
@@ -508,17 +514,17 @@ function EmployeeMonitoringPage() {
           <TabsList className="mb-4 h-auto w-full justify-start overflow-x-auto p-1.5 sm:w-auto">
             <TabsTrigger value="attendance" className="gap-2 py-2">
               <CalendarCheck2 className="h-4 w-4" />
-              Daily attendance
+              {tx("Daily attendance")}
             </TabsTrigger>
             {canViewScreenshots && (
               <TabsTrigger value="screenshots" className="gap-2 py-2">
                 <Camera className="h-4 w-4" />
-                Screenshots
+                {tx("Screenshots")}
               </TabsTrigger>
             )}
             <TabsTrigger value="applications" className="gap-2 py-2">
               <AppWindow className="h-4 w-4" />
-              Apps & websites
+              {tx("Apps & websites")}
             </TabsTrigger>
           </TabsList>
 
@@ -580,6 +586,7 @@ function MonitoringEmployeeStrip({
   selectedEmployeeId: string;
   onSelect: (employeeId: string) => void;
 }) {
+  const tx = useAdminText();
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollFrame = useRef<number | null>(null);
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 12 });
@@ -672,7 +679,7 @@ function MonitoringEmployeeStrip({
       ref={containerRef}
       onScroll={handleScroll}
       className="-mx-1 overflow-x-auto px-1 pb-2 pt-1"
-      aria-label={`Employee status list, ${employees.length} employees`}
+      aria-label={tx("Employee status list, {0} employees", employees.length)}
     >
       <div className="relative h-[188px]" style={{ width: stripWidth }}>
         {visibleEmployees.map((employee, offset) => {
@@ -709,6 +716,7 @@ const MonitoringEmployeeCard = memo(
     selected: boolean;
     onSelect: (employeeId: string) => void;
   }) {
+    const tx = useAdminText();
     const displayStatus = employeeDisplayStatus(employee);
     const employeeTeams = employee.teamIds
       .map((id) => teamNames.get(id))
@@ -733,8 +741,10 @@ const MonitoringEmployeeCard = memo(
         {employee.inputIntegrity?.state === "suspicious" && (
           <span
             className="absolute left-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-full bg-destructive/10 text-destructive"
-            title="Repeated software-injected input detected. Review this employee's activity evidence."
-            aria-label="Suspicious automated input detected"
+            title={tx(
+              "Repeated software-injected input detected. Review this employee's activity evidence.",
+            )}
+            aria-label={tx("Suspicious automated input detected")}
           >
             <ShieldAlert className="h-3.5 w-3.5" />
           </span>
@@ -742,8 +752,8 @@ const MonitoringEmployeeCard = memo(
         {employee.inputIntegrity?.state === "unavailable" && (
           <span
             className="absolute left-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300"
-            title="The input-integrity sensor is unavailable on this device."
-            aria-label="Input-integrity sensor unavailable"
+            title={tx("The input-integrity sensor is unavailable on this device.")}
+            aria-label={tx("Input-integrity sensor unavailable")}
           >
             <ShieldAlert className="h-3.5 w-3.5" />
           </span>
@@ -764,14 +774,14 @@ const MonitoringEmployeeCard = memo(
         </span>
         <span className="mt-2.5 block w-full truncate text-sm font-extrabold">{employee.name}</span>
         <span className="mt-0.5 block w-full truncate text-xs text-muted-foreground">
-          {employee.jobTitle || "No job title"}
+          {employee.jobTitle || tx("No job title")}
         </span>
         <span className="mt-2 flex max-w-full items-center gap-1.5">
           <StatusBadge status={displayStatus} />
         </span>
         <span className="mt-1.5 flex w-full items-center justify-center gap-1 text-[11px] text-muted-foreground">
           <Users className="h-3 w-3 shrink-0" />
-          <span className="truncate">{employeeTeams || "No team"}</span>
+          <span className="truncate">{employeeTeams || tx("No team")}</span>
         </span>
       </button>
     );
@@ -822,6 +832,7 @@ function DailyAttendanceTab({
   enabled: boolean;
   canViewPayroll: boolean;
 }) {
+  const tx = useAdminText();
   const policy = monitoringDetailPolicy(day);
   const attendance = useQuery({
     queryKey: monitoringDetailQueryKey("attendance", queryScopeKey, employeeId, day),
@@ -860,9 +871,9 @@ function DailyAttendanceTab({
     return (
       <EmptyState
         icon={CalendarCheck2}
-        title="Attendance couldn't be loaded"
-        description="Check the connection and try this employee and workday again."
-        action={<Button onClick={() => attendance.refetch()}>Retry</Button>}
+        title={tx("Attendance couldn't be loaded")}
+        description={tx("Check the connection and try this employee and workday again.")}
+        action={<Button onClick={() => attendance.refetch()}>{tx("Retry")}</Button>}
       />
     );
   }
@@ -871,8 +882,8 @@ function DailyAttendanceTab({
     return (
       <EmptyState
         icon={CalendarCheck2}
-        title="No attendance for this day"
-        description="There is no daily attendance record for the selected employee."
+        title={tx("No attendance for this day")}
+        description={tx("There is no daily attendance record for the selected employee.")}
       />
     );
   }
@@ -887,16 +898,18 @@ function DailyAttendanceTab({
               <p className="font-bold">{row.employeeName}</p>
               <StatusBadge status={row.status} />
               {attendance.isFetching && (
-                <span className="text-xs font-semibold text-muted-foreground">Refreshing...</span>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {tx("Refreshing...")}
+                </span>
               )}
               {row.isRunning && (
                 <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                  Tracking now
+                  {tx("Tracking now")}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {row.jobTitle || "No job title"} · {row.teamNames.join(", ") || "No team"} ·{" "}
+              {row.jobTitle || tx("No job title")} · {row.teamNames.join(", ") || tx("No team")} ·{" "}
               {row.timezone}
             </p>
           </div>
@@ -906,54 +919,67 @@ function DailyAttendanceTab({
 
       {attendance.isError && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 text-sm dark:bg-amber-950/20">
-          <span>The last refresh failed. The previous attendance is still shown.</span>
+          <span>{tx("The last refresh failed. The previous attendance is still shown.")}</span>
           <Button variant="outline" size="sm" onClick={() => attendance.refetch()}>
-            Retry
+            {tx("Retry")}
           </Button>
         </div>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <AttendanceMetric
-          label="Scheduled shift"
-          value={`${formatClock(row.scheduledStartAt, row.timezone)} – ${formatClock(row.scheduledEndAt, row.timezone)}`}
+          label={tx("Scheduled shift")}
+          value={`${tx.time(formatClock(row.scheduledStartAt, row.timezone))} – ${tx.time(formatClock(row.scheduledEndAt, row.timezone))}`}
         />
         <AttendanceMetric
-          label="First activity"
-          value={formatAttendanceStart(
-            row.actualFirstActivityAt,
-            row.timezone,
-            row.continuedFromPreviousDay,
-            row.continuedSessionStartedAt,
+          label={tx("First activity")}
+          value={tx.time(
+            formatAttendanceStart(
+              row.actualFirstActivityAt,
+              row.timezone,
+              row.continuedFromPreviousDay,
+              row.continuedSessionStartedAt,
+            ),
           )}
         />
         <AttendanceMetric
-          label="Last activity"
-          value={formatClock(row.actualLastActivityAt, row.timezone, row.date)}
+          label={tx("Last activity")}
+          value={tx.time(formatClock(row.actualLastActivityAt, row.timezone, row.date))}
         />
         <AttendanceMetric
-          label="Session"
-          value={formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
+          label={tx("Session")}
+          value={tx.time(
+            formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date),
+          )}
         />
-        <AttendanceMetric label="Normal worked" value={duration(row.normalWorkedSeconds)} />
         <AttendanceMetric
-          label="Recorded idle"
-          value={duration(row.recordedIdleSeconds)}
+          label={tx("Normal worked")}
+          value={tx.time(duration(row.normalWorkedSeconds))}
+        />
+        <AttendanceMetric
+          label={tx("Recorded idle")}
+          value={tx.time(duration(row.recordedIdleSeconds))}
           tone="warning"
         />
-        <AttendanceMetric label="Paid idle grace" value={duration(row.paidIdleGraceSeconds)} />
         <AttendanceMetric
-          label="Deductible idle"
-          value={duration(row.idleSeconds)}
+          label={tx("Paid idle grace")}
+          value={tx.time(duration(row.paidIdleGraceSeconds))}
+        />
+        <AttendanceMetric
+          label={tx("Deductible idle")}
+          value={tx.time(duration(row.idleSeconds))}
           tone="warning"
         />
         <AttendanceMetric
-          label="Payable"
-          value={duration(row.totalPayableSeconds)}
+          label={tx("Payable")}
+          value={tx.time(duration(row.totalPayableSeconds))}
           tone="success"
         />
-        <AttendanceMetric label="Approved overtime" value={duration(row.approvedOvertimeSeconds)} />
-        <AttendanceMetric label="Screenshots" value={String(row.screenshotCount)} />
+        <AttendanceMetric
+          label={tx("Approved overtime")}
+          value={tx.time(duration(row.approvedOvertimeSeconds))}
+        />
+        <AttendanceMetric label={tx("Screenshots")} value={String(row.screenshotCount)} />
       </div>
 
       {(row.issues.length > 0 ||
@@ -967,15 +993,15 @@ function DailyAttendanceTab({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <CardTitle className="flex items-center gap-2">
-                Workday timeline
+                {tx("Workday timeline")}
                 {row.attendanceCorrection && (
                   <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                    Attendance corrected
+                    {tx("Attendance corrected")}
                   </span>
                 )}
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Worked, idle, locked, and sleeping periods recorded during this workday.
+                {tx("Worked, idle, locked, and sleeping periods recorded during this workday.")}
               </p>
             </div>
             <CorrectAttendanceButton
@@ -1009,6 +1035,7 @@ function AttendanceNotices({
   attendance: DailyAttendance;
   canViewPayroll: boolean;
 }) {
+  const tx = useAdminText();
   const notices = buildAttendanceNotices({
     issues: attendance.issues,
     pendingManualSeconds: attendance.pendingManualSeconds,
@@ -1033,8 +1060,8 @@ function AttendanceNotices({
                 attendanceNoticeClass[notice.tone],
               )}
             >
-              {notice.label}
-              {notice.seconds > 0 ? ` · ${duration(notice.seconds)}` : ""}
+              {tx.label(notice.label)}
+              {notice.seconds > 0 ? ` · ${tx.time(duration(notice.seconds))}` : ""}
             </span>
           ))}
         </div>
@@ -1052,7 +1079,7 @@ function AttendanceNotices({
                     month: reportingMonth(attendance.date),
                   }}
                 >
-                  Review in payroll
+                  {tx("Review in payroll")}
                 </Link>
               </Button>
             )}

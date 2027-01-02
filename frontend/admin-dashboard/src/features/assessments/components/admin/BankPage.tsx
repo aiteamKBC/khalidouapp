@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Pencil, Plus } from "lucide-react";
@@ -49,10 +50,11 @@ import type { BankRowWithAudience } from "../../model/assignments";
 
 /** Active rules joined by the server ("Not assigned" when none). */
 function AudiencePhrase({ row }: { row: BankRowWithAudience }) {
-  if (row.kind === "staff_survey") return <>Everyone</>;
+  const tx = useAdminText();
+  if (row.kind === "staff_survey") return <>{tx("Everyone")}</>;
   if (!row.audience_phrase) return <span className="text-muted-foreground">—</span>;
   return row.audience_phrase === "Not assigned" ? (
-    <span className="text-muted-foreground">Not assigned</span>
+    <span className="text-muted-foreground">{tx("Not assigned")}</span>
   ) : (
     <>{row.audience_phrase}</>
   );
@@ -81,13 +83,16 @@ function FilterSelect({
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
 }) {
+  const tx = useAdminText();
   return (
     <Select value={value || ANY} onValueChange={(next) => onChange(next === ANY ? "" : next)}>
       <SelectTrigger aria-label={label} className="w-40">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ANY}>Any {label.toLowerCase()}</SelectItem>
+        <SelectItem value={ANY}>
+          {tx("Any")} {label.toLowerCase()}
+        </SelectItem>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label}
@@ -99,6 +104,7 @@ function FilterSelect({
 }
 
 export function BankPage() {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const [filters, setFilters] = useState<BankFilters>(initialFilters);
   const [searchText, setSearchText] = useState("");
@@ -115,32 +121,36 @@ export function BankPage() {
 
   return (
     <AssessmentsPage
-      title="Test bank"
+      title={tx("Test bank")}
       description={
         access?.is_hr
-          ? "Every test in the company. New and imported tests start as drafts; publish after previewing them as an employee would."
-          : "The tests you wrote. New and imported tests start as drafts; publish after previewing them as an employee would."
+          ? tx(
+              "Every test in the company. New and imported tests start as drafts; publish after previewing them as an employee would.",
+            )
+          : tx(
+              "The tests you wrote. New and imported tests start as drafts; publish after previewing them as an employee would.",
+            )
       }
       actions={
         canCreate ? (
           <Button onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" /> New test
+            <Plus className="h-4 w-4" /> {tx("New test")}
           </Button>
         ) : null
       }
     >
       <Tabs defaultValue="tests">
         <TabsList className="mb-3">
-          <TabsTrigger value="tests">Tests</TabsTrigger>
-          <TabsTrigger value="subjects">Subjects and levels</TabsTrigger>
+          <TabsTrigger value="tests">{tx("Tests")}</TabsTrigger>
+          <TabsTrigger value="subjects">{tx("Subjects and levels")}</TabsTrigger>
         </TabsList>
         <TabsContent value="tests">
           <Card className="mb-3 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 className="w-60"
-                placeholder="Search title or code"
-                aria-label="Search tests"
+                placeholder={tx("Search title or code")}
+                aria-label={tx("Search tests")}
                 value={searchText}
                 onChange={(event) => {
                   setSearchText(event.target.value);
@@ -148,7 +158,7 @@ export function BankPage() {
                 }}
               />
               <FilterSelect
-                label="Subject"
+                label={tx("Subject")}
                 value={filters.subject_id}
                 onChange={(subject_id) => set({ subject_id })}
                 options={(subjects.data ?? []).map((subject) => ({
@@ -157,31 +167,40 @@ export function BankPage() {
                 }))}
               />
               <FilterSelect
-                label="Level"
+                label={tx("Level")}
                 value={filters.level}
                 onChange={(level) => set({ level })}
                 options={[1, 2, 3, 4, 5, 6].map((level) => ({
                   value: String(level),
-                  label: `Level ${level}`,
+                  label: tx("Level {0}", level),
                 }))}
               />
               <FilterSelect
-                label="Track"
+                label={tx("Track")}
                 value={filters.track}
                 onChange={(track) => set({ track: track as BankFilters["track"] })}
-                options={Object.entries(TRACK_TEXT).map(([value, label]) => ({ value, label }))}
+                options={Object.entries(TRACK_TEXT).map(([value, label]) => ({
+                  value,
+                  label: tx.label(label),
+                }))}
               />
               <FilterSelect
-                label="Kind"
+                label={tx("Kind")}
                 value={filters.kind}
                 onChange={(kind) => set({ kind: kind as BankFilters["kind"] })}
-                options={Object.entries(KIND_TEXT).map(([value, label]) => ({ value, label }))}
+                options={Object.entries(KIND_TEXT).map(([value, label]) => ({
+                  value,
+                  label: tx.label(label),
+                }))}
               />
               <FilterSelect
-                label="State"
+                label={tx("State")}
                 value={filters.state}
                 onChange={(state) => set({ state: state as BankFilters["state"] })}
-                options={Object.entries(STATE_TEXT).map(([value, label]) => ({ value, label }))}
+                options={Object.entries(STATE_TEXT).map(([value, label]) => ({
+                  value,
+                  label: tx.label(label),
+                }))}
               />
               {access?.is_hr ? (
                 <label className="flex items-center gap-2 text-sm">
@@ -189,24 +208,24 @@ export function BankPage() {
                     checked={filters.mine}
                     onCheckedChange={(checked) => set({ mine: checked === true })}
                   />
-                  Written by me
+                  {tx("Written by me")}
                 </label>
               ) : null}
             </div>
           </Card>
           <Card className="p-0">
-            <QueryState query={bank} subject="the test bank">
+            <QueryState query={bank} subject={tx("the test bank")}>
               {(result) =>
                 result.data.length === 0 ? (
                   <div className="p-4">
                     <Empty
                       title={
                         access?.is_hr
-                          ? "No tests match these filters"
-                          : "You have no tests here yet"
+                          ? tx("No tests match these filters")
+                          : tx("You have no tests here yet")
                       }
                     >
-                      {canCreate ? "Create a test or import one from Excel or Word." : null}
+                      {canCreate ? tx("Create a test or import one from Excel or Word.") : null}
                     </Empty>
                   </div>
                 ) : (
@@ -214,13 +233,13 @@ export function BankPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Test</TableHead>
-                          <TableHead>Subject / level</TableHead>
-                          <TableHead>Track</TableHead>
-                          <TableHead>Who gets it</TableHead>
-                          <TableHead>State</TableHead>
-                          <TableHead>Author</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
+                          <TableHead>{tx("Test")}</TableHead>
+                          <TableHead>{tx("Subject / level")}</TableHead>
+                          <TableHead>{tx("Track")}</TableHead>
+                          <TableHead>{tx("Who gets it")}</TableHead>
+                          <TableHead>{tx("State")}</TableHead>
+                          <TableHead>{tx("Author")}</TableHead>
+                          <TableHead className="text-right">{tx("Actions")}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -236,30 +255,37 @@ export function BankPage() {
                               </Link>
                               <div className="text-xs text-muted-foreground">
                                 {row.code}, {KIND_TEXT[row.kind].toLowerCase()}, {row.item_count}{" "}
-                                {row.item_count === 1 ? "question" : "questions"}
+                                {row.item_count === 1 ? tx("question") : tx("questions")}
                               </div>
                             </TableCell>
                             <TableCell className="text-sm">
                               {row.subject?.name ?? (
-                                <span className="text-muted-foreground">No subject</span>
+                                <span className="text-muted-foreground">{tx("No subject")}</span>
                               )}
                               {row.level ? (
-                                <span className="text-muted-foreground">, level {row.level}</span>
+                                <span className="text-muted-foreground">
+                                  {tx(", level")} {row.level}
+                                </span>
                               ) : null}
                             </TableCell>
-                            <TableCell className="text-sm">{TRACK_TEXT[row.track]}</TableCell>
+                            <TableCell className="text-sm">
+                              {tx.label(TRACK_TEXT[row.track])}
+                            </TableCell>
                             <TableCell className="max-w-xs text-sm">
                               <AudiencePhrase row={row} />
                             </TableCell>
                             <TableCell>
-                              <Badge status={STATE_TONE[row.state]} label={STATE_TEXT[row.state]} />
+                              <Badge
+                                status={STATE_TONE[row.state]}
+                                label={tx.label(STATE_TEXT[row.state])}
+                              />
                               {row.has_draft ? (
                                 <div className="mt-0.5 text-xs text-muted-foreground">
-                                  New draft waiting to be published
+                                  {tx("New draft waiting to be published")}
                                 </div>
                               ) : null}
                               <div className="mt-0.5 text-xs text-muted-foreground">
-                                Updated {formatDay(row.updated_at)}
+                                {tx("Updated")} {tx.time(formatDay(row.updated_at))}
                               </div>
                             </TableCell>
                             <TableCell className="text-sm">{row.author?.name ?? "—"}</TableCell>
@@ -270,7 +296,8 @@ export function BankPage() {
                                     to="/assessments/bank/$instrumentId"
                                     params={{ instrumentId: row.instrument_id }}
                                   >
-                                    <Pencil className="h-4 w-4" /> {row.can_edit ? "Edit" : "View"}
+                                    <Pencil className="h-4 w-4" />{" "}
+                                    {row.can_edit ? tx("Edit") : tx("View")}
                                   </Link>
                                 </Button>
                                 {canCopy && !row.content_withheld ? (
@@ -280,11 +307,13 @@ export function BankPage() {
                                     onClick={() => setCopying(row)}
                                     title={
                                       row.can_edit
-                                        ? "Copy into a new draft"
-                                        : "You can't edit this test; copy it to make your own version"
+                                        ? tx("Copy into a new draft")
+                                        : tx(
+                                            "You can't edit this test; copy it to make your own version",
+                                          )
                                     }
                                   >
-                                    <Copy className="h-4 w-4" /> Copy
+                                    <Copy className="h-4 w-4" /> {tx("Copy")}
                                   </Button>
                                 ) : null}
                               </div>
@@ -315,7 +344,7 @@ export function BankPage() {
           close={() => setCopying(null)}
           copied={(detail) => {
             setCopying(null);
-            toast.success(`Copied as a new draft: ${detail.code}.`);
+            toast.success(tx("Copied as a new draft: {0}.", detail.code));
             void navigate({
               to: "/assessments/bank/$instrumentId",
               params: { instrumentId: detail.instrument_id },
@@ -345,6 +374,7 @@ function CreateDialog({
   close: () => void;
   created: (id: string) => void;
 }) {
+  const tx = useAdminText();
   const create = useCreateTest();
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
@@ -354,7 +384,7 @@ function CreateDialog({
   const [level, setLevel] = useState("");
   const codeError =
     code && !CODE_PATTERN.test(code)
-      ? "Capital letters, digits, - and _ only, starting with a letter."
+      ? tx("Capital letters, digits, - and _ only, starting with a letter.")
       : null;
   const ready = CODE_PATTERN.test(code) && title.trim().length > 0;
   const submit = () =>
@@ -369,7 +399,7 @@ function CreateDialog({
       },
       {
         onSuccess: (detail) => {
-          toast.success("Draft created.");
+          toast.success(tx("Draft created."));
           close();
           created(detail.instrument_id);
         },
@@ -379,13 +409,18 @@ function CreateDialog({
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New test</DialogTitle>
+          <DialogTitle>{tx("New test")}</DialogTitle>
           <DialogDescription>
-            You become its author. You can change everything except the code later.
+            {tx("You become its author. You can change everything except the code later.")}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Code" htmlFor="new-code" error={codeError} hint="For example PYS-02">
+          <Field
+            label={tx("Code")}
+            htmlFor="new-code"
+            error={codeError}
+            hint={tx("For example PYS-02")}
+          >
             <Input
               id="new-code"
               value={code}
@@ -393,7 +428,7 @@ function CreateDialog({
               onChange={(event) => setCode(event.target.value.toUpperCase())}
             />
           </Field>
-          <Field label="Title" htmlFor="new-title">
+          <Field label={tx("Title")} htmlFor="new-title">
             <Input
               id="new-title"
               value={title}
@@ -401,44 +436,44 @@ function CreateDialog({
               onChange={(event) => setTitle(event.target.value)}
             />
           </Field>
-          <Field label="Where it is taken">
+          <Field label={tx("Where it is taken")}>
             <Select value={track} onValueChange={(value) => setTrack(value as Track)}>
-              <SelectTrigger aria-label="Track">
+              <SelectTrigger aria-label={tx("Track")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {Object.entries(TRACK_TEXT).map(([value, label]) => (
                   <SelectItem key={value} value={value}>
-                    {label}
+                    {tx.label(label)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Kind">
+          <Field label={tx("Kind")}>
             <Select value={kind} onValueChange={(value) => setKind(value as AssessmentKind)}>
-              <SelectTrigger aria-label="Kind">
+              <SelectTrigger aria-label={tx("Kind")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {Object.entries(KIND_TEXT).map(([value, label]) => (
                   <SelectItem key={value} value={value}>
-                    {label}
+                    {tx.label(label)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Subject">
+          <Field label={tx("Subject")}>
             <Select
               value={subjectId || ANY}
               onValueChange={(value) => setSubjectId(value === ANY ? "" : value)}
             >
-              <SelectTrigger aria-label="Subject">
+              <SelectTrigger aria-label={tx("Subject")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ANY}>No subject</SelectItem>
+                <SelectItem value={ANY}>{tx("No subject")}</SelectItem>
                 {subjects
                   .filter((subject) => subject.is_active)
                   .map((subject) => (
@@ -449,19 +484,19 @@ function CreateDialog({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Level">
+          <Field label={tx("Level")}>
             <Select
               value={level || ANY}
               onValueChange={(value) => setLevel(value === ANY ? "" : value)}
             >
-              <SelectTrigger aria-label="Level">
+              <SelectTrigger aria-label={tx("Level")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ANY}>No level</SelectItem>
+                <SelectItem value={ANY}>{tx("No level")}</SelectItem>
                 {[1, 2, 3, 4, 5, 6].map((value) => (
                   <SelectItem key={value} value={String(value)}>
-                    Level {value}
+                    {tx("Level")} {value}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -470,15 +505,15 @@ function CreateDialog({
         </div>
         {create.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {errorMessage(create.error, "Couldn't create the test.")}
+            {errorMessage(create.error, tx("Couldn't create the test."))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button disabled={!ready} loading={create.isPending} onClick={submit}>
-            Create draft
+            {tx("Create draft")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -487,6 +522,7 @@ function CreateDialog({
 }
 
 function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
+  const tx = useAdminText();
   const subjects = useSubjects();
   const actions = useSubjectActions();
   const [editing, setEditing] = useState<{
@@ -521,10 +557,11 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
     <Card className="p-0">
       <div className="flex items-center justify-between border-b border-border px-5 py-3">
         <div>
-          <h2 className="text-sm font-semibold">Subjects</h2>
+          <h2 className="text-sm font-semibold">{tx("Subjects")}</h2>
           <p className="text-xs text-muted-foreground">
-            A subject groups levels 1 to 6. Set a test's level in its editor; passing level N
-            unlocks N+1.
+            {tx(
+              "A subject groups levels 1 to 6. Set a test's level in its editor; passing level N unlocks N+1.",
+            )}
           </p>
         </div>
         {canWrite ? (
@@ -532,25 +569,25 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
             size="sm"
             onClick={() => setEditing({ subject: null, code: "", name: "", name_ar: "" })}
           >
-            <Plus className="h-4 w-4" /> Add subject
+            <Plus className="h-4 w-4" /> {tx("Add subject")}
           </Button>
         ) : null}
       </div>
-      <QueryState query={subjects} subject="subjects">
+      <QueryState query={subjects} subject={tx("subjects")}>
         {(rows) =>
           rows.length === 0 ? (
             <div className="p-4">
-              <Empty title="No subjects yet">Add one, such as Python or AI.</Empty>
+              <Empty title={tx("No subjects yet")}>{tx("Add one, such as Python or AI.")}</Empty>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Arabic name</TableHead>
-                  <TableHead>Status</TableHead>
-                  {canWrite ? <TableHead className="text-right">Actions</TableHead> : null}
+                  <TableHead>{tx("Code")}</TableHead>
+                  <TableHead>{tx("Name")}</TableHead>
+                  <TableHead>{tx("Arabic name")}</TableHead>
+                  <TableHead>{tx("Status")}</TableHead>
+                  {canWrite ? <TableHead className="text-right">{tx("Actions")}</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -564,7 +601,7 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
                     <TableCell>
                       <Badge
                         status={subject.is_active ? "active" : "inactive"}
-                        label={subject.is_active ? "Active" : "Hidden"}
+                        label={subject.is_active ? tx("Active") : tx("Hidden")}
                       />
                     </TableCell>
                     {canWrite ? (
@@ -582,7 +619,7 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
                               })
                             }
                           >
-                            Rename
+                            {tx("Rename")}
                           </Button>
                           <Button
                             size="sm"
@@ -599,13 +636,13 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
                                 {
                                   onError: (error) =>
                                     toast.error(
-                                      errorMessage(error, "Couldn't change the subject."),
+                                      errorMessage(error, tx("Couldn't change the subject.")),
                                     ),
                                 },
                               )
                             }
                           >
-                            {subject.is_active ? "Hide" : "Show"}
+                            {subject.is_active ? tx("Hide") : tx("Show")}
                           </Button>
                         </div>
                       </TableCell>
@@ -621,11 +658,17 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
         <Dialog open onOpenChange={(open) => (!open ? setEditing(null) : undefined)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{editing.subject ? "Rename subject" : "Add subject"}</DialogTitle>
+              <DialogTitle>
+                {editing.subject ? tx("Rename subject") : tx("Add subject")}
+              </DialogTitle>
             </DialogHeader>
             <div className="grid gap-3">
               {!editing.subject ? (
-                <Field label="Code" htmlFor="subject-code" hint="Capital letters, for example PY">
+                <Field
+                  label={tx("Code")}
+                  htmlFor="subject-code"
+                  hint={tx("Capital letters, for example PY")}
+                >
                   <Input
                     id="subject-code"
                     value={editing.code}
@@ -636,14 +679,14 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
                   />
                 </Field>
               ) : null}
-              <Field label="Name" htmlFor="subject-name">
+              <Field label={tx("Name")} htmlFor="subject-name">
                 <Input
                   id="subject-name"
                   value={editing.name}
                   onChange={(event) => setEditing({ ...editing, name: event.target.value })}
                 />
               </Field>
-              <Field label="Arabic name" htmlFor="subject-name-ar">
+              <Field label={tx("Arabic name")} htmlFor="subject-name-ar">
                 <Input
                   id="subject-name-ar"
                   dir="rtl"
@@ -656,12 +699,12 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
             </div>
             {saveError ? (
               <p role="alert" className="text-sm text-destructive">
-                {errorMessage(saveError, "Couldn't save the subject.")}
+                {errorMessage(saveError, tx("Couldn't save the subject."))}
               </p>
             ) : null}
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditing(null)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               <Button
                 disabled={
@@ -670,7 +713,7 @@ function SubjectsPanel({ canWrite }: { canWrite: boolean }) {
                 loading={actions.create.isPending || actions.update.isPending}
                 onClick={save}
               >
-                Save subject
+                {tx("Save subject")}
               </Button>
             </DialogFooter>
           </DialogContent>

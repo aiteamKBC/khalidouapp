@@ -1,5 +1,6 @@
 // Shared pieces of the "Who is this for?" screens: test picker, status badge,
 // rule actions (pause, resume, end, duplicate) and the reach confirmation.
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -53,7 +54,10 @@ export type PickedTest = {
 };
 
 export function RuleStatusBadge({ rule }: { rule: Pick<Rule, "status"> }) {
-  return <Badge status={RULE_STATUS_TONE[rule.status]} label={RULE_STATUS_TEXT[rule.status]} />;
+  const tx = useAdminText();
+  return (
+    <Badge status={RULE_STATUS_TONE[rule.status]} label={tx.label(RULE_STATUS_TEXT[rule.status])} />
+  );
 }
 
 /**
@@ -71,6 +75,7 @@ export function TestPicker({
   excludeId?: string;
   label?: string;
 }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const [search, setSearch] = useState("");
   const settled = useDebounced(search, 300);
@@ -84,16 +89,16 @@ export function TestPicker({
   return (
     <div className="grid gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
       <Input
-        aria-label={`Search ${label.toLowerCase()}s`}
-        placeholder="Search title or code"
+        aria-label={tx("Search {0}s", label.toLowerCase())}
+        placeholder={tx("Search title or code")}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
       {tests.isError ? (
         <p className="text-sm text-destructive">
-          Couldn't load tests.{" "}
+          {tx("Couldn't load tests.")}{" "}
           <button type="button" className="underline" onClick={() => void tests.refetch()}>
-            Try again
+            {tx("Try again")}
           </button>
         </p>
       ) : (
@@ -118,10 +123,10 @@ export function TestPicker({
             <SelectValue
               placeholder={
                 tests.isPending
-                  ? "Loading tests…"
+                  ? tx("Loading tests…")
                   : rows.length === 0
-                    ? "No published tests match"
-                    : "Choose a published test"
+                    ? tx("No published tests match")
+                    : tx("Choose a published test")
               }
             >
               {value ? `${value.title} (${value.code})` : undefined}
@@ -154,6 +159,7 @@ const ACTION_TEXT: Record<RuleAction, { done: string; failed: string }> = {
 
 /** Row menu: edit, pause or resume, duplicate, end (with a confirmation). */
 export function RuleActionsMenu({ rule, onEdit }: { rule: Rule; onEdit?: (rule: Rule) => void }) {
+  const tx = useAdminText();
   const allowed = ruleActions(rule);
   const actions = useRuleActions();
   const [ending, setEnding] = useState(false);
@@ -163,46 +169,50 @@ export function RuleActionsMenu({ rule, onEdit }: { rule: Rule; onEdit?: (rule: 
       { id: rule.id, body: { action, expected_revision: rule.revision } },
       {
         onSuccess: () => {
-          toast.success(ACTION_TEXT[action].done);
+          toast.success(tx.label(ACTION_TEXT[action].done));
           setEnding(false);
         },
-        onError: (error) => toast.error(ruleErrorText(error, ACTION_TEXT[action].failed)),
+        onError: (error) => toast.error(tx.label(ruleErrorText(error, ACTION_TEXT[action].failed))),
       },
     );
   const duplicate = () =>
     actions.duplicate.mutate(
       { id: rule.id, requestKey: newRequestKey() },
       {
-        onSuccess: () => toast.success("Copied as a paused rule. Edit it, then resume it."),
-        onError: (error) => toast.error(ruleErrorText(error, "Couldn't copy the rule.")),
+        onSuccess: () => toast.success(tx("Copied as a paused rule. Edit it, then resume it.")),
+        onError: (error) => toast.error(ruleErrorText(error, tx("Couldn't copy the rule."))),
       },
     );
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" aria-label={`Actions for ${rule.instrument.title}`}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={tx("Actions for {0}", rule.instrument.title)}
+          >
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {allowed.edit && onEdit ? (
-            <DropdownMenuItem onSelect={() => onEdit(rule)}>Edit</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onEdit(rule)}>{tx("Edit")}</DropdownMenuItem>
           ) : null}
           {allowed.pause ? (
-            <DropdownMenuItem onSelect={() => change("pause")}>Pause</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => change("pause")}>{tx("Pause")}</DropdownMenuItem>
           ) : null}
           {allowed.resume ? (
-            <DropdownMenuItem onSelect={() => change("resume")}>Resume</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => change("resume")}>{tx("Resume")}</DropdownMenuItem>
           ) : null}
           {allowed.duplicate ? (
-            <DropdownMenuItem onSelect={duplicate}>Duplicate</DropdownMenuItem>
+            <DropdownMenuItem onSelect={duplicate}>{tx("Duplicate")}</DropdownMenuItem>
           ) : null}
           {allowed.end ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive" onSelect={() => setEnding(true)}>
-                End
+                {tx("End")}
               </DropdownMenuItem>
             </>
           ) : null}
@@ -212,23 +222,25 @@ export function RuleActionsMenu({ rule, onEdit }: { rule: Rule; onEdit?: (rule: 
         <Dialog open onOpenChange={(open) => (!open ? setEnding(false) : undefined)}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>End this rule?</DialogTitle>
+              <DialogTitle>{tx("End this rule?")}</DialogTitle>
               <DialogDescription>
-                {rule.instrument.title}, for {rule.audience_phrase}. Nobody new gets the test from
-                this rule and it leaves their list. Requests, attempts and results already made are
-                kept. An ended rule can't be restarted; duplicate it instead.
+                {rule.instrument.title}
+                {tx(", for")} {rule.audience_phrase}
+                {tx(
+                  ". Nobody new gets the test from this rule and it leaves their list. Requests, attempts and results already made are kept. An ended rule can't be restarted; duplicate it instead.",
+                )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEnding(false)}>
-                Keep it
+                {tx("Keep it")}
               </Button>
               <Button
                 variant="destructive"
                 loading={actions.status.isPending}
                 onClick={() => change("end")}
               >
-                End rule
+                {tx("End rule")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -256,6 +268,7 @@ export function ConfirmReachDialog({
   onConfirm: (count: number) => void;
   onCancel: () => void;
 }) {
+  const tx = useAdminText();
   const people = count === null ? "" : `${count} ${count === 1 ? "person" : "people"}`;
   return (
     <Dialog open onOpenChange={(open) => (!open ? onCancel() : undefined)}>
@@ -263,26 +276,28 @@ export function ConfirmReachDialog({
         <DialogHeader>
           <DialogTitle>
             {count === null
-              ? "Check who this reaches first"
+              ? tx("Check who this reaches first")
               : everyone
-                ? `This goes to everyone: ${people}`
-                : `This reaches ${people}`}
+                ? tx("This goes to everyone: {0}", people)
+                : tx("This reaches {0}", people)}
           </DialogTitle>
           <DialogDescription>
             {count === null
-              ? "The count couldn't be loaded, so this can't be saved yet. Close this and try again in a moment."
+              ? tx(
+                  "The count couldn't be loaded, so this can't be saved yet. Close this and try again in a moment.",
+                )
               : delivery === "assigned"
-                ? `Each of them is given ${testTitle} directly and sees it in their to-do.`
-                : `Each of them can find ${testTitle} in their list and start or request it.`}
+                ? tx("Each of them is given {0} directly and sees it in their to-do.", testTitle)
+                : tx("Each of them can find {0} in their list and start or request it.", testTitle)}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>
-            Go back
+            {tx("Go back")}
           </Button>
           {count !== null ? (
             <Button loading={saving} onClick={() => onConfirm(count)}>
-              {`Save for ${people}`}
+              {tx("Save for {0}", people)}
             </Button>
           ) : null}
         </DialogFooter>

@@ -10,7 +10,8 @@ import {
   useCompanyTimeZone,
   useDocumentDownload,
 } from "../queries/profile";
-import { LanguageSwitch, useProfileLanguage } from "./ProfileLanguage";
+import { useAdminLanguage } from "@/features/assessments/i18n/admin";
+import { profileStrings } from "../i18n";
 import {
   AboutText,
   CorrectionsList,
@@ -25,7 +26,8 @@ import "./profile.css";
 
 export function AdminProfile({ employeeId }: { employeeId: string }) {
   const { user } = useAuth();
-  const { language, setLanguage, t } = useProfileLanguage();
+  const { language } = useAdminLanguage();
+  const t = profileStrings(language);
   const profile = useAdminProfile(user?.id, employeeId);
   const pdf = useDocumentDownload();
   // HR timestamps read in the company zone, like the other HR screens.
@@ -36,7 +38,6 @@ export function AdminProfile({ employeeId }: { employeeId: string }) {
     <div className="pf mx-auto w-full max-w-6xl" dir={t.dir} lang={t.lang}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <BackButton fallbackHref="/people" />
-        <LanguageSwitch t={t} language={language} onChange={setLanguage} />
       </div>
       {profile.isPending ? (
         <p role="status" className="pf-section pf-empty">

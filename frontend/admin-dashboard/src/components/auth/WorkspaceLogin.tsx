@@ -1,3 +1,5 @@
+import { useAdminText } from "@/i18n/admin-text";
+import { AdminLanguageButton } from "@/i18n/AdminLanguageButton";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -31,6 +33,7 @@ type Props = {
 };
 
 export default function WorkspaceLogin({ role: initialRole, pending, error, onSubmit }: Props) {
+  const tx = useAdminText();
   const [role, setRole] = useState(initialRole);
   const [submittedRole, setSubmittedRole] = useState(initialRole);
   const [email, setEmail] = useState("");
@@ -57,20 +60,20 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
 
   async function requestReset() {
     if (role === "employee") {
-      setNotice("Contact your admin to reset your employee password.");
+      setNotice(tx("Contact your admin to reset your employee password."));
       return;
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setNotice("Enter your email address first.");
+      setNotice(tx("Enter your email address first."));
       return;
     }
     setSendingReset(true);
     try {
       await forgotPassword(email.trim());
       setCooldown(30);
-      setNotice("If the account exists, a password reset link was emailed.");
+      setNotice(tx("If the account exists, a password reset link was emailed."));
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not send reset email.");
+      setNotice(err instanceof Error ? err.message : tx("Could not send reset email."));
     } finally {
       setSendingReset(false);
     }
@@ -96,13 +99,14 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
         <header className="login-topbar">
           <a href={role === "admin" ? "/" : "/employee"}>
             <ArrowLeft aria-hidden="true" />
-            Back to dashboard
+            {tx("Back to dashboard")}
           </a>
+          {initialRole === "admin" && <AdminLanguageButton className="ms-auto text-white" />}
           <button
             type="button"
             className="login-theme"
             aria-pressed={dark}
-            aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={dark ? tx("Switch to light mode") : tx("Switch to dark mode")}
             onClick={() => {
               setDark(!dark);
               try {
@@ -123,18 +127,22 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
               </span>
               <span>
                 <strong>KHALIDUO</strong>
-                <small>TIME TRACKING SUITE</small>
+                <small>{tx("TIME TRACKING SUITE")}</small>
               </span>
             </div>
             <div className="login-glass" data-motion-reveal="">
               <div className="login-card">
-                <div className="login-roles" role="tablist" aria-label="Sign in as">
+                <div className="login-roles" role="tablist" aria-label={tx("Sign in as")}>
                   <span
                     className="login-role-thumb"
                     aria-hidden="true"
                     style={{
                       transform:
-                        role === "admin" ? "translateX(0)" : "translateX(calc(100% + 2px))",
+                        role === "admin"
+                          ? "translateX(0)"
+                          : tx.rtl
+                            ? "translateX(calc(-100% - 2px))"
+                            : "translateX(calc(100% + 2px))",
                     }}
                   />
                   {(["admin", "employee"] as const).map((value) => (
@@ -172,14 +180,14 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                       ) : (
                         <UserRoundCheck aria-hidden="true" />
                       )}
-                      {value === "admin" ? "Admin" : "Employee"}
+                      {value === "admin" ? tx("Admin") : tx("Employee")}
                     </button>
                   ))}
                 </div>
                 <div id="login-panel" role="tabpanel" aria-labelledby={`login-role-${role}`}>
                   <div key={role} className="login-role-copy">
                     <h1>
-                      <AnimatedText text="Sign in to your account" />
+                      <AnimatedText text={tx("Sign in to your account")} />
                     </h1>
                     <p className="login-subtitle">
                       {role === "admin" ? (
@@ -188,18 +196,19 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                         <Clock3 aria-hidden="true" />
                       )}
                       {role === "admin"
-                        ? "Enter your admin credentials to continue."
-                        : "Enter your employee credentials to open your shift."}
+                        ? tx("Enter your admin credentials to continue.")
+                        : tx("Enter your employee credentials to open your shift.")}
                     </p>
                   </div>
                   <form onSubmit={submit}>
                     <div className="login-field">
-                      <label htmlFor="auth-email">Email</label>
+                      <label htmlFor="auth-email">{tx("Email")}</label>
                       <div className="login-input-wrap">
                         <Mail aria-hidden="true" />
                         <input
                           id="auth-email"
                           name="email"
+                          dir="ltr"
                           type="email"
                           autoComplete="username"
                           autoCapitalize="none"
@@ -213,17 +222,17 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                     </div>
                     <div className="login-field">
                       <div className="login-field-heading">
-                        <label htmlFor="auth-password">Password</label>
+                        <label htmlFor="auth-password">{tx("Password")}</label>
                         <button
                           type="button"
                           onClick={() => void requestReset()}
                           disabled={pending || sendingReset || cooldown > 0}
                         >
                           {sendingReset
-                            ? "Sending..."
+                            ? tx("Sending...")
                             : cooldown > 0
-                              ? `Resend in ${cooldown}s`
-                              : "Forgot password?"}
+                              ? tx("Resend in {0}s", cooldown)
+                              : tx("Forgot password?")}
                         </button>
                       </div>
                       <div className="login-input-wrap">
@@ -233,7 +242,7 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                           name="password"
                           type={showPassword ? "text" : "password"}
                           autoComplete="current-password"
-                          placeholder="Enter your password"
+                          placeholder={tx("Enter your password")}
                           value={password}
                           onChange={(event) => setPassword(event.target.value)}
                           required
@@ -242,7 +251,7 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                         <button
                           type="button"
                           className="login-password-toggle"
-                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          aria-label={showPassword ? tx("Hide password") : tx("Show password")}
                           aria-pressed={showPassword}
                           onClick={() => setShowPassword(!showPassword)}
                         >
@@ -263,11 +272,11 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                           onChange={(event) => setRemember(event.target.checked)}
                           disabled={pending}
                         />
-                        Remember me on this device
+                        {tx("Remember me on this device")}
                       </label>
                     ) : (
                       <p className="login-session-note">
-                        Your employee session stays signed in in this browser tab.
+                        {tx("Your employee session stays signed in in this browser tab.")}
                       </p>
                     )}
                     {error && submittedRole === role && (
@@ -284,22 +293,24 @@ export default function WorkspaceLogin({ role: initialRole, pending, error, onSu
                       {pending && (
                         <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />
                       )}
-                      {pending ? "Signing in..." : "Sign in"}
+                      {pending ? tx("Signing in...") : tx("Sign in")}
                     </StarButton>
                   </form>
                 </div>
                 <div className="login-download">
                   <a href="/download">
                     <Monitor aria-hidden="true" />
-                    Download Khaliduo for Windows
+                    {tx("Download Khaliduo for Windows")}
                   </a>
                 </div>
               </div>
             </div>
-            <p className="login-caption">Khaliduo by Kent Consultancy</p>
+            <p className="login-caption">{tx("Khaliduo by Kent Consultancy")}</p>
           </div>
         </main>
-        <footer className="login-footer">SECURED WORKSPACE · {new Date().getFullYear()}</footer>
+        <footer className="login-footer">
+          {tx("SECURED WORKSPACE ·")} {new Date().getFullYear()}
+        </footer>
       </div>
     </MotionPage>
   );

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/admin/card";
@@ -43,6 +44,7 @@ import {
 } from "../../model/exit-rule";
 
 export function MarkingPage() {
+  const tx = useAdminText();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   // Spec 021: "Force-submitted" narrows the queue (submit_reason=forced).
@@ -55,8 +57,10 @@ export function MarkingPage() {
   const [runs, setRuns] = useState<Record<string, string[]>>({});
   return (
     <AssessmentsPage
-      title="Marking and release"
-      description="Written answers wait here for a person's mark. On tests a person marks entirely, every answer waits here. On tests marked by AI, only answers the AI could not mark come here. Saving the marks releases the result to the employee."
+      title={tx("Marking and release")}
+      description={tx(
+        "Written answers wait here for a person's mark. On tests a person marks entirely, every answer waits here. On tests marked by AI, only answers the AI could not mark come here. Saving the marks releases the result to the employee.",
+      )}
     >
       {summaryText ? (
         <p className="asm-ai-summary" role="status">
@@ -73,10 +77,10 @@ export function MarkingPage() {
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <SelectFilter
           id="asm-marking-reason"
-          label="Submission"
+          label={tx("Submission")}
           value={reason}
           allLabel="Any submission"
-          options={[{ value: FORCED_FILTER, label: "Force-submitted" }]}
+          options={[{ value: FORCED_FILTER, label: tx("Force-submitted") }]}
           onChange={(value) => {
             setReason(parseSubmitReasonFilter(value));
             setPage(1);
@@ -84,16 +88,16 @@ export function MarkingPage() {
           }}
         />
       </div>
-      <QueryState query={queue} subject="the marking queue">
+      <QueryState query={queue} subject={tx("the marking queue")}>
         {(result) => {
           if (result.data.length === 0)
             return reason ? (
-              <Empty title="No force-submitted attempts to mark">
-                Choose “Any submission” to see every attempt waiting for marks.
+              <Empty title={tx("No force-submitted attempts to mark")}>
+                {tx("Choose “Any submission” to see every attempt waiting for marks.")}
               </Empty>
             ) : (
-              <Empty title="Nothing to mark">
-                Attempts with written answers appear here after they are submitted.
+              <Empty title={tx("Nothing to mark")}>
+                {tx("Attempts with written answers appear here after they are submitted.")}
               </Empty>
             );
           const current =
@@ -101,7 +105,7 @@ export function MarkingPage() {
           return (
             <div className="grid gap-4 lg:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]">
               <Card className="p-2">
-                <nav aria-label="Attempts to mark" className="asm-item-list">
+                <nav aria-label={tx("Attempts to mark")} className="asm-item-list">
                   {result.data.map((entry) => (
                     <button
                       key={entry.attempt_id}
@@ -112,7 +116,8 @@ export function MarkingPage() {
                     >
                       <span className="font-medium">{entry.employee.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {entry.exam.code}, submitted {formatWhen(entry.submitted_at)}
+                        {entry.exam.code}
+                        {tx(", submitted")} {tx.time(formatWhen(entry.submitted_at))}
                       </span>
                       {isForced(entry) ? (
                         <span>
@@ -150,6 +155,7 @@ function MarkForm({
   lastRun: string[];
   onRun: (lines: string[]) => void;
 }) {
+  const tx = useAdminText();
   const submit = useSubmitMarks();
   useMarkingOpened(entry.attempt_id);
   const [marks, setMarks] = useState<Record<string, { mark: string; feedback: string }>>({});
@@ -185,9 +191,12 @@ function MarkForm({
       {
         onSuccess: (result) => {
           toast.success(
-            `Released to ${entry.employee.name}: ${formatScore(result.score_total)} out of 10${
-              result.passed === null ? "" : result.passed ? ", passed" : ", not yet"
-            }.`,
+            tx(
+              "Released to {0}: {1} out of 10{2}.",
+              entry.employee.name,
+              formatScore(result.score_total),
+              result.passed === null ? "" : result.passed ? ", passed" : ", not yet",
+            ),
           );
           setConfirming(false);
           done();
@@ -201,12 +210,13 @@ function MarkForm({
         {entry.employee.name}: {entry.exam.title} ({entry.exam.code})
       </h2>
       <p className="text-sm text-muted-foreground">
-        Submitted {formatWhen(entry.submitted_at)} <ForcedChip row={entry} />
+        {tx("Submitted")} {tx.time(formatWhen(entry.submitted_at))} <ForcedChip row={entry} />
       </p>
       {entry.marking === "ai" && entry.ai_marked > 0 ? (
         <p className="mt-1 text-sm text-muted-foreground">
-          AI marked {entry.ai_marked} other written {entry.ai_marked === 1 ? "answer" : "answers"}{" "}
-          on this attempt. You can change an AI mark from the answer sheet after release.
+          {tx("AI marked")} {entry.ai_marked} {tx("other written")}{" "}
+          {entry.ai_marked === 1 ? tx("answer") : tx("answers")}{" "}
+          {tx("on this attempt. You can change an AI mark from the answer sheet after release.")}
         </p>
       ) : null}
       {entry.can_mark_with_ai ? (
@@ -222,7 +232,7 @@ function MarkForm({
           labels={Object.fromEntries(
             entry.items.map((item, index) => [
               item.item_id,
-              { label: `Question ${index + 1}`, markMax: item.mark_max },
+              { label: tx("Question {0}", index + 1), markMax: item.mark_max },
             ]),
           )}
           onRun={onRun}
@@ -252,7 +262,7 @@ function MarkForm({
               </p>
               {item.weight > 1 ? (
                 <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                  Counts as {item.weight} questions
+                  {tx("Counts as")} {item.weight} {tx("questions")}
                 </span>
               ) : null}
             </div>
@@ -264,7 +274,7 @@ function MarkForm({
             {item.marking_guide ? (
               <details className="rounded-md border border-border px-3 py-2 text-sm">
                 <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                  Marking guide
+                  {tx("Marking guide")}
                 </summary>
                 <p
                   className="mt-2 whitespace-pre-wrap"
@@ -279,7 +289,9 @@ function MarkForm({
               dir={item.response ? textDirection(item.response, null) : undefined}
               lang={item.response ? langAttr(textDirection(item.response, null)) : undefined}
             >
-              {item.response || <span className="text-muted-foreground">No answer given.</span>}
+              {item.response || (
+                <span className="text-muted-foreground">{tx("No answer given.")}</span>
+              )}
             </blockquote>
             {item.can_suggest && item.response ? (
               <SuggestMark
@@ -294,7 +306,7 @@ function MarkForm({
             ) : null}
             <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
               <Field
-                label={`Mark (${item.mark_min} to ${item.mark_max})`}
+                label={tx("Mark ({0} to {1})", item.mark_min, item.mark_max)}
                 htmlFor={`mark-${item.item_id}`}
                 error={touched ? problems[item.item_id] : null}
               >
@@ -306,7 +318,7 @@ function MarkForm({
                 />
               </Field>
               <Field
-                label="Feedback on this answer (the employee sees it)"
+                label={tx("Feedback on this answer (the employee sees it)")}
                 htmlFor={`feedback-${item.item_id}`}
               >
                 <Textarea
@@ -321,7 +333,7 @@ function MarkForm({
         ))}
       </ol>
       <div className="mt-5 grid gap-3 border-t border-border pt-4">
-        <Field label="Overall feedback (the employee sees it)" htmlFor="overall-feedback">
+        <Field label={tx("Overall feedback (the employee sees it)")} htmlFor="overall-feedback">
           <Textarea
             id="overall-feedback"
             rows={3}
@@ -331,7 +343,7 @@ function MarkForm({
         </Field>
         {submit.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {errorMessage(submit.error, "Couldn't save the marks.")}
+            {errorMessage(submit.error, tx("Couldn't save the marks."))}
           </p>
         ) : null}
         <div className="flex justify-end">
@@ -341,7 +353,7 @@ function MarkForm({
               if (ready) setConfirming(true);
             }}
           >
-            Save marks and release
+            {tx("Save marks and release")}
           </Button>
         </div>
       </div>
@@ -349,21 +361,27 @@ function MarkForm({
         <Dialog open onOpenChange={(open) => (!open ? setConfirming(false) : undefined)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Release the result to {entry.employee.name}?</DialogTitle>
+              <DialogTitle>
+                {tx("Release the result to")} {entry.employee.name}?
+              </DialogTitle>
               <DialogDescription>
-                The score, section scores and your feedback become visible to the employee, and they
-                are notified.
+                {tx(
+                  "The score, section scores and your feedback become visible to the employee, and they are notified.",
+                )}
                 {entry.items.some((item) => item.suggestion)
-                  ? " Marks that AI suggested are recorded as checked by you, with whether you changed them."
+                  ? " " +
+                    tx(
+                      "Marks that AI suggested are recorded as checked by you, with whether you changed them.",
+                    )
                   : ""}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirming(false)}>
-                Keep marking
+                {tx("Keep marking")}
               </Button>
               <Button loading={submit.isPending} onClick={release}>
-                Release result
+                {tx("Release result")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -391,13 +409,14 @@ function SuggestMark({
   suggestion: MarkSuggestion | null;
   onUse: (mark: number) => void;
 }) {
+  const tx = useAdminText();
   const suggest = useSuggestMark();
   const shown = suggest.data ?? suggestion;
   if (!aiSetUp)
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-        Suggested marks are not set up. Mark this answer yourself.
+        {tx("Suggested marks are not set up. Mark this answer yourself.")}
       </p>
     );
   return (
@@ -406,30 +425,36 @@ function SuggestMark({
         <div className="grid gap-1" aria-live="polite">
           <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Suggested by AI
+            {tx("Suggested by AI")}
           </p>
           <p className="text-sm">
             <b>
-              {shown.mark} of {markMax}
+              {shown.mark} {tx("of")} {markMax}
             </b>
             <span className="text-muted-foreground">. {shown.reason}</span>
           </p>
           <p className="text-xs text-muted-foreground">
-            A suggestion only. You decide the mark; nothing is saved until you save the marks.
+            {tx(
+              "A suggestion only. You decide the mark; nothing is saved until you save the marks.",
+            )}
           </p>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
           {hasGuide
-            ? "AI can suggest a mark from the question, its marking guide and this answer. Nothing about the person is sent."
-            : "This question has no marking guide, so a suggestion can only judge the answer against the question."}
+            ? tx(
+                "AI can suggest a mark from the question, its marking guide and this answer. Nothing about the person is sent.",
+              )
+            : tx(
+                "This question has no marking guide, so a suggestion can only judge the answer against the question.",
+              )}
         </p>
       )}
       {suggest.isError ? (
         <p role="alert" className="text-xs text-destructive">
           {errorMessage(
             suggest.error,
-            "The suggestion could not be made. Mark this answer yourself.",
+            tx("The suggestion could not be made. Mark this answer yourself."),
           )}
         </p>
       ) : null}
@@ -440,11 +465,11 @@ function SuggestMark({
           loading={suggest.isPending}
           onClick={() => suggest.mutate({ attemptId, itemId })}
         >
-          {shown ? "Suggest again" : "Suggest a mark"}
+          {shown ? tx("Suggest again") : tx("Suggest a mark")}
         </Button>
         {shown ? (
           <Button size="sm" variant="outline" onClick={() => onUse(shown.mark)}>
-            Use {shown.mark} as my mark
+            {tx("Use")} {shown.mark} {tx("as my mark")}
           </Button>
         ) : null}
       </div>

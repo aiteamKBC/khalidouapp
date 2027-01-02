@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ import { cairoToday } from "@/lib/company-date";
 export const Route = createFileRoute("/_app/deductions")({ component: DeductionsPage });
 
 function DeductionsPage() {
+  const tx = useAdminText();
   const { user, can } = useAuth();
   const allowed = hasHrAuthority(user) && can(permissions.payrollView);
   const rules = useQuery({
@@ -26,20 +28,23 @@ function DeductionsPage() {
     queryFn: ({ signal }) => getDeductionPolicies(signal),
     enabled: allowed,
   });
-  if (!allowed) return <p role="alert">HR payroll access is required to view deductions.</p>;
+  if (!allowed)
+    return <p role="alert">{tx("HR payroll access is required to view deductions.")}</p>;
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Deductions"
-        description="Set lateness rules and follow the accumulated deductions for every employee."
+        title={tx("Deductions")}
+        description={tx(
+          "Set lateness rules and follow the accumulated deductions for every employee.",
+        )}
       />
       {rules.isPending ? (
-        <p role="status">Loading deduction rules…</p>
+        <p role="status">{tx("Loading deduction rules…")}</p>
       ) : rules.isError ? (
         <p role="alert">
-          Could not load rules.{" "}
+          {tx("Could not load rules.")}{" "}
           <button className="underline" onClick={() => void rules.refetch()}>
-            Retry
+            {tx("Retry")}
           </button>
         </p>
       ) : (
@@ -63,6 +68,7 @@ function PolicyEditor({
   policies: DeductionPolicy[];
   canManage: boolean;
 }) {
+  const tx = useAdminText();
   const today = cairoToday();
   const current = policies.find((p) => p.starts_on <= today);
   const [startsOn, setStartsOn] = useState(today);
@@ -76,7 +82,7 @@ function PolicyEditor({
   const save = useMutation({
     mutationFn: () => saveDeductionPolicy({ starts_on: startsOn, enabled, brackets }),
     onSuccess: () => {
-      toast.success("Deduction rules saved. Matching lateness is applied automatically.");
+      toast.success(tx("Deduction rules saved. Matching lateness is applied automatically."));
       void client.invalidateQueries({ queryKey: ["deductions"] });
       void client.invalidateQueries({ queryKey: ["payroll"] });
     },
@@ -91,12 +97,16 @@ function PolicyEditor({
   return (
     <section className="admin-card space-y-5 p-5">
       <div>
-        <h2 className="text-lg font-semibold">Lateness rules</h2>
+        <h2 className="text-lg font-semibold">{tx("Lateness rules")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {current
-            ? `Current policy: ${current.enabled ? "automatic deductions enabled" : "disabled"}, effective ${current.starts_on}.`
-            : "Automatic deductions have not been enabled yet."}{" "}
-          Example: 30 minutes → 0.5 day; 60 minutes → 1 day.
+            ? tx(
+                "Current policy: {0}, effective {1}.",
+                current.enabled ? "automatic deductions enabled" : "disabled",
+                current.starts_on,
+              )
+            : tx("Automatic deductions have not been enabled yet.")}{" "}
+          {tx("Example: 30 minutes → 0.5 day; 60 minutes → 1 day.")}
         </p>
       </div>
       <form onSubmit={submit} className="space-y-4">
@@ -108,13 +118,13 @@ function PolicyEditor({
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
               />
-              Apply deductions automatically
+              {tx("Apply deductions automatically")}
             </label>
             <label className="flex items-center gap-2 text-sm">
-              Effective from
+              {tx("Effective from")}
               <input
                 required
-                aria-label="Policy effective date"
+                aria-label={tx("Policy effective date")}
                 type="date"
                 min={today}
                 value={startsOn}
@@ -126,7 +136,7 @@ function PolicyEditor({
           {brackets.map((b, i) => (
             <div key={i} className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
               <label className="grid gap-1 text-sm">
-                Late at least (minutes)
+                {tx("Late at least (minutes)")}
                 <input
                   required
                   type="number"
@@ -139,7 +149,7 @@ function PolicyEditor({
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                Deduct (days)
+                {tx("Deduct (days)")}
                 <input
                   required
                   type="number"
@@ -152,7 +162,7 @@ function PolicyEditor({
                 />
               </label>
               <label className="grid flex-1 gap-1 text-sm">
-                Reason
+                {tx("Reason")}
                 <input
                   maxLength={255}
                   className="min-w-40 rounded-md border bg-transparent p-2"
@@ -163,7 +173,7 @@ function PolicyEditor({
               <Button
                 type="button"
                 variant="outline"
-                aria-label={`Remove bracket ${i + 1}`}
+                aria-label={tx("Remove bracket {0}", i + 1)}
                 onClick={() => setBrackets(brackets.filter((_, index) => index !== i))}
               >
                 <Trash2 size={16} />
@@ -187,37 +197,38 @@ function PolicyEditor({
               }
             >
               <Plus size={16} />
-              Add bracket
+              {tx("Add bracket")}
             </Button>
             <Button type="submit" disabled={enabled && !brackets.length}>
-              {save.isPending ? "Saving…" : "Save rules"}
+              {save.isPending ? tx("Saving…") : tx("Save rules")}
             </Button>
           </div>
         </fieldset>
       </form>
       <p className="text-sm text-muted-foreground">
-        The highest matching bracket applies once each day. Thresholds use total lateness, with the
-        attendance grace allowance respected. New rules start today or later and preserve previous
-        days. Half a day is 0.5; one day is 1. Existing manual payroll deductions are additional.
+        {tx(
+          "The highest matching bracket applies once each day. Thresholds use total lateness, with the attendance grace allowance respected. New rules start today or later and preserve previous days. Half a day is 0.5; one day is 1. Existing manual payroll deductions are additional.",
+        )}
       </p>
       {policies.length > 0 && (
         <details>
           <summary className="cursor-pointer text-sm font-medium">
-            Policy history & scheduled rules ({policies.length})
+            {tx("Policy history & scheduled rules (")}
+            {policies.length})
           </summary>
           <ul className="mt-3 space-y-2 text-sm">
             {policies.map((p) => (
               <li key={p.id} className="rounded border p-3">
                 <strong>
                   {p.starts_on}
-                  {p.starts_on > today ? " (scheduled)" : ""}
+                  {p.starts_on > today ? " " + tx("(scheduled)") : ""}
                 </strong>{" "}
                 ·{" "}
                 {p.enabled
                   ? p.brackets
-                      .map((b) => `≥ ${b.after_minutes} min → ${b.deduct_days} day`)
-                      .join("; ")
-                  : "Disabled"}
+                      .map((b) => tx("≥ {0} min → {1} day", b.after_minutes, b.deduct_days))
+                      .join(tx.rtl ? "، " : "; ")
+                  : tx("Disabled")}
               </li>
             ))}
           </ul>

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
@@ -13,9 +14,12 @@ export const Route = createFileRoute("/_app/assessments/bank/$instrumentId")({
 });
 
 function TestEditorRoute() {
+  const tx = useAdminText();
   const { instrumentId } = Route.useParams();
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading the editor…</p>}>
+    <Suspense
+      fallback={<p className="p-6 text-sm text-muted-foreground">{tx("Loading the editor…")}</p>}
+    >
       <TestEditorPage key={instrumentId} instrumentId={instrumentId} />
     </Suspense>
   );

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useMemo, useState } from "react";
 import { CalendarClock, Check, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -61,6 +62,7 @@ import { useCompanyTimeZone, useCompanyZone } from "../../queries/own-device";
 const WINDOW_EDITABLE = new Set(["pending_leader", "pending_hr", "approved"]);
 
 export function RequestsPage() {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const stages = requestStages(access);
   const [stage, setStage] = useState<RequestStage>(stages[0]?.stage ?? "leader");
@@ -85,16 +87,20 @@ export function RequestsPage() {
 
   return (
     <AssessmentsPage
-      title="Exam requests"
+      title={tx("Exam requests")}
       description={
         access?.is_hr
-          ? "Employees ask for an exam; their team leader approves first, then HR. You can also assign an exam directly."
-          : "Your team members' exam requests. Approve to send them to HR, or decline with a reason they will see."
+          ? tx(
+              "Employees ask for an exam; their team leader approves first, then HR. You can also assign an exam directly.",
+            )
+          : tx(
+              "Your team members' exam requests. Approve to send them to HR, or decline with a reason they will see.",
+            )
       }
       actions={
         canAssign ? (
           <Button onClick={() => setAssigning(true)}>
-            <UserPlus className="h-4 w-4" /> Assign an exam
+            <UserPlus className="h-4 w-4" /> {tx("Assign an exam")}
           </Button>
         ) : null
       }
@@ -110,7 +116,7 @@ export function RequestsPage() {
           <TabsList>
             {stages.map((option) => (
               <TabsTrigger key={option.stage} value={option.stage}>
-                {option.label}
+                {tx.label(option.label)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -124,11 +130,11 @@ export function RequestsPage() {
                 setPage(1);
               }}
             >
-              <SelectTrigger aria-label="Team">
-                <SelectValue placeholder="Team" />
+              <SelectTrigger aria-label={tx("Team")}>
+                <SelectValue placeholder={tx("Team")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All teams</SelectItem>
+                <SelectItem value="all">{tx("All teams")}</SelectItem>
                 {teams.data?.map((team) => (
                   <SelectItem key={team.id} value={team.id}>
                     {team.name}
@@ -141,16 +147,16 @@ export function RequestsPage() {
       </div>
 
       <Card className="p-0">
-        <QueryState query={requests} subject="exam requests">
+        <QueryState query={requests} subject={tx("exam requests")}>
           {(result) => {
             const rows = inStage(result.data, stage);
             if (rows.length === 0)
               return (
                 <div className="p-4">
-                  <Empty title="Nothing here">
+                  <Empty title={tx("Nothing here")}>
                     {stage === stages[0]?.stage
-                      ? "No requests are waiting for a decision."
-                      : "No requests in this list."}
+                      ? tx("No requests are waiting for a decision.")
+                      : tx("No requests in this list.")}
                   </Empty>
                 </div>
               );
@@ -159,12 +165,12 @@ export function RequestsPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Employee</TableHead>
-                      <TableHead>Exam</TableHead>
-                      <TableHead>Requested</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Decisions</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead>{tx("Employee")}</TableHead>
+                      <TableHead>{tx("Exam")}</TableHead>
+                      <TableHead>{tx("Requested")}</TableHead>
+                      <TableHead>{tx("Status")}</TableHead>
+                      <TableHead>{tx("Decisions")}</TableHead>
+                      <TableHead className="text-right">{tx("Actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -175,7 +181,7 @@ export function RequestsPage() {
                           <TableCell>
                             <div className="font-medium">{request.employee.name}</div>
                             <div className="text-xs text-muted-foreground">
-                              {request.team?.name ?? "No team"}
+                              {request.team?.name ?? tx("No team")}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -188,17 +194,17 @@ export function RequestsPage() {
                             ) : null}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-sm">
-                            {formatWhen(request.created_at)}
+                            {tx.time(formatWhen(request.created_at))}
                             <div className="text-xs text-muted-foreground">
                               {request.origin === "hr_assign"
-                                ? "Assigned by HR"
-                                : "By the employee"}
+                                ? tx("Assigned by HR")
+                                : tx("By the employee")}
                             </div>
                           </TableCell>
                           <TableCell>
                             <Badge
                               status={STATUS_TONE[request.status]}
-                              label={STATUS_LABEL[request.status]}
+                              label={tx.label(STATUS_LABEL[request.status])}
                             />
                             {request.decline_reason ? (
                               <div className="mt-1 max-w-xs text-xs text-muted-foreground">
@@ -208,9 +214,15 @@ export function RequestsPage() {
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
                             {request.leader?.decided_at ? (
-                              <div>Leader: {request.leader.name}</div>
+                              <div>
+                                {tx("Leader:")} {request.leader.name}
+                              </div>
                             ) : null}
-                            {request.hr?.decided_at ? <div>HR: {request.hr.name}</div> : null}
+                            {request.hr?.decided_at ? (
+                              <div>
+                                {tx("HR:")} {request.hr.name}
+                              </div>
+                            ) : null}
                             {!request.leader?.decided_at && !request.hr?.decided_at ? "—" : null}
                           </TableCell>
                           <TableCell className="text-right">
@@ -221,10 +233,11 @@ export function RequestsPage() {
                                 className="me-2"
                                 onClick={() => setTiming(request)}
                               >
-                                <CalendarClock className="h-4 w-4" aria-hidden="true" /> Times
+                                <CalendarClock className="h-4 w-4" aria-hidden="true" />{" "}
+                                {tx("Times")}
                                 <span className="sr-only">
                                   {" "}
-                                  for {request.employee.name}, {request.exam.title}
+                                  {tx("for")} {request.employee.name}, {request.exam.title}
                                 </span>
                               </Button>
                             ) : null}
@@ -234,14 +247,14 @@ export function RequestsPage() {
                                   size="sm"
                                   onClick={() => setDeciding({ request, role, approve: true })}
                                 >
-                                  <Check className="h-4 w-4" /> Approve
+                                  <Check className="h-4 w-4" /> {tx("Approve")}
                                 </Button>
                                 <Button
                                   size="sm"
                                   variant="outline"
                                   onClick={() => setDeciding({ request, role, approve: false })}
                                 >
-                                  <X className="h-4 w-4" /> Decline
+                                  <X className="h-4 w-4" /> {tx("Decline")}
                                 </Button>
                               </div>
                             ) : null}
@@ -278,6 +291,7 @@ function DecisionDialog({
   approve: boolean;
   close: () => void;
 }) {
+  const tx = useAdminText();
   const decide = useDecideRequest();
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
@@ -296,9 +310,9 @@ function DecisionDialog({
           toast.success(
             approve
               ? role === "leader"
-                ? "Approved. The request is now with HR."
-                : "Approved. You can reveal the code from Codes & sessions."
-              : "Declined. The employee will see your reason.",
+                ? tx("Approved. The request is now with HR.")
+                : tx("Approved. You can reveal the code from Codes & sessions.")
+              : tx("Declined. The employee will see your reason."),
           );
           close();
         },
@@ -309,13 +323,13 @@ function DecisionDialog({
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{approve ? "Approve request" : "Decline request"}</DialogTitle>
+          <DialogTitle>{approve ? tx("Approve request") : tx("Decline request")}</DialogTitle>
           <DialogDescription>
             {request.employee.name}: {examLabel(request.exam)}
           </DialogDescription>
         </DialogHeader>
         <Field
-          label={approve ? "Note (optional)" : "Reason the employee will see"}
+          label={approve ? tx("Note (optional)") : tx("Reason the employee will see")}
           htmlFor="decision-reason"
           error={touched ? problem : null}
         >
@@ -324,27 +338,27 @@ function DecisionDialog({
             value={reason}
             rows={4}
             onChange={(event) => setReason(event.target.value)}
-            placeholder={approve ? "" : "For example: finish the level 1 practice set first."}
+            placeholder={approve ? "" : tx("For example: finish the level 1 practice set first.")}
           />
         </Field>
         {decide.isError ? (
           <p role="alert" className="text-sm text-destructive">
             {errorCode(decide.error) === "HCI_REVISION_CONFLICT" ||
             errorCode(decide.error) === "ASSESSMENT_REQUEST_STAGE"
-              ? "Someone else changed this request. Close this window; the list will refresh."
-              : errorMessage(decide.error, "Couldn't save the decision.")}
+              ? tx("Someone else changed this request. Close this window; the list will refresh.")
+              : errorMessage(decide.error, tx("Couldn't save the decision."))}
           </p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             variant={approve ? "default" : "destructive"}
             loading={decide.isPending}
             onClick={submit}
           >
-            {approve ? "Approve" : "Decline"}
+            {approve ? tx("Approve") : tx("Decline")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -353,6 +367,7 @@ function DecisionDialog({
 }
 
 function AssignDialog({ close }: { close: () => void }) {
+  const tx = useAdminText();
   const [search, setSearch] = useState("");
   const [examId, setExamId] = useState("");
   const [teamId, setTeamId] = useState("all");
@@ -388,7 +403,11 @@ function AssignDialog({ close }: { close: () => void }) {
       {
         onSuccess: (rows) => {
           toast.success(
-            `Assigned to ${rows.length} ${rows.length === 1 ? "employee" : "employees"}. Reveal each person's code from Codes & sessions.`,
+            tx(
+              "Assigned to {0} {1}. Reveal each person's code from Codes & sessions.",
+              rows.length,
+              rows.length === 1 ? "employee" : "employees",
+            ),
           );
           close();
         },
@@ -399,31 +418,35 @@ function AssignDialog({ close }: { close: () => void }) {
     <Dialog open onOpenChange={(open) => (!open ? close() : undefined)}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Assign an exam</DialogTitle>
+          <DialogTitle>{tx("Assign an exam")}</DialogTitle>
           <DialogDescription>
-            Creates approved requests straight away. Nobody can be assigned a test they wrote.
+            {tx(
+              "Creates approved requests straight away. Nobody can be assigned a test they wrote.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <Field label="Exam" htmlFor="assign-search">
+          <Field label={tx("Exam")} htmlFor="assign-search">
             <Input
               id="assign-search"
-              placeholder="Search published exams by title or code"
+              placeholder={tx("Search published exams by title or code")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
             <div className="max-h-40 overflow-auto rounded-md border border-border">
               {exams.isPending ? (
-                <p className="p-3 text-sm text-muted-foreground">Loading exams…</p>
+                <p className="p-3 text-sm text-muted-foreground">{tx("Loading exams…")}</p>
               ) : exams.isError ? (
                 <p className="p-3 text-sm text-destructive">
-                  Couldn't load exams.{" "}
+                  {tx("Couldn't load exams.")}{" "}
                   <button type="button" className="underline" onClick={() => void exams.refetch()}>
-                    Try again
+                    {tx("Try again")}
                   </button>
                 </p>
               ) : examRows.length === 0 ? (
-                <p className="p-3 text-sm text-muted-foreground">No published exams match.</p>
+                <p className="p-3 text-sm text-muted-foreground">
+                  {tx("No published exams match.")}
+                </p>
               ) : (
                 examRows.map((row) => (
                   <label
@@ -442,21 +465,21 @@ function AssignDialog({ close }: { close: () => void }) {
               )}
             </div>
           </Field>
-          <Field label={`Employees (${selected.length} selected)`} htmlFor="assign-who">
+          <Field label={tx("Employees ({0} selected)", selected.length)} htmlFor="assign-who">
             <div className="flex gap-2">
               <Input
                 id="assign-who"
-                placeholder="Filter by name"
+                placeholder={tx("Filter by name")}
                 value={who}
                 onChange={(event) => setWho(event.target.value)}
               />
               <div className="w-48 shrink-0">
                 <Select value={teamId} onValueChange={setTeamId}>
-                  <SelectTrigger aria-label="Team">
+                  <SelectTrigger aria-label={tx("Team")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All teams</SelectItem>
+                    <SelectItem value="all">{tx("All teams")}</SelectItem>
                     {teams.data?.map((team) => (
                       <SelectItem key={team.id} value={team.id}>
                         {team.name}
@@ -468,16 +491,16 @@ function AssignDialog({ close }: { close: () => void }) {
             </div>
             <div className="max-h-52 overflow-auto rounded-md border border-border">
               {employees.isPending ? (
-                <p className="p-3 text-sm text-muted-foreground">Loading employees…</p>
+                <p className="p-3 text-sm text-muted-foreground">{tx("Loading employees…")}</p>
               ) : employees.isError ? (
                 <p className="p-3 text-sm text-destructive">
-                  Couldn't load employees.{" "}
+                  {tx("Couldn't load employees.")}{" "}
                   <button
                     type="button"
                     className="underline"
                     onClick={() => void employees.refetch()}
                   >
-                    Try again
+                    {tx("Try again")}
                   </button>
                 </p>
               ) : (
@@ -515,7 +538,7 @@ function AssignDialog({ close }: { close: () => void }) {
             >
               {errorText(
                 errorCode(assign.error),
-                errorMessage(assign.error, "Couldn't assign the exam."),
+                errorMessage(assign.error, tx("Couldn't assign the exam.")),
               )}
               {errorCode(assign.error) && errorText(errorCode(assign.error), "") ? (
                 <span className="mt-1 block text-xs text-muted-foreground">
@@ -527,14 +550,14 @@ function AssignDialog({ close }: { close: () => void }) {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             disabled={!examId || selected.length === 0 || timing.problems.length > 0}
             loading={assign.isPending}
             onClick={submit}
           >
-            Assign to {selected.length || "…"}
+            {tx("Assign to")} {selected.length || "…"}
           </Button>
         </DialogFooter>
       </DialogContent>

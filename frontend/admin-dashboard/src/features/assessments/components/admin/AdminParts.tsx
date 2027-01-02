@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -20,23 +21,16 @@ export function AssessmentsPage({
   title,
   description,
   actions,
-  translated = false,
   children,
 }: {
   section?: AdminSectionKey;
   title: string;
   description?: string;
   actions?: ReactNode;
-  /**
-   * Spec 019: the page shows its text in the admin's chosen language, so with
-   * Arabic it is laid out right to left. Untranslated pages stay English LTR.
-   * See i18n/admin.ts for how a page opts in.
-   */
-  translated?: boolean;
   children: ReactNode;
 }) {
   const { language } = useAdminLanguage();
-  const area = translated ? adminAreaProps(language) : adminAreaProps("en");
+  const area = adminAreaProps(language);
   return (
     <div className="studio-page" {...area}>
       <PageHeader title={title} description={description} actions={actions} />
@@ -56,10 +50,11 @@ export function QueryState<T>({
   subject: string;
   children: (data: T) => ReactNode;
 }) {
+  const tx = useAdminText();
   if (query.isPending)
     return (
       <p role="status" className="py-6 text-sm text-muted-foreground">
-        Loading {subject}…
+        {tx("Loading")} {subject}…
       </p>
     );
   if (query.isError && query.data === undefined)
@@ -85,6 +80,7 @@ export function ErrorNote({
   retry?: () => void;
   stale?: boolean;
 }) {
+  const tx = useAdminText();
   return (
     <div
       role="alert"
@@ -92,15 +88,15 @@ export function ErrorNote({
     >
       <p className="font-medium">
         {stale
-          ? `Couldn't refresh ${subject}. Showing the last loaded copy.`
-          : `Couldn't load ${subject}.`}
+          ? tx("Couldn't refresh {0}. Showing the last loaded copy.", subject)
+          : tx("Couldn't load {0}.", subject)}
       </p>
       <p className="mt-1 text-muted-foreground">
-        {errorMessage(error, "The server didn't answer.")}
+        {errorMessage(error, tx("The server didn't answer."))}
       </p>
       {retry ? (
         <Button variant="outline" size="sm" className="mt-3" onClick={retry}>
-          <RefreshCw className="h-4 w-4" /> Try again
+          <RefreshCw className="h-4 w-4" /> {tx("Try again")}
         </Button>
       ) : null}
     </div>
@@ -119,6 +115,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function Pager({ meta, onPage }: { meta: PageMeta; onPage: (page: number) => void }) {
+  const tx = useAdminText();
   const pages = Math.max(
     1,
     meta.total_pages || Math.ceil(meta.total / Math.max(1, meta.page_size)),
@@ -127,14 +124,14 @@ export function Pager({ meta, onPage }: { meta: PageMeta; onPage: (page: number)
   return (
     <div className="admin-pagination mt-3 flex items-center justify-between text-xs text-muted-foreground">
       <span>
-        Page {meta.page} of {pages} ({meta.total} in all)
+        {tx("Page")} {meta.page} {tx("of")} {pages} ({meta.total} {tx("in all)")}
       </span>
       <div className="admin-pagination-controls flex gap-1">
         <button
           type="button"
           disabled={meta.page <= 1}
           onClick={() => onPage(meta.page - 1)}
-          aria-label="Previous page"
+          aria-label={tx("Previous page")}
         >
           <ChevronLeft />
         </button>
@@ -142,7 +139,7 @@ export function Pager({ meta, onPage }: { meta: PageMeta; onPage: (page: number)
           type="button"
           disabled={meta.page >= pages}
           onClick={() => onPage(meta.page + 1)}
-          aria-label="Next page"
+          aria-label={tx("Next page")}
         >
           <ChevronRight />
         </button>
@@ -201,13 +198,14 @@ export function CodePlate({
   expiresAt: string;
   ttlMs: number;
 }) {
+  const tx = useAdminText();
   const now = useNow();
   const state = countdown(expiresAt, now, ttlMs);
   return (
     <div className="asm-code" data-expired={state.expired}>
       <div
         className="asm-code-digits"
-        aria-label={`Code ${spokenCode(code)}`}
+        aria-label={tx("Code {0}", spokenCode(code))}
         data-testid="one-time-code"
       >
         {codeGroups(code).map((group, index) => (
@@ -222,9 +220,9 @@ export function CodePlate({
           <div className="asm-timer-fill" style={{ width: `${state.fraction * 100}%` }} />
         </div>
         <div className="asm-timer-label">
-          <span>{state.expired ? "Expired" : "Time left"}</span>
+          <span>{state.expired ? tx("Expired") : tx("Time left")}</span>
           <span role="timer" aria-live={state.urgent ? "polite" : "off"}>
-            {state.label}
+            {tx.label(state.label)}
           </span>
         </div>
       </div>
@@ -234,6 +232,7 @@ export function CodePlate({
 
 /** Copies the code exactly as the server issued it (the exam page accepts it as is). */
 function CopyCode({ code, disabled }: { code: string; disabled: boolean }) {
+  const tx = useAdminText();
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   useEffect(() => {
     if (!copied) return;
@@ -258,10 +257,10 @@ function CopyCode({ code, disabled }: { code: string; disabled: boolean }) {
         onClick={() => void copy()}
       >
         {copied === "yes" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-        {copied === "yes" ? "Copied" : "Copy code"}
+        {copied === "yes" ? tx("Copied") : tx("Copy code")}
       </Button>
       <span className="asm-code-copy-note" aria-live="polite">
-        {copied === "failed" ? "Couldn't copy. Select the code and copy it by hand." : ""}
+        {copied === "failed" ? tx("Couldn't copy. Select the code and copy it by hand.") : ""}
       </span>
     </div>
   );

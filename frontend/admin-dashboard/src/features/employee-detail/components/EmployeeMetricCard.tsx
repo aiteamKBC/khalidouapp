@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { Camera, Star, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
 import { formatDurationSeconds } from "@/lib/format";
@@ -21,6 +22,7 @@ export function EmployeeMetricCard({
   screenshots?: number;
   loading: boolean;
 }) {
+  const tx = useAdminText();
   const available =
     totalSeconds !== undefined && activeSeconds !== undefined && idleSeconds !== undefined;
   const totalForBar = (activeSeconds ?? 0) + (idleSeconds ?? 0);
@@ -29,13 +31,13 @@ export function EmployeeMetricCard({
   const idlePercent = totalForBar > 0 ? Math.max(0, 100 - activePercent) : 0;
 
   return (
-    <Card className="overflow-hidden" role="group" aria-label={`${title} time summary`}>
+    <Card className="overflow-hidden" role="group" aria-label={tx("{0} time summary", title)}>
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm text-muted-foreground">{title}</p>
             <CardTitle className="text-3xl">
-              {available ? formatDurationSeconds(totalSeconds) : "—"}
+              {available ? tx.time(formatDurationSeconds(totalSeconds)) : "—"}
             </CardTitle>
           </div>
           <Icon className="h-7 w-7 text-primary" />
@@ -44,14 +46,14 @@ export function EmployeeMetricCard({
       <CardContent className="space-y-3">
         {!available ? (
           <p role="status" className="text-sm text-muted-foreground">
-            {loading ? "Loading recorded time..." : "Recorded time unavailable"}
+            {loading ? tx("Loading recorded time...") : tx("Recorded time unavailable")}
           </p>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <span className="inline-flex items-center gap-1.5">
                 <Star className="h-4 w-4" />
-                {(points ?? 0).toFixed(2)} points
+                {(points ?? 0).toFixed(2)} {tx("points")}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Camera className="h-4 w-4" />
@@ -63,17 +65,17 @@ export function EmployeeMetricCard({
             </div>
             <div className="space-y-1 text-sm text-muted-foreground">
               <MetricLegend
-                label="Worked (counted)"
-                value={formatDurationSeconds(activeSeconds ?? 0)}
+                label={tx("Worked (counted)")}
+                value={tx.time(formatDurationSeconds(activeSeconds ?? 0))}
                 color="bg-success"
               />
               <MetricLegend
-                label="Idle (not counted)"
-                value={formatDurationSeconds(idleSeconds ?? 0)}
+                label={tx("Idle (not counted)")}
+                value={tx.time(formatDurationSeconds(idleSeconds ?? 0))}
                 color="bg-slate-400"
               />
               <MetricLegend
-                label="Remaining idle share"
+                label={tx("Remaining idle share")}
                 value={`${idlePercent}%`}
                 color="bg-warning"
               />

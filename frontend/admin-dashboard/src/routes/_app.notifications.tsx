@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, Inbox } from "lucide-react";
@@ -15,6 +16,7 @@ import { noticeWords } from "@/features/auction-houses/model/notices";
 export const Route = createFileRoute("/_app/notifications")({ component: NotificationsPage });
 
 function NotificationsPage() {
+  const tx = useAdminText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { scopedTeamIds } = useAuth();
@@ -64,11 +66,13 @@ function NotificationsPage() {
   return (
     <div className="studio-page-medium space-y-6">
       <PageHeader
-        title="Notifications"
-        description="News from auction houses, employee profiles and job descriptions in one place."
+        title={tx("Notifications")}
+        description={tx(
+          "News from auction houses, employee profiles and job descriptions in one place.",
+        )}
         actions={
           <Button variant="outline" disabled={!unread} onClick={() => readAll.mutate()}>
-            <CheckCheck className="mr-2 h-4 w-4" /> Mark all read
+            <CheckCheck className="mr-2 h-4 w-4" /> {tx("Mark all read")}
           </Button>
         }
       />
@@ -76,15 +80,15 @@ function NotificationsPage() {
         <MetricTile
           icon={Inbox}
           value={notices.length}
-          label="All notifications"
-          hint="Your activity inbox"
+          label={tx("All notifications")}
+          hint={tx("Your activity inbox")}
           tone="violet"
         />
         <MetricTile
           icon={Bell}
           value={unread}
-          label="Unread"
-          hint="Waiting for your attention"
+          label={tx("Unread")}
+          hint={tx("Waiting for your attention")}
           tone="pink"
         />
       </div>
@@ -112,7 +116,7 @@ function NotificationsPage() {
                       {words.title}
                     </p>
                     <time className="shrink-0 text-xs text-muted-foreground">
-                      {formatDateTime(item.createdAt)}
+                      {tx.time(formatDateTime(item.createdAt))}
                     </time>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground" lang={words.lang} dir="auto">
@@ -125,7 +129,7 @@ function NotificationsPage() {
         })}
         {!notifications.isLoading && !notices.length && (
           <Card className="p-10 text-center text-sm text-muted-foreground">
-            No notifications yet.
+            {tx("No notifications yet.")}
           </Card>
         )}
       </div>

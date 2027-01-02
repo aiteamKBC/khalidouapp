@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AppWindow, ChevronLeft, ChevronRight, Clock3, Globe2, History } from "lucide-react";
@@ -32,6 +33,7 @@ export function ApplicationHistoryPanel({
   enabled?: boolean;
   queryScopeKey?: string;
 }) {
+  const tx = useAdminText();
   const [page, setPage] = useState(1);
   const policy = monitoringDetailPolicy(day);
 
@@ -61,19 +63,22 @@ export function ApplicationHistoryPanel({
         <CardContent className="flex flex-wrap items-end justify-between gap-4 p-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold">Application & website history</p>
+              <p className="font-semibold">{tx("Application & website history")}</p>
               {history.isFetching && data && (
-                <span className="text-xs font-semibold text-muted-foreground">Refreshing...</span>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {tx("Refreshing...")}
+                </span>
               )}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Records application names and website domains only. Full URLs, page titles, and typed
-              content are not collected.
+              {tx(
+                "Records application names and website domains only. Full URLs, page titles, and typed content are not collected.",
+              )}
             </p>
           </div>
           {showDayPicker && (
             <div className="w-full space-y-1 sm:w-48">
-              <Label htmlFor={`application-history-day-${employeeId}`}>Day</Label>
+              <Label htmlFor={`application-history-day-${employeeId}`}>{tx("Day")}</Label>
               <DateInput
                 id={`application-history-day-${employeeId}`}
                 value={day}
@@ -89,9 +94,9 @@ export function ApplicationHistoryPanel({
       {history.isError && !data && (
         <EmptyState
           icon={History}
-          title="History couldn't be loaded"
-          description="Check the connection and try this day again."
-          action={<Button onClick={() => history.refetch()}>Retry</Button>}
+          title={tx("History couldn't be loaded")}
+          description={tx("Check the connection and try this day again.")}
+          action={<Button onClick={() => history.refetch()}>{tx("Retry")}</Button>}
         />
       )}
 
@@ -100,21 +105,21 @@ export function ApplicationHistoryPanel({
           <div className="grid gap-3 sm:grid-cols-3">
             <HistoryMetric
               icon={Clock3}
-              label="Recorded usage"
+              label={tx("Recorded usage")}
               value={formatDuration(data.totalSeconds)}
             />
             <HistoryMetric
               icon={AppWindow}
-              label="Applications"
+              label={tx("Applications")}
               value={String(data.applicationCount)}
             />
-            <HistoryMetric icon={Globe2} label="Websites" value={String(data.websiteCount)} />
+            <HistoryMetric icon={Globe2} label={tx("Websites")} value={String(data.websiteCount)} />
           </div>
 
           {(data.applications.length > 0 || data.websites.length > 0) && (
             <div className="grid gap-4 lg:grid-cols-2">
               <UsageTotals
-                title="Top applications"
+                title={tx("Top applications")}
                 icon={AppWindow}
                 items={data.applications.map((item) => ({
                   label: item.name,
@@ -122,7 +127,7 @@ export function ApplicationHistoryPanel({
                 }))}
               />
               <UsageTotals
-                title="Top websites"
+                title={tx("Top websites")}
                 icon={Globe2}
                 items={data.websites.map((item) => ({
                   label: item.domain,
@@ -134,25 +139,29 @@ export function ApplicationHistoryPanel({
 
           <Card>
             <CardHeader>
-              <CardTitle>Timeline</CardTitle>
+              <CardTitle>{tx("Timeline")}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                {data.date} · Times shown in {data.timezone}
+                {data.date} {tx("· Times shown in")} {data.timezone}
               </p>
             </CardHeader>
             <CardContent>
               {history.isError && (
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 text-sm dark:bg-amber-950/20">
-                  <span>The last refresh failed. The previous results are still shown.</span>
+                  <span>
+                    {tx("The last refresh failed. The previous results are still shown.")}
+                  </span>
                   <Button variant="outline" size="sm" onClick={() => history.refetch()}>
-                    Retry
+                    {tx("Retry")}
                   </Button>
                 </div>
               )}
               {data.items.length === 0 ? (
                 <EmptyState
                   icon={History}
-                  title="No application history for this day"
-                  description="No application activity has reached the server for this day. Keep the updated Windows desktop app open while tracking; saved activity syncs automatically after the connection recovers."
+                  title={tx("No application history for this day")}
+                  description={tx(
+                    "No application activity has reached the server for this day. Keep the updated Windows desktop app open while tracking; saved activity syncs automatically after the connection recovers.",
+                  )}
                 />
               ) : (
                 <div className="divide-y">
@@ -181,11 +190,13 @@ export function ApplicationHistoryPanel({
                             <span className="truncate">{item.siteDomain}</span>
                           </span>
                         ) : (
-                          <span className="text-sm text-muted-foreground">Application usage</span>
+                          <span className="text-sm text-muted-foreground">
+                            {tx("Application usage")}
+                          </span>
                         )}
                       </div>
                       <time className="text-sm text-muted-foreground">
-                        {formatClock(item.startedAt, data.timezone)}
+                        {tx.time(formatClock(item.startedAt, data.timezone))}
                       </time>
                       <span className="text-sm font-semibold">
                         {formatDuration(item.durationSeconds)}
@@ -198,7 +209,7 @@ export function ApplicationHistoryPanel({
               {data.pages > 1 && (
                 <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4">
                   <p className="text-sm text-muted-foreground">
-                    Page {data.page} of {data.pages} · {data.total} entries
+                    {tx("Page")} {data.page} {tx("of")} {data.pages} · {data.total} {tx("entries")}
                   </p>
                   <div className="flex gap-2">
                     <Button
@@ -208,7 +219,7 @@ export function ApplicationHistoryPanel({
                       onClick={() => setPage((current) => Math.max(1, current - 1))}
                     >
                       <ChevronLeft className="mr-1 h-4 w-4" />
-                      Previous
+                      {tx("Previous")}
                     </Button>
                     <Button
                       variant="outline"
@@ -216,7 +227,7 @@ export function ApplicationHistoryPanel({
                       disabled={page >= data.pages || history.isFetching}
                       onClick={() => setPage((current) => current + 1)}
                     >
-                      Next
+                      {tx("Next")}
                       <ChevronRight className="ml-1 h-4 w-4" />
                     </Button>
                   </div>
@@ -274,6 +285,7 @@ function UsageTotals({
   icon: typeof AppWindow;
   items: Array<{ label: string; seconds: number }>;
 }) {
+  const tx = useAdminText();
   return (
     <Card>
       <CardHeader>
@@ -290,7 +302,7 @@ function UsageTotals({
           </div>
         ))}
         {items.length === 0 && (
-          <p className="text-sm text-muted-foreground">Nothing recorded for this day.</p>
+          <p className="text-sm text-muted-foreground">{tx("Nothing recorded for this day.")}</p>
         )}
       </CardContent>
     </Card>

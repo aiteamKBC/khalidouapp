@@ -68,7 +68,6 @@ export function LogsPage({
     });
   return (
     <AssessmentsPage
-      translated
       title={t.title}
       description={t.description}
       actions={

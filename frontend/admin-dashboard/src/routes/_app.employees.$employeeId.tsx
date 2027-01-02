@@ -1,7 +1,8 @@
-import {TaskJournal} from "@/features/auction-houses/components/TaskJournal";
-import {useTaskBalance} from "@/features/auction-houses/queries/tasks";
-import {useAuctionStatus} from "@/features/auction-houses/queries/houses";
-import {showsAuctionHouses} from "@/features/auction-houses/model/access";
+import { useAdminText } from "@/i18n/admin-text";
+import { TaskJournal } from "@/features/auction-houses/components/TaskJournal";
+import { useTaskBalance } from "@/features/auction-houses/queries/tasks";
+import { useAuctionStatus } from "@/features/auction-houses/queries/houses";
+import { showsAuctionHouses } from "@/features/auction-houses/model/access";
 import { reportingPeriod, reportingMonth, reportingMonthBounds } from "@/lib/reporting-period";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -124,10 +125,11 @@ export const Route = createFileRoute("/_app/employees/$employeeId")({
 });
 
 function EmployeeDetailPage() {
+  const tx = useAdminText();
   const { employeeId } = Route.useParams();
   const { can, scopedTeamIds, user: currentUser } = useAuth();
-  const canSeeTasks=showsAuctionHouses(useAuctionStatus(Boolean(currentUser)).data);
-  const taskBalance=useTaskBalance(employeeId,canSeeTasks);
+  const canSeeTasks = showsAuctionHouses(useAuctionStatus(Boolean(currentUser)).data);
+  const taskBalance = useTaskBalance(employeeId, canSeeTasks);
   const queryClient = useQueryClient();
   const assessmentAccess = useAssessmentAccess();
   const { tab: firstTab } = Route.useSearch();
@@ -145,7 +147,12 @@ function EmployeeDetailPage() {
   const [applicationHistoryDay, setApplicationHistoryDay] = useState(() => toDateKey(new Date()));
   const [showAmounts, setShowAmounts] = useState(false);
   const canManageSchedule = can(permissions.breaksManage);
-  const canSeeTerminal = currentUser && hasHrAuthority(currentUser) && currentUser.dataScope === "company" && can(permissions.devicesManage) && can(permissions.peopleView);
+  const canSeeTerminal =
+    currentUser &&
+    hasHrAuthority(currentUser) &&
+    currentUser.dataScope === "company" &&
+    can(permissions.devicesManage) &&
+    can(permissions.peopleView);
   const canViewPayroll = can(permissions.payrollView);
   const canManagePayroll = can(permissions.payrollManage);
   const scope = scopedTeamIds();
@@ -189,7 +196,7 @@ function EmployeeDetailPage() {
         ? archivePerson("employee", employeeId, details)
         : restorePerson("employee", employeeId),
     onSuccess: async (result) => {
-      toast.success(result.archived ? "Employee archived" : "Employee restored");
+      toast.success(result.archived ? tx("Employee archived") : tx("Employee restored"));
       setArchiveOpen(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["employee"] }),
@@ -199,7 +206,7 @@ function EmployeeDetailPage() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to change archive status"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to change archive status")),
   });
   const payroll = useQuery({
     queryKey: ["employee-payroll-sheet", scope, employeeId, payrollMonth],
@@ -232,19 +239,19 @@ function EmployeeDetailPage() {
     return (
       <div role="alert" className="space-y-3 rounded-xl border border-border p-5">
         <BackButton fallbackHref="/people?tab=directory" />
-        <p className="font-semibold">Employee profile could not be loaded.</p>
+        <p className="font-semibold">{tx("Employee profile could not be loaded.")}</p>
         <p className="text-sm text-muted-foreground">
-          {emp.error instanceof Error ? emp.error.message : "Please try again."}
+          {emp.error instanceof Error ? emp.error.message : tx("Please try again.")}
         </p>
         <Button variant="outline" onClick={() => void emp.refetch()}>
-          Try again
+          {tx("Try again")}
         </Button>
       </div>
     );
   if (!emp.data)
     return (
       <div role="status" className="text-sm text-muted-foreground">
-        Loading employee profile...
+        {tx("Loading employee profile...")}
       </div>
     );
 
@@ -276,10 +283,14 @@ function EmployeeDetailPage() {
       />
       <PageHeader
         title={e.name}
-        description={`Employee profile · ${e.code} · ${e.jobTitle || "No job title"}`}
+        description={tx("Employee profile · {0} · {1}", e.code, e.jobTitle || "No job title")}
         actions={
           <div className="flex items-center gap-2">
-            {canSeeTasks && taskBalance.data && <Button size="sm" variant="outline" onClick={()=>setActiveTab("task-history")}>{taskBalance.data.balance} task pts</Button>}
+            {canSeeTasks && taskBalance.data && (
+              <Button size="sm" variant="outline" onClick={() => setActiveTab("task-history")}>
+                {taskBalance.data.balance} {tx("task pts")}
+              </Button>
+            )}
             <StatusBadge status={e.archived ? "archived" : employeeDisplayStatus(e)} />
             {!e.archived && (
               <Button asChild variant="outline" size="sm">
@@ -288,7 +299,7 @@ function EmployeeDetailPage() {
                   search={{ employeeId: e.id, day: todayKey, tab: "attendance" }}
                 >
                   <MonitorCheck className="mr-2 h-4 w-4" />
-                  Monitor
+                  {tx("Monitor")}
                 </Link>
               </Button>
             )}
@@ -302,7 +313,7 @@ function EmployeeDetailPage() {
                   onClick={() => archiveMutation.mutate(null)}
                 >
                   <ArchiveRestore className="mr-2 h-4 w-4" />
-                  Restore
+                  {tx("Restore")}
                 </Button>
               ) : (
                 <Button
@@ -313,7 +324,7 @@ function EmployeeDetailPage() {
                   onClick={() => setArchiveOpen(true)}
                 >
                   <Archive className="mr-2 h-4 w-4" />
-                  Archive
+                  {tx("Archive")}
                 </Button>
               ))}
           </div>
@@ -321,12 +332,12 @@ function EmployeeDetailPage() {
       />
       {e.archived && (
         <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
-          <span className="font-medium">Archived</span>
-          {e.archiveReason ? ` · ${ARCHIVE_REASON_LABELS[e.archiveReason]}` : ""}
-          {e.lastWorkingDay ? ` · Last working day ${e.lastWorkingDay}` : ""}
+          <span className="font-medium">{tx("Archived")}</span>
+          {e.archiveReason ? ` · ${tx.label(ARCHIVE_REASON_LABELS[e.archiveReason])}` : ""}
+          {e.lastWorkingDay ? " " + tx("· Last working day {0}", e.lastWorkingDay) : ""}
           <span className="text-muted-foreground">
             {" "}
-            — hidden from current views; paid only through the last working day.
+            {tx("— hidden from current views; paid only through the last working day.")}
           </span>
         </div>
       )}
@@ -341,23 +352,23 @@ function EmployeeDetailPage() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="mb-4 flex-wrap">
-          <TabsTrigger value="profile">Overview</TabsTrigger>
-          <TabsTrigger value="professional">Professional profile</TabsTrigger>
-          <TabsTrigger value="workday">Workday</TabsTrigger>
-          <TabsTrigger value="schedule">Schedule & breaks</TabsTrigger>
-          <TabsTrigger value="attendance">Attendance ledger</TabsTrigger>
-          {canSeeTerminal && <TabsTrigger value="fingerprints">Fingerprints</TabsTrigger>}
-          <TabsTrigger value="requests">Requests & leave</TabsTrigger>
-          {canViewPayroll && <TabsTrigger value="payroll">Monthly payroll</TabsTrigger>}
-          <TabsTrigger value="sessions">Sessions</TabsTrigger>
-          <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
-          <TabsTrigger value="application-history">App & site history</TabsTrigger>
-          <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
-          <TabsTrigger value="devices">Devices</TabsTrigger>
-          {canSeeTasks&&<TabsTrigger value="task-history">Task history</TabsTrigger>}
-          <TabsTrigger value="activity">Activity</TabsTrigger>
-          <TabsTrigger value="history">Change history</TabsTrigger>
-          {showAssessments && <TabsTrigger value="assessments">Assessments</TabsTrigger>}
+          <TabsTrigger value="profile">{tx("Overview")}</TabsTrigger>
+          <TabsTrigger value="professional">{tx("Professional profile")}</TabsTrigger>
+          <TabsTrigger value="workday">{tx("Workday")}</TabsTrigger>
+          <TabsTrigger value="schedule">{tx("Schedule & breaks")}</TabsTrigger>
+          <TabsTrigger value="attendance">{tx("Attendance ledger")}</TabsTrigger>
+          {canSeeTerminal && <TabsTrigger value="fingerprints">{tx("Fingerprints")}</TabsTrigger>}
+          <TabsTrigger value="requests">{tx("Requests & leave")}</TabsTrigger>
+          {canViewPayroll && <TabsTrigger value="payroll">{tx("Monthly payroll")}</TabsTrigger>}
+          <TabsTrigger value="sessions">{tx("Sessions")}</TabsTrigger>
+          <TabsTrigger value="screenshots">{tx("Screenshots")}</TabsTrigger>
+          <TabsTrigger value="application-history">{tx("App & site history")}</TabsTrigger>
+          <TabsTrigger value="timesheets">{tx("Timesheets")}</TabsTrigger>
+          <TabsTrigger value="devices">{tx("Devices")}</TabsTrigger>
+          {canSeeTasks && <TabsTrigger value="task-history">{tx("Task history")}</TabsTrigger>}
+          <TabsTrigger value="activity">{tx("Activity")}</TabsTrigger>
+          <TabsTrigger value="history">{tx("Change history")}</TabsTrigger>
+          {showAssessments && <TabsTrigger value="assessments">{tx("Assessments")}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="professional">
@@ -372,9 +383,9 @@ function EmployeeDetailPage() {
                 role="alert"
                 className="flex items-center justify-between rounded-lg border p-3 text-sm"
               >
-                <span>Recorded time totals could not be loaded or refreshed.</span>
+                <span>{tx("Recorded time totals could not be loaded or refreshed.")}</span>
                 <Button variant="outline" onClick={() => void ts.refetch()}>
-                  Retry time totals
+                  {tx("Retry time totals")}
                 </Button>
               </div>
             )}
@@ -402,9 +413,9 @@ function EmployeeDetailPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Today's activity</CardTitle>
+                <CardTitle>{tx("Today's activity")}</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  A manager-friendly preview of the employee's workday activity.
+                  {tx("A manager-friendly preview of the employee's workday activity.")}
                 </p>
               </CardHeader>
               <CardContent>
@@ -417,10 +428,10 @@ function EmployeeDetailPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <BriefcaseBusiness className="h-5 w-5 text-primary" />
-                    Assigned tasks
+                    {tx("Assigned tasks")}
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    House tasks currently assigned to this employee.
+                    {tx("House tasks currently assigned to this employee.")}
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -432,7 +443,7 @@ function EmployeeDetailPage() {
                       <div className="min-w-0">
                         <div className="truncate font-semibold">{task.name}</div>
                         <div className="text-sm text-muted-foreground">
-                          {task.houseName || "No house"} · {task.teamName || "No team"}
+                          {task.houseName || tx("No house")} · {task.teamName || tx("No team")}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -449,22 +460,23 @@ function EmployeeDetailPage() {
                   ))}
                   {tasks.isPending && (
                     <p role="status" className="text-sm text-muted-foreground">
-                      Loading assigned tasks...
+                      {tx("Loading assigned tasks...")}
                     </p>
                   )}
                   {tasks.isError && (
                     <p role="alert" className="text-sm text-destructive">
-                      Assigned tasks could not be loaded.
+                      {tx("Assigned tasks could not be loaded.")}
                     </p>
                   )}
                   {(tasks.data?.total ?? 0) > employeeTasks.length && (
                     <p className="text-xs text-muted-foreground">
-                      Showing {employeeTasks.length} of {tasks.data?.total} assigned tasks.
+                      {tx("Showing")} {employeeTasks.length} {tx("of")} {tasks.data?.total}{" "}
+                      {tx("assigned tasks.")}
                     </p>
                   )}
                   {tasks.isSuccess && employeeTasks.length === 0 && (
                     <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-                      No assigned tasks right now.
+                      {tx("No assigned tasks right now.")}
                     </p>
                   )}
                 </CardContent>
@@ -474,15 +486,15 @@ function EmployeeDetailPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Bell className="h-5 w-5 text-primary" />
-                    Admin snapshot
+                    {tx("Admin snapshot")}
                   </CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    Admin-only context kept separate from the employee-facing preview.
+                    {tx("Admin-only context kept separate from the employee-facing preview.")}
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-4 text-sm">
                   <div className="rounded-xl border border-border p-3">
-                    <div className="mb-2 font-semibold">Profile</div>
+                    <div className="mb-2 font-semibold">{tx("Profile")}</div>
                     <div className="space-y-2">
                       <Row k="Email" v={e.email} />
                       <Row k="Employee code" v={e.code} />
@@ -492,7 +504,7 @@ function EmployeeDetailPage() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-border p-3">
-                    <div className="mb-2 font-semibold">Current status</div>
+                    <div className="mb-2 font-semibold">{tx("Current status")}</div>
                     <div className="space-y-2">
                       <Row k="Status" v={<StatusBadge status={employeeDisplayStatus(e)} />} />
                       <Row k="Session start" v={formatDateTime(e.sessionStart)} />
@@ -501,7 +513,7 @@ function EmployeeDetailPage() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-border p-3">
-                    <div className="mb-2 font-semibold">Access & device</div>
+                    <div className="mb-2 font-semibold">{tx("Access & device")}</div>
                     <div className="space-y-2">
                       <Row
                         k="Password access"
@@ -532,7 +544,7 @@ function EmployeeDetailPage() {
         <TabsContent value="workday">
           <Card>
             <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
-              <CardTitle>Workday activity</CardTitle>
+              <CardTitle>{tx("Workday activity")}</CardTitle>
               <DatePicker
                 value={timelineDay}
                 onChange={(value) => value && setTimelineDay(value)}
@@ -562,7 +574,11 @@ function EmployeeDetailPage() {
           />
         </TabsContent>
 
-        {canSeeTasks && activeTab==="task-history" && <TabsContent value="task-history"><TaskJournal key={employeeId} employee={employeeId}/></TabsContent>}
+        {canSeeTasks && activeTab === "task-history" && (
+          <TabsContent value="task-history">
+            <TaskJournal key={employeeId} employee={employeeId} />
+          </TabsContent>
+        )}
         {canSeeTerminal && activeTab === "fingerprints" && (
           <TabsContent value="fingerprints">
             <PunchLedger
@@ -580,7 +596,9 @@ function EmployeeDetailPage() {
             <Card>
               <CardContent className="flex flex-wrap items-end justify-between gap-3 p-4">
                 <div className="space-y-1">
-                  <Label htmlFor="employee-attendance-month">Attendance cycle ending month</Label>
+                  <Label htmlFor="employee-attendance-month">
+                    {tx("Attendance cycle ending month")}
+                  </Label>
                   <Input
                     id="employee-attendance-month"
                     type="month"
@@ -595,44 +613,50 @@ function EmployeeDetailPage() {
                   onClick={() => attendance.data && downloadAttendanceCsv(attendance.data)}
                 >
                   <FileSpreadsheet className="mr-2 h-4 w-4" />
-                  Export monthly attendance
+                  {tx("Export monthly attendance")}
                 </Button>
               </CardContent>
             </Card>
             {attendance.data && (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-                <CompactMetric label="Worked days" value={attendance.data.summary.workedDays} />
-                <CompactMetric label="Leave days" value={attendance.data.summary.leaveDays} />
                 <CompactMetric
-                  label="Payable"
-                  value={formatSeconds(attendance.data.summary.payableSeconds)}
+                  label={tx("Worked days")}
+                  value={attendance.data.summary.workedDays}
+                />
+                <CompactMetric label={tx("Leave days")} value={attendance.data.summary.leaveDays} />
+                <CompactMetric
+                  label={tx("Payable")}
+                  value={tx.time(formatSeconds(attendance.data.summary.payableSeconds))}
                 />
                 <CompactMetric
-                  label="Idle"
-                  value={formatSeconds(attendance.data.summary.idleSeconds)}
+                  label={tx("Idle")}
+                  value={tx.time(formatSeconds(attendance.data.summary.idleSeconds))}
                 />
                 <CompactMetric
-                  label="Approved overtime"
-                  value={formatSeconds(attendance.data.summary.approvedOvertimeSeconds)}
+                  label={tx("Approved overtime")}
+                  value={tx.time(formatSeconds(attendance.data.summary.approvedOvertimeSeconds))}
                 />
-                <CompactMetric label="Screenshots" value={attendance.data.summary.screenshots} />
+                <CompactMetric
+                  label={tx("Screenshots")}
+                  value={attendance.data.summary.screenshots}
+                />
               </div>
             )}
             <Card className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Scheduled</TableHead>
-                    <TableHead>Started / ended</TableHead>
-                    <TableHead>Normal</TableHead>
-                    <TableHead>Idle</TableHead>
-                    <TableHead>Manual</TableHead>
-                    <TableHead>Late</TableHead>
-                    <TableHead>Overtime</TableHead>
-                    <TableHead>Payable</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{tx("Date")}</TableHead>
+                    <TableHead>{tx("Scheduled")}</TableHead>
+                    <TableHead>{tx("Started / ended")}</TableHead>
+                    <TableHead>{tx("Normal")}</TableHead>
+                    <TableHead>{tx("Idle")}</TableHead>
+                    <TableHead>{tx("Manual")}</TableHead>
+                    <TableHead>{tx("Late")}</TableHead>
+                    <TableHead>{tx("Overtime")}</TableHead>
+                    <TableHead>{tx("Payable")}</TableHead>
+                    <TableHead>{tx("Status")}</TableHead>
+                    <TableHead className="text-right">{tx("Actions")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -648,17 +672,19 @@ function EmployeeDetailPage() {
                     <TableRow key={row.id}>
                       <TableCell className="font-semibold">{row.date}</TableCell>
                       <TableCell>
-                        {formatClock(row.scheduledStartAt, row.timezone)} –{" "}
-                        {formatClock(row.scheduledEndAt, row.timezone)}
+                        {tx.time(formatClock(row.scheduledStartAt, row.timezone))} –{" "}
+                        {tx.time(formatClock(row.scheduledEndAt, row.timezone))}
                       </TableCell>
                       <TableCell>
-                        {formatAttendanceStart(
-                          row.actualFirstActivityAt,
-                          row.timezone,
-                          row.continuedFromPreviousDay,
-                          row.continuedSessionStartedAt,
+                        {tx.time(
+                          formatAttendanceStart(
+                            row.actualFirstActivityAt,
+                            row.timezone,
+                            row.continuedFromPreviousDay,
+                            row.continuedSessionStartedAt,
+                          ),
                         )}{" "}
-                        – {formatClock(row.actualLastActivityAt, row.timezone, row.date)}
+                        – {tx.time(formatClock(row.actualLastActivityAt, row.timezone, row.date))}
                         <span
                           className={`block text-xs ${
                             row.isRunning
@@ -666,28 +692,35 @@ function EmployeeDetailPage() {
                               : "text-muted-foreground"
                           }`}
                         >
-                          {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
+                          {tx.time(
+                            formatSessionStatus(
+                              row.isRunning,
+                              row.actualSignOutAt,
+                              row.timezone,
+                              row.date,
+                            ),
+                          )}
                         </span>
                       </TableCell>
-                      <TableCell>{formatSeconds(row.normalWorkedSeconds)}</TableCell>
-                      <TableCell>{formatSeconds(row.idleSeconds)}</TableCell>
+                      <TableCell>{tx.time(formatSeconds(row.normalWorkedSeconds))}</TableCell>
+                      <TableCell>{tx.time(formatSeconds(row.idleSeconds))}</TableCell>
                       <TableCell>
-                        {formatSeconds(row.approvedManualSeconds)}
+                        {tx.time(formatSeconds(row.approvedManualSeconds))}
                         {row.pendingManualSeconds > 0 && (
                           <span className="block text-xs text-amber-700">
-                            {formatSeconds(row.pendingManualSeconds)} pending
+                            {tx.time(formatSeconds(row.pendingManualSeconds))} {tx("pending")}
                           </span>
                         )}
                       </TableCell>
-                      <TableCell>{formatSeconds(row.deductibleLateSeconds)}</TableCell>
+                      <TableCell>{tx.time(formatSeconds(row.deductibleLateSeconds))}</TableCell>
                       <TableCell>
-                        {formatSeconds(row.recordedOvertimeSeconds)}
+                        {tx.time(formatSeconds(row.recordedOvertimeSeconds))}
                         <span className="block text-xs text-muted-foreground">
-                          {formatSeconds(row.approvedOvertimeSeconds)} approved
+                          {tx.time(formatSeconds(row.approvedOvertimeSeconds))} {tx("approved")}
                         </span>
                       </TableCell>
                       <TableCell className="font-semibold">
-                        {formatSeconds(row.totalPayableSeconds)}
+                        {tx.time(formatSeconds(row.totalPayableSeconds))}
                       </TableCell>
                       <TableCell>
                         <AttendanceStatusBadges
@@ -704,7 +737,7 @@ function EmployeeDetailPage() {
                             onClick={() => setSelectedAttendanceDay(row.date)}
                           >
                             <Eye className="mr-1 h-3.5 w-3.5" />
-                            Day
+                            {tx("Day")}
                           </Button>
                           <Button
                             size="sm"
@@ -727,7 +760,7 @@ function EmployeeDetailPage() {
                             }}
                           >
                             <History className="mr-1 h-3.5 w-3.5" />
-                            History
+                            {tx("History")}
                           </Button>
                         </div>
                       </TableCell>
@@ -742,25 +775,29 @@ function EmployeeDetailPage() {
         <TabsContent value="requests">
           <div className="grid gap-4 xl:grid-cols-2">
             <RequestList
-              title="Leave requests"
+              title={tx("Leave requests")}
               items={(leaveRequests.data ?? [])
                 .filter((item) => item.employeeId === employeeId)
                 .map((item) => ({
                   id: item.id,
-                  title: `${item.leaveType} leave`,
+                  title: tx("{0} leave", item.leaveType),
                   period: `${item.startDate} → ${item.endDate}`,
-                  detail: `${item.requestedDays} working day(s)${item.reason ? ` · ${item.reason}` : ""}`,
+                  detail: tx(
+                    "{0} working day(s){1}",
+                    item.requestedDays,
+                    item.reason ? ` · ${item.reason}` : "",
+                  ),
                   status: item.status,
                   reviewedBy: item.reviewedByName,
                 }))}
             />
             <RequestList
-              title="Time requests"
+              title={tx("Time requests")}
               items={(timeRequests.data ?? []).map((item) => ({
                 id: item.id,
                 title: (item.requestType ?? "manual_time").replace(/_/g, " "),
                 period: item.requestedDate,
-                detail: `${item.requestedMinutes}m · ${item.reason}`,
+                detail: tx("{0}m · {1}", item.requestedMinutes, item.reason),
                 status: item.status,
                 reviewedBy: item.reviewedByName,
               }))}
@@ -774,7 +811,9 @@ function EmployeeDetailPage() {
               <Card>
                 <CardContent className="flex flex-wrap items-end justify-between gap-3 p-4">
                   <div className="space-y-1">
-                    <Label htmlFor="employee-payroll-month">Payroll cycle ending month</Label>
+                    <Label htmlFor="employee-payroll-month">
+                      {tx("Payroll cycle ending month")}
+                    </Label>
                     <Input
                       id="employee-payroll-month"
                       type="month"
@@ -790,12 +829,12 @@ function EmployeeDetailPage() {
                       ) : (
                         <Eye className="mr-2 h-4 w-4" />
                       )}
-                      {showAmounts ? "Hide salary" : "Show salary"}
+                      {showAmounts ? tx("Hide salary") : tx("Show salary")}
                     </Button>
                     <Button asChild>
                       <Link to="/payroll">
                         <FileSpreadsheet className="mr-2 h-4 w-4" />
-                        Open payroll workspace
+                        {tx("Open payroll workspace")}
                       </Link>
                     </Button>
                   </div>
@@ -824,8 +863,8 @@ function EmployeeDetailPage() {
                 <Card>
                   <CardContent className="p-8 text-center text-sm text-muted-foreground">
                     {payroll.isLoading
-                      ? "Calculating this payroll cycle…"
-                      : "No payroll entry is available for this cycle."}
+                      ? tx("Calculating this payroll cycle…")
+                      : tx("No payroll entry is available for this cycle.")}
                   </CardContent>
                 </Card>
               )}
@@ -839,14 +878,18 @@ function EmployeeDetailPage() {
               <div className="divide-y divide-border text-sm">
                 {(sessions.data ?? []).map((session) => (
                   <div key={session.id} className="grid grid-cols-4 gap-2 px-4 py-3">
-                    <div>{formatDateTime(session.startedAt)}</div>
+                    <div>{tx.time(formatDateTime(session.startedAt))}</div>
                     <div className="text-muted-foreground">
                       {session.endedAt
-                        ? formatDateTime(session.endedAt)
-                        : "Still running - no sign-out yet"}
+                        ? tx.time(formatDateTime(session.endedAt))
+                        : tx("Still running - no sign-out yet")}
                     </div>
-                    <div>Active {formatMinutes(session.activeMinutes)}</div>
-                    <div className="text-right">{session.screenshotCount} screenshots</div>
+                    <div>
+                      {tx("Active")} {tx.time(formatMinutes(session.activeMinutes))}
+                    </div>
+                    <div className="text-right">
+                      {session.screenshotCount} {tx("screenshots")}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -858,16 +901,16 @@ function EmployeeDetailPage() {
           <Card className="mb-4">
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div>
-                <p className="font-semibold">Screenshot evidence</p>
+                <p className="font-semibold">{tx("Screenshot evidence")}</p>
                 <p className="text-sm text-muted-foreground">
                   {screenshotDay
-                    ? `Showing captures for ${screenshotDay}`
-                    : "Showing latest captures"}
+                    ? tx("Showing captures for {0}", screenshotDay)
+                    : tx("Showing latest captures")}
                 </p>
               </div>
               {screenshotDay && (
                 <Button variant="outline" onClick={() => setScreenshotDay(null)}>
-                  Show all recent
+                  {tx("Show all recent")}
                 </Button>
               )}
             </CardContent>
@@ -882,17 +925,17 @@ function EmployeeDetailPage() {
                   type="button"
                   className="block w-full"
                   onClick={() => setPreviewScreenshotId(screenshot.id)}
-                  aria-label="Preview screenshot"
+                  aria-label={tx("Preview screenshot")}
                 >
                   <ProtectedImage
                     src={screenshot.thumbnailUrl}
-                    alt={`Screenshot captured at ${formatDateTime(screenshot.capturedAt)}`}
+                    alt={tx("Screenshot captured at {0}", formatDateTime(screenshot.capturedAt))}
                     className="aspect-video w-full object-cover"
                   />
                 </button>
                 <div className="space-y-3 p-3">
                   <p className="truncate text-xs text-muted-foreground">
-                    {formatDateTime(screenshot.capturedAt)}
+                    {tx.time(formatDateTime(screenshot.capturedAt))}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <Button
@@ -902,7 +945,7 @@ function EmployeeDetailPage() {
                       onClick={() => setPreviewScreenshotId(screenshot.id)}
                     >
                       <Eye className="mr-1.5 h-3.5 w-3.5" />
-                      Preview
+                      {tx("Preview")}
                     </Button>
                     <Button
                       type="button"
@@ -919,14 +962,14 @@ function EmployeeDetailPage() {
                       }}
                     >
                       <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Download
+                      {tx("Download")}
                     </Button>
                   </div>
                 </div>
               </div>
             ))}
             {empShots.length === 0 && (
-              <p className="text-sm text-muted-foreground col-span-full">No screenshots.</p>
+              <p className="text-sm text-muted-foreground col-span-full">{tx("No screenshots.")}</p>
             )}
           </div>
         </TabsContent>
@@ -946,9 +989,9 @@ function EmployeeDetailPage() {
                 {empTs.map((timesheet) => (
                   <div key={timesheet.id} className="grid grid-cols-4 gap-2 px-4 py-3">
                     <div>{timesheet.date}</div>
-                    <div>{formatMinutes(timesheet.totalMinutes)}</div>
+                    <div>{tx.time(formatMinutes(timesheet.totalMinutes))}</div>
                     <div className="text-muted-foreground">
-                      {formatMinutes(timesheet.idleMinutes)} idle
+                      {tx.time(formatMinutes(timesheet.idleMinutes))} {tx("idle")}
                     </div>
                     <div className="text-right">
                       <StatusBadge status={timesheet.status} />
@@ -968,7 +1011,7 @@ function EmployeeDetailPage() {
                   {device.name} - {device.os} - {device.agentVersion}
                 </div>
               ) : (
-                <p className="text-muted-foreground">No device.</p>
+                <p className="text-muted-foreground">{tx("No device.")}</p>
               )}
             </CardContent>
           </Card>
@@ -981,7 +1024,9 @@ function EmployeeDetailPage() {
                 {(activity.data ?? []).map((event) => (
                   <div key={event.id} className="flex justify-between px-4 py-3">
                     <span className="capitalize">{event.type.replace(/_/g, " ")}</span>
-                    <span className="text-muted-foreground">{formatRelative(event.at)}</span>
+                    <span className="text-muted-foreground">
+                      {tx.time(formatRelative(event.at))}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -992,9 +1037,11 @@ function EmployeeDetailPage() {
         <TabsContent value="history">
           <Card>
             <CardHeader>
-              <CardTitle>Auditable change history</CardTitle>
+              <CardTitle>{tx("Auditable change history")}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Who changed this employee, when it changed, and the saved before/after context.
+                {tx(
+                  "Who changed this employee, when it changed, and the saved before/after context.",
+                )}
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1011,18 +1058,20 @@ function EmployeeDetailPage() {
                   </div>
                   <div className="min-w-0 text-sm">
                     <p>
-                      Changed by <span className="font-semibold">{item.actorName}</span>
+                      {tx("Changed by")} <span className="font-semibold">{item.actorName}</span>
                     </p>
                     <p className="break-words text-xs text-muted-foreground">
                       {summarizeAuditDetails(item.details)}
                     </p>
                   </div>
-                  <time className="text-xs text-muted-foreground">{formatDateTime(item.at)}</time>
+                  <time className="text-xs text-muted-foreground">
+                    {tx.time(formatDateTime(item.at))}
+                  </time>
                 </div>
               ))}
               {!history.isLoading && (history.data ?? []).length === 0 && (
                 <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  No saved changes for this employee yet.
+                  {tx("No saved changes for this employee yet.")}
                 </p>
               )}
             </CardContent>
@@ -1032,7 +1081,9 @@ function EmployeeDetailPage() {
           <TabsContent value="assessments">
             {activeTab === "assessments" && (
               <Suspense
-                fallback={<p className="text-sm text-muted-foreground">Loading assessments…</p>}
+                fallback={
+                  <p className="text-sm text-muted-foreground">{tx("Loading assessments…")}</p>
+                }
               >
                 <EmployeeAssessmentsTab key={employeeId} employeeId={employeeId} />
               </Suspense>
@@ -1046,49 +1097,60 @@ function EmployeeDetailPage() {
       >
         <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Daily attendance · {selectedAttendanceDay ?? ""}</DialogTitle>
+            <DialogTitle>
+              {tx("Daily attendance ·")} {selectedAttendanceDay ?? ""}
+            </DialogTitle>
             <DialogDescription>
-              Schedule, actual start and end, payable time, requests, and captured evidence for this
-              day.
+              {tx(
+                "Schedule, actual start and end, payable time, requests, and captured evidence for this day.",
+              )}
             </DialogDescription>
           </DialogHeader>
           {attendanceDetail.data ? (
             <div className="space-y-4">
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 <CompactMetric
-                  label="Scheduled"
-                  value={`${formatClock(
-                    attendanceDetail.data.scheduledStartAt,
-                    attendanceDetail.data.timezone,
-                  )} – ${formatClock(
-                    attendanceDetail.data.scheduledEndAt,
-                    attendanceDetail.data.timezone,
+                  label={tx("Scheduled")}
+                  value={`${tx.time(
+                    formatClock(
+                      attendanceDetail.data.scheduledStartAt,
+                      attendanceDetail.data.timezone,
+                    ),
+                  )} – ${tx.time(
+                    formatClock(
+                      attendanceDetail.data.scheduledEndAt,
+                      attendanceDetail.data.timezone,
+                    ),
                   )}`}
                 />
                 <CompactMetric
-                  label="Started"
-                  value={formatAttendanceStart(
-                    attendanceDetail.data.actualFirstActivityAt,
-                    attendanceDetail.data.timezone,
-                    attendanceDetail.data.continuedFromPreviousDay,
-                    attendanceDetail.data.continuedSessionStartedAt,
+                  label={tx("Started")}
+                  value={tx.time(
+                    formatAttendanceStart(
+                      attendanceDetail.data.actualFirstActivityAt,
+                      attendanceDetail.data.timezone,
+                      attendanceDetail.data.continuedFromPreviousDay,
+                      attendanceDetail.data.continuedSessionStartedAt,
+                    ),
                   )}
                 />
                 <CompactMetric
-                  label="Session"
-                  value={formatSessionStatus(
-                    attendanceDetail.data.isRunning,
-                    attendanceDetail.data.actualSignOutAt,
-                    attendanceDetail.data.timezone,
+                  label={tx("Session")}
+                  value={tx.time(
+                    formatSessionStatus(
+                      attendanceDetail.data.isRunning,
+                      attendanceDetail.data.actualSignOutAt,
+                      attendanceDetail.data.timezone,
+                    ),
                   )}
                 />
                 <CompactMetric
-                  label="Payable"
-                  value={formatSeconds(attendanceDetail.data.totalPayableSeconds)}
+                  label={tx("Payable")}
+                  value={tx.time(formatSeconds(attendanceDetail.data.totalPayableSeconds))}
                 />
                 <CompactMetric
-                  label="Approved overtime"
-                  value={formatSeconds(attendanceDetail.data.approvedOvertimeSeconds)}
+                  label={tx("Approved overtime")}
+                  value={tx.time(formatSeconds(attendanceDetail.data.approvedOvertimeSeconds))}
                 />
               </div>
               <WorkdayTimeline timeline={attendanceDetail.data.timeline} />
@@ -1128,7 +1190,7 @@ function EmployeeDetailPage() {
                     }}
                   >
                     <Camera className="mr-2 h-4 w-4" />
-                    View this day's screenshots
+                    {tx("View this day's screenshots")}
                   </Button>
                   <Button
                     variant="outline"
@@ -1142,7 +1204,7 @@ function EmployeeDetailPage() {
                     }}
                   >
                     <History className="mr-2 h-4 w-4" />
-                    View app & site history
+                    {tx("View app & site history")}
                   </Button>
                 </div>
               </div>
@@ -1158,16 +1220,16 @@ function EmployeeDetailPage() {
       >
         <DialogContent className="max-w-5xl">
           <DialogHeader>
-            <DialogTitle>Screenshot preview</DialogTitle>
+            <DialogTitle>{tx("Screenshot preview")}</DialogTitle>
             <DialogDescription>
-              {previewScreenshot ? formatDateTime(previewScreenshot.capturedAt) : ""}
+              {previewScreenshot ? tx.time(formatDateTime(previewScreenshot.capturedAt)) : ""}
             </DialogDescription>
           </DialogHeader>
           {previewScreenshot && (
             <div className="space-y-4">
               <ProtectedImage
                 src={previewScreenshot.fullUrl}
-                alt={`Screenshot captured at ${formatDateTime(previewScreenshot.capturedAt)}`}
+                alt={tx("Screenshot captured at {0}", formatDateTime(previewScreenshot.capturedAt))}
                 className="max-h-[70vh] w-full rounded-lg object-contain"
               />
               <div className="flex justify-end">
@@ -1184,7 +1246,7 @@ function EmployeeDetailPage() {
                   }}
                 >
                   <Download className="mr-2 h-4 w-4" />
-                  Download
+                  {tx("Download")}
                 </Button>
               </div>
             </div>
@@ -1213,6 +1275,7 @@ function ScheduleEditor({
   canManage: boolean;
   onSaved: () => void;
 }) {
+  const tx = useAdminText();
   const [scheduleType, setScheduleType] = useState<"fixed" | "flexible">("fixed");
   const [shiftStart, setShiftStart] = useState("");
   const [shiftEnd, setShiftEnd] = useState("");
@@ -1269,10 +1332,10 @@ function ScheduleEditor({
         })),
       }),
     onSuccess: () => {
-      toast.success("Schedule and break rules saved");
+      toast.success(tx("Schedule and break rules saved"));
       onSaved();
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save"),
+    onError: (error) => toast.error(error instanceof Error ? error.message : tx("Could not save")),
   });
 
   const flexible = scheduleType === "flexible";
@@ -1290,18 +1353,26 @@ function ScheduleEditor({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Settings2 className="h-5 w-5 text-primary" />
-            Work schedule
+            {tx("Work schedule")}
           </CardTitle>
           <p className="text-sm text-muted-foreground">
             {flexible
-              ? "The daily hours can be worked at any time inside the allowed window. Time after the daily hours is extra time, and there is no lateness or early leave."
-              : "These hours define regular time, lateness, early leave, and when overtime starts."}
+              ? tx(
+                  "The daily hours can be worked at any time inside the allowed window. Time after the daily hours is extra time, and there is no lateness or early leave.",
+                )
+              : tx(
+                  "These hours define regular time, lateness, early leave, and when overtime starts.",
+                )}
           </p>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="md:col-span-2 xl:col-span-4">
-            <Label>Schedule type</Label>
-            <div className="mt-2 inline-flex gap-2" role="radiogroup" aria-label="Schedule type">
+            <Label>{tx("Schedule type")}</Label>
+            <div
+              className="mt-2 inline-flex gap-2"
+              role="radiogroup"
+              aria-label={tx("Schedule type")}
+            >
               {(
                 [
                   ["fixed", "Fixed shift"],
@@ -1325,21 +1396,21 @@ function ScheduleEditor({
           {flexible ? (
             <>
               <FieldInput
-                label="Daily hours"
+                label={tx("Daily hours")}
                 type="number"
                 value={dailyHours}
                 disabled={!canManage}
                 onChange={(value) => setDailyHours(Number(value))}
               />
               <FieldInput
-                label="Allowed from (optional)"
+                label={tx("Allowed from (optional)")}
                 type="time"
                 value={windowStart}
                 disabled={!canManage}
                 onChange={setWindowStart}
               />
               <FieldInput
-                label="Allowed until (optional)"
+                label={tx("Allowed until (optional)")}
                 type="time"
                 value={windowEnd}
                 disabled={!canManage}
@@ -1347,35 +1418,39 @@ function ScheduleEditor({
               />
               <p className="self-end pb-2 text-sm text-muted-foreground">
                 {windowStart || windowEnd
-                  ? `Work between ${windowStart || "00:00"} and ${windowEnd || "24:00"} counts toward the daily hours.`
-                  : "Leave both empty so any hour of the day counts."}
+                  ? tx(
+                      "Work between {0} and {1} counts toward the daily hours.",
+                      windowStart || "00:00",
+                      windowEnd || "24:00",
+                    )
+                  : tx("Leave both empty so any hour of the day counts.")}
               </p>
             </>
           ) : (
             <>
               <FieldInput
-                label="Shift starts"
+                label={tx("Shift starts")}
                 type="time"
                 value={shiftStart}
                 disabled={!canManage}
                 onChange={setShiftStart}
               />
               <FieldInput
-                label="Shift ends"
+                label={tx("Shift ends")}
                 type="time"
                 value={shiftEnd}
                 disabled={!canManage}
                 onChange={setShiftEnd}
               />
               <FieldInput
-                label="Late grace (minutes)"
+                label={tx("Late grace (minutes)")}
                 type="number"
                 value={lateGrace}
                 disabled={!canManage}
                 onChange={(value) => setLateGrace(Number(value))}
               />
               <FieldInput
-                label="Weekly early-leave allowance"
+                label={tx("Weekly early-leave allowance")}
                 type="number"
                 value={earlyLeave}
                 disabled={!canManage}
@@ -1384,7 +1459,7 @@ function ScheduleEditor({
             </>
           )}
           <div className="md:col-span-2 xl:col-span-4">
-            <Label>Working days</Label>
+            <Label>{tx("Working days")}</Label>
             <div className="mt-2 flex flex-wrap gap-2">
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, day) => (
                 <label
@@ -1413,11 +1488,16 @@ function ScheduleEditor({
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle>Paid and unpaid breaks</CardTitle>
+            <CardTitle>{tx("Paid and unpaid breaks")}</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {flexible
-                ? `With flexible hours, paid breaks become a break bank of ${bankMinutes} minutes the employee can take at any time (Pause first, then idle).`
-                : "Breaks must remain inside the scheduled shift and are used by attendance and payroll."}
+                ? tx(
+                    "With flexible hours, paid breaks become a break bank of {0} minutes the employee can take at any time (Pause first, then idle).",
+                    bankMinutes,
+                  )
+                : tx(
+                    "Breaks must remain inside the scheduled shift and are used by attendance and payroll.",
+                  )}
             </p>
           </div>
           {canManage && (
@@ -1436,7 +1516,7 @@ function ScheduleEditor({
               }
             >
               <Plus className="mr-2 h-4 w-4" />
-              Add break
+              {tx("Add break")}
             </Button>
           )}
         </CardHeader>
@@ -1449,7 +1529,7 @@ function ScheduleEditor({
               <Input
                 value={item.name}
                 disabled={!canManage}
-                placeholder="Break name"
+                placeholder={tx("Break name")}
                 onChange={(event) =>
                   setBreaks((current) =>
                     current.map((row, rowIndex) =>
@@ -1494,7 +1574,7 @@ function ScheduleEditor({
                     )
                   }
                 />
-                {item.paid ? "Paid" : "Unpaid"}
+                {item.paid ? tx("Paid") : tx("Unpaid")}
               </label>
               {canManage && (
                 <Button
@@ -1503,7 +1583,7 @@ function ScheduleEditor({
                   onClick={() =>
                     setBreaks((current) => current.filter((_, rowIndex) => rowIndex !== index))
                   }
-                  aria-label="Remove break"
+                  aria-label={tx("Remove break")}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
@@ -1512,7 +1592,7 @@ function ScheduleEditor({
           ))}
           {breaks.length === 0 && (
             <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
-              No scheduled breaks.
+              {tx("No scheduled breaks.")}
             </p>
           )}
         </CardContent>
@@ -1521,7 +1601,7 @@ function ScheduleEditor({
         <div className="flex justify-end">
           <Button loading={save.isPending} onClick={() => save.mutate()}>
             <Save className="mr-2 h-4 w-4" />
-            Save schedule
+            {tx("Save schedule")}
           </Button>
         </div>
       )}
@@ -1570,6 +1650,7 @@ function RequestList({
     reviewedBy?: string;
   }>;
 }) {
+  const tx = useAdminText();
   return (
     <Card>
       <CardHeader>
@@ -1587,13 +1668,15 @@ function RequestList({
             </div>
             <p className="mt-2 text-sm">{item.detail}</p>
             {item.reviewedBy && (
-              <p className="mt-2 text-xs text-muted-foreground">Reviewed by {item.reviewedBy}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {tx("Reviewed by")} {item.reviewedBy}
+              </p>
             )}
           </div>
         ))}
         {items.length === 0 && (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No requests in this section.
+            {tx("No requests in this section.")}
           </p>
         )}
       </CardContent>
@@ -1612,6 +1695,7 @@ function EmployeePayrollSummary({
   canManage: boolean;
   onSaved: () => Promise<void>;
 }) {
+  const tx = useAdminText();
   const [deductLateness, setDeductLateness] = useState(entry.deduct_lateness);
   const [latenessAmount, setLatenessAmount] = useState(String(entry.lateness_deduction_amount));
   const [latenessNote, setLatenessNote] = useState(entry.lateness_note ?? "");
@@ -1657,11 +1741,11 @@ function EmployeePayrollSummary({
         adjustment_note: adjustmentNote,
       }),
     onSuccess: async () => {
-      toast.success("Payroll decisions recalculated and saved.");
+      toast.success(tx("Payroll decisions recalculated and saved."));
       await onSaved();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Could not save payroll decisions."),
+      toast.error(error instanceof Error ? error.message : tx("Could not save payroll decisions.")),
   });
   const editable = canManage && !["locked", "paid"].includes(entry.status);
   const money = (value: number) =>
@@ -1675,55 +1759,68 @@ function EmployeePayrollSummary({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <CompactMetric label="Base salary" value={money(entry.base_salary)} />
-        <CompactMetric label="Overtime pay" value={money(entry.overtime_amount)} />
-        <CompactMetric label="Bonuses" value={money(entry.total_bonuses)} />
-        <CompactMetric label="Deductions" value={money(entry.total_deductions)} />
-        <CompactMetric label="Final salary" value={money(entry.final_salary)} emphasis />
+        <CompactMetric label={tx("Base salary")} value={money(entry.base_salary)} />
+        <CompactMetric label={tx("Overtime pay")} value={money(entry.overtime_amount)} />
+        <CompactMetric label={tx("Bonuses")} value={money(entry.total_bonuses)} />
+        <CompactMetric label={tx("Deductions")} value={money(entry.total_deductions)} />
+        <CompactMetric label={tx("Final salary")} value={money(entry.final_salary)} emphasis />
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Attendance-to-payroll calculation</CardTitle>
+          <CardTitle>{tx("Attendance-to-payroll calculation")}</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Recorded evidence stays separate from management decisions so pending or rejected time
-            never changes pay silently.
+            {tx(
+              "Recorded evidence stays separate from management decisions so pending or rejected time never changes pay silently.",
+            )}
           </p>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <CompactMetric label="Expected" value={formatSeconds(entry.expected_seconds)} />
-          <CompactMetric label="Regular payable" value={formatSeconds(entry.normal_seconds)} />
           <CompactMetric
-            label="Manual approved"
-            value={formatSeconds(entry.approved_manual_seconds)}
+            label={tx("Expected")}
+            value={tx.time(formatSeconds(entry.expected_seconds))}
           />
           <CompactMetric
-            label="Manual pending"
-            value={formatSeconds(entry.pending_manual_seconds)}
+            label={tx("Regular payable")}
+            value={tx.time(formatSeconds(entry.normal_seconds))}
           />
-          <CompactMetric label="Paid breaks" value={formatSeconds(entry.paid_break_seconds)} />
-          <CompactMetric label="Idle" value={formatSeconds(entry.idle_seconds)} />
-          <CompactMetric label="Late" value={`${entry.late_minutes}m`} />
           <CompactMetric
-            label="Overtime"
-            value={`${formatSeconds(entry.recorded_overtime_seconds)} recorded · ${formatSeconds(
-              entry.approved_overtime_seconds,
-            )} approved`}
+            label={tx("Manual approved")}
+            value={tx.time(formatSeconds(entry.approved_manual_seconds))}
+          />
+          <CompactMetric
+            label={tx("Manual pending")}
+            value={tx.time(formatSeconds(entry.pending_manual_seconds))}
+          />
+          <CompactMetric
+            label={tx("Paid breaks")}
+            value={tx.time(formatSeconds(entry.paid_break_seconds))}
+          />
+          <CompactMetric label={tx("Idle")} value={tx.time(formatSeconds(entry.idle_seconds))} />
+          <CompactMetric label={tx("Late")} value={`${entry.late_minutes}m`} />
+          <CompactMetric
+            label={tx("Overtime")}
+            value={tx(
+              "{0} recorded · {1} approved",
+              tx.time(formatSeconds(entry.recorded_overtime_seconds)),
+              tx.time(formatSeconds(entry.approved_overtime_seconds)),
+            )}
           />
         </CardContent>
       </Card>
       {canManage && (
         <Card>
           <CardHeader>
-            <CardTitle>HR payroll decisions</CardTitle>
+            <CardTitle>{tx("HR payroll decisions")}</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Evidence is shown above. These explicit decisions determine deductions, overtime
-              payment, and the final salary. Locked and paid runs are immutable.
+              {tx(
+                "Evidence is shown above. These explicit decisions determine deductions, overtime payment, and the final salary. Locked and paid runs are immutable.",
+              )}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 xl:grid-cols-3">
               <PayrollDecisionBox
-                title={`Lateness · ${entry.late_minutes}m`}
+                title={tx("Lateness · {0}m", entry.late_minutes)}
                 checked={deductLateness}
                 onChecked={setDeductLateness}
                 amount={latenessAmount}
@@ -1733,7 +1830,7 @@ function EmployeePayrollSummary({
                 disabled={!editable}
               />
               <PayrollDecisionBox
-                title={`Idle · ${formatSeconds(entry.idle_seconds)}`}
+                title={tx("Idle · {0}", tx.time(formatSeconds(entry.idle_seconds)))}
                 checked={deductIdle}
                 onChecked={setDeductIdle}
                 amount={idleAmount}
@@ -1744,10 +1841,10 @@ function EmployeePayrollSummary({
               />
               <div className="space-y-3 rounded-xl border p-4">
                 <p className="font-semibold">
-                  Overtime · {formatSeconds(entry.recorded_overtime_seconds)}
+                  {tx("Overtime ·")} {tx.time(formatSeconds(entry.recorded_overtime_seconds))}
                 </p>
                 <div className="space-y-1.5">
-                  <Label>Decision</Label>
+                  <Label>{tx("Decision")}</Label>
                   <select
                     className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                     value={overtimeDecision}
@@ -1756,13 +1853,13 @@ function EmployeePayrollSummary({
                       setOvertimeDecision(event.target.value as "pending" | "paid" | "rejected")
                     }
                   >
-                    <option value="pending">Pending — record only</option>
-                    <option value="paid">Approve and pay</option>
-                    <option value="rejected">Reject payment</option>
+                    <option value="pending">{tx("Pending — record only")}</option>
+                    <option value="paid">{tx("Approve and pay")}</option>
+                    <option value="rejected">{tx("Reject payment")}</option>
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Rate multiplier</Label>
+                  <Label>{tx("Rate multiplier")}</Label>
                   <Input
                     type="number"
                     min={0}
@@ -1774,11 +1871,11 @@ function EmployeePayrollSummary({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Decision note</Label>
+                  <Label>{tx("Decision note")}</Label>
                   <Input
                     value={overtimeNote}
                     disabled={!editable}
-                    placeholder="Required when paying or rejecting"
+                    placeholder={tx("Required when paying or rejecting")}
                     onChange={(event) => setOvertimeNote(event.target.value)}
                   />
                 </div>
@@ -1786,7 +1883,7 @@ function EmployeePayrollSummary({
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
-                <Label>Bonus</Label>
+                <Label>{tx("Bonus")}</Label>
                 <Input
                   type="number"
                   min={0}
@@ -1796,7 +1893,7 @@ function EmployeePayrollSummary({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Additional deduction</Label>
+                <Label>{tx("Additional deduction")}</Label>
                 <Input
                   type="number"
                   min={0}
@@ -1806,11 +1903,11 @@ function EmployeePayrollSummary({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Adjustment reason</Label>
+                <Label>{tx("Adjustment reason")}</Label>
                 <Input
                   value={adjustmentNote}
                   disabled={!editable}
-                  placeholder="Required when adding a deduction"
+                  placeholder={tx("Required when adding a deduction")}
                   onChange={(event) => setAdjustmentNote(event.target.value)}
                 />
               </div>
@@ -1818,7 +1915,7 @@ function EmployeePayrollSummary({
             <div className="flex justify-end">
               <Button loading={save.isPending} disabled={!editable} onClick={() => save.mutate()}>
                 <Save className="mr-2 h-4 w-4" />
-                Save and recalculate
+                {tx("Save and recalculate")}
               </Button>
             </div>
           </CardContent>
@@ -1847,6 +1944,7 @@ function PayrollDecisionBox({
   onNote: (value: string) => void;
   disabled: boolean;
 }) {
+  const tx = useAdminText();
   return (
     <div className="space-y-3 rounded-xl border p-4">
       <label className="flex items-center justify-between gap-3 font-semibold">
@@ -1858,7 +1956,7 @@ function PayrollDecisionBox({
         />
       </label>
       <div className="space-y-1.5">
-        <Label>Deduction amount</Label>
+        <Label>{tx("Deduction amount")}</Label>
         <Input
           type="number"
           min={0}
@@ -1868,11 +1966,11 @@ function PayrollDecisionBox({
         />
       </div>
       <div className="space-y-1.5">
-        <Label>Reason</Label>
+        <Label>{tx("Reason")}</Label>
         <Input
           value={note}
           disabled={disabled || !checked}
-          placeholder="Required when amount is greater than zero"
+          placeholder={tx("Required when amount is greater than zero")}
           onChange={(event) => onNote(event.target.value)}
         />
       </div>

@@ -27,18 +27,12 @@ export function CandidatesSectionPage({
   const t = pickAdminStrings(language, candidatesEn, candidatesAr);
   return (
     <AssessmentsPage
-      translated
       title={t.title}
       description={hr ? t.descriptionHr : t.descriptionLeader}
       actions={hr ? <AddCandidateButton /> : undefined}
     >
       <CandidatesBoard search={search} onSearch={onSearch} translated />
-      {hr && canExport(access) ? (
-        // The 018 exports panel is not translated yet: keep it English and left to right.
-        <div dir="ltr" lang="en">
-          <ExportsPanel />
-        </div>
-      ) : null}
+      {hr && canExport(access) ? <ExportsPanel /> : null}
     </AssessmentsPage>
   );
 }

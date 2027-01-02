@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, Info } from "lucide-react";
@@ -55,9 +56,10 @@ function Late({
   today: string;
   single: boolean;
 }) {
+  const tx = useAdminText();
   const { row, totals } = entry;
   const terminal = source === "arrival";
-  const title = terminal ? "Fingerprint late" : "Tracker late";
+  const title = terminal ? tx("Fingerprint late") : tx("Tracker late");
   const value = totals[source];
   const days = row.days.filter((d) => matchFocus(d, source, today));
   if (!value) {
@@ -65,12 +67,12 @@ function Late({
       return terminal ? (
         <ArrivalStatus day={row.days[0]} />
       ) : (
-        <span>{labels[row.days[0].status][1]}</span>
+        <span>{tx.label(labels[row.days[0].status][1])}</span>
       );
     if (terminal && !totals.measured)
       return (
         <span className="ao-muted">
-          {row.days.some((d) => d.arrival?.status === "No link") ? "No link" : "—"}
+          {row.days.some((d) => d.arrival?.status === "No link") ? tx("No link") : "—"}
         </span>
       );
     return <span>0</span>;
@@ -84,20 +86,22 @@ function Late({
           aria-label={row.name + " · " + title + " · " + value + " days"}
           onClick={open}
         >
-          {single ? "Late" : value}
+          {single ? tx("Late") : value}
           <Info size={15} />
           <span>{exact(terminal ? totals.late : totals.trackerLate)}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent className="max-h-[45vh] overflow-y-auto border bg-popover p-3 text-popover-foreground shadow-md">
         <strong>
-          {title} · {row.name}
+          {tx.label(title)} · {row.name}
         </strong>
         {days.map((d) => (
           <div key={d.date} className="mt-1 flex gap-3 tabular-nums">
             <span>{dateLabel(d.date)}</span>
             <b>{terminal ? d.arrival?.times[0] : d.first?.slice(11, 19)}</b>
-            <span>+{exact(terminal ? d.arrival?.late : d.late)} past grace</span>
+            <span>
+              +{exact(terminal ? d.arrival?.late : d.late)} {tx("past grace")}
+            </span>
           </div>
         ))}
       </TooltipContent>
@@ -125,6 +129,7 @@ export function OverviewTable({
   choice,
   pick,
 }: Props) {
+  const tx = useAdminText();
   const [detail, show] = useState<{ id: string; focus: Focus }>();
   const [sort, order] = useState<{ key: SortKey; dir: number }>({ key: "name", dir: 1 });
   const entries = useMemo(
@@ -176,7 +181,7 @@ export function OverviewTable({
             })
           }
         >
-          {label}
+          {tx.label(label)}
           {sort.key === key && (sort.dir > 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}
         </button>
       </th>
@@ -185,7 +190,7 @@ export function OverviewTable({
   return (
     <>
       {complete && (
-        <section className="ao-stats" aria-label="Attendance totals">
+        <section className="ao-stats" aria-label={tx("Attendance totals")}>
           {stats.map(([id, label, value]) => (
             <button
               type="button"
@@ -193,24 +198,24 @@ export function OverviewTable({
               aria-pressed={choice === id}
               onClick={() => pick(choice === id ? "all" : id)}
             >
-              <span>{label}</span>
+              <span>{tx.label(label)}</span>
               <strong>{value}</strong>
             </button>
           ))}
         </section>
       )}
       <p className="ao-caption">
-        {visible.length} of {rows.length} employees · Select a name for all days or a late figure
-        for exact times after grace.{" "}
+        {visible.length} {tx("of")} {rows.length}{" "}
+        {tx("employees · Select a name for all days or a late figure for exact times after grace.")}{" "}
         {terminal
-          ? "All punches use Cairo time."
-          : "Fingerprint is the arrival reference. Tracker attendance is separate."}
+          ? tx("All punches use Cairo time.")
+          : tx("Fingerprint is the arrival reference. Tracker attendance is separate.")}
       </p>
       {!visible.length ? (
         <p className="km-message">
-          No matching employees.{" "}
+          {tx("No matching employees.")}{" "}
           <button type="button" className="underline" onClick={() => pick("all")}>
-            Show all
+            {tx("Show all")}
           </button>
         </p>
       ) : (
@@ -218,7 +223,7 @@ export function OverviewTable({
           className="km-scroll ao-grid"
           tabIndex={0}
           role="region"
-          aria-label="Attendance overview"
+          aria-label={tx("Attendance overview")}
         >
           <table>
             <thead>
@@ -231,13 +236,13 @@ export function OverviewTable({
                     {head("taps", "Punches")}
                     {single ? (
                       <>
-                        <th>Middle punches</th>
-                        <th>Last punch</th>
+                        <th>{tx("Middle punches")}</th>
+                        <th>{tx("Last punch")}</th>
                       </>
                     ) : (
                       <>
-                        <th>On time</th>
-                        <th>Grace</th>
+                        <th>{tx("On time")}</th>
+                        <th>{tx("Grace")}</th>
                       </>
                     )}
                     {head("raw", "Raw late")}
@@ -247,20 +252,20 @@ export function OverviewTable({
                     {single && head("start", "Tracker start")}
                     {head("tracker", single ? "Tracker" : "Tracker late days")}
                     {single ? (
-                      <th>Start gap</th>
+                      <th>{tx("Start gap")}</th>
                     ) : (
                       <>
-                        <th>Due</th>
-                        <th>Present</th>
-                        <th>Absent</th>
-                        <th>Leave</th>
+                        <th>{tx("Due")}</th>
+                        <th>{tx("Present")}</th>
+                        <th>{tx("Absent")}</th>
+                        <th>{tx("Leave")}</th>
                       </>
                     )}
                     {head("worked", "Worked")}
                     {head("check", "Check")}
                   </>
                 )}
-                <th>Profile</th>
+                <th>{tx("Profile")}</th>
               </tr>
             </thead>
             <tbody>
@@ -352,7 +357,7 @@ export function OverviewTable({
                         search={{ tab: "fingerprints" }}
                         aria-label={"Open profile for " + row.name}
                       >
-                        Open <ArrowUpRight size={15} />
+                        {tx("Open")} <ArrowUpRight size={15} />
                       </Link>
                     </td>
                   </tr>
@@ -372,8 +377,9 @@ export function OverviewTable({
           <SheetContent className="ao-sheet w-full overflow-y-auto sm:max-w-[94vw] xl:max-w-[1190px]">
             <SheetTitle className="pr-8">{selected.name}</SheetTitle>
             <SheetDescription>
-              {selected.days[0].date} – {selected.days.at(-1)?.date} · Fingerprints in Cairo time
-              {terminal ? "" : " · Tracker in employee time"}
+              {selected.days[0].date} – {selected.days.at(-1)?.date}{" "}
+              {tx("· Fingerprints in Cairo time")}
+              {terminal ? "" : " " + tx("· Tracker in employee time")}
             </SheetDescription>
             <div className="ao-links">
               <Link
@@ -381,7 +387,7 @@ export function OverviewTable({
                 params={{ employeeId: selected.id }}
                 search={{ tab: "fingerprints" }}
               >
-                Open profile <ArrowUpRight size={16} />
+                {tx("Open profile")} <ArrowUpRight size={16} />
               </Link>
               {!terminal && (
                 <button
@@ -391,7 +397,7 @@ export function OverviewTable({
                     open({ id: selected.id });
                   }}
                 >
-                  Full tracker sheet
+                  {tx("Full tracker sheet")}
                 </button>
               )}
             </div>

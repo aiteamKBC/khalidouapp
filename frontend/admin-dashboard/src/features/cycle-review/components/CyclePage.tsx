@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -44,6 +45,7 @@ function currentCycle() {
 }
 
 function Period({ range, apply }: { range: Range; apply: (value: Range) => void }) {
+  const tx = useAdminText();
   const [draft, setDraft] = useState(range);
   const valid = validRange(draft);
   const dirty = draft.start !== range.start || draft.end !== range.end;
@@ -65,7 +67,7 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
         if (valid) apply(draft);
       }}
     >
-      <div className="ao-presets" role="group" aria-label="Date presets">
+      <div className="ao-presets" role="group" aria-label={tx("Date presets")}>
         {presets.map(([name, value]) => (
           <button
             key={name}
@@ -76,12 +78,12 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
               apply(value);
             }}
           >
-            {name}
+            {tx.label(name)}
           </button>
         ))}
       </div>
       <label>
-        Cycle ending
+        {tx("Cycle ending")}
         <input
           type="month"
           min="1901-01"
@@ -94,7 +96,7 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
         />
       </label>
       <label>
-        From
+        {tx("From")}
         <input
           type="date"
           required
@@ -103,7 +105,7 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
         />
       </label>
       <label>
-        Through
+        {tx("Through")}
         <input
           type="date"
           required
@@ -112,11 +114,11 @@ function Period({ range, apply }: { range: Range; apply: (value: Range) => void 
         />
       </label>
       <Button type="submit" variant="outline" disabled={!valid || !dirty}>
-        Apply dates
+        {tx("Apply dates")}
       </Button>
 
-      {!valid && <span role="alert">Choose 1–62 days.</span>}
-      {dirty && valid && <small>Apply to update the sheet</small>}
+      {!valid && <span role="alert">{tx("Choose 1–62 days.")}</span>}
+      {dirty && valid && <small>{tx("Apply to update the sheet")}</small>}
     </form>
   );
 }
@@ -175,6 +177,7 @@ function Ledger({
   canSee: boolean;
   canMonitor: boolean;
 }) {
+  const tx = useAdminText();
   const tracker = mode === "tracker";
   const query = useCycle(scope, range, canCombine);
   const { busy, download } = useExport(range);
@@ -235,17 +238,17 @@ function Ledger({
   return (
     <div className="studio-page-wide km">
       <PageHeader
-        title="Attendance Overview"
+        title={tx("Attendance Overview")}
         description={
           range.start +
           " – " +
           range.end +
           " · " +
           (tracker
-            ? "Employee local time"
+            ? tx("Employee local time")
             : mode === "fingerprints"
-              ? "Cairo time"
-              : "Punches in Cairo time · Tracker in employee time")
+              ? tx("Cairo time")
+              : tx("Punches in Cairo time · Tracker in employee time"))
         }
         actions={
           <>
@@ -253,7 +256,7 @@ function Ledger({
               variant="outline"
               disabled={query.isFetching || (query.hasNextPage && !query.isError)}
               onClick={() => query.refetch()}
-              aria-label="Refresh sheet"
+              aria-label={tx("Refresh sheet")}
             >
               <RefreshCw className={query.isFetching ? "animate-spin" : ""} size={16} />
             </Button>
@@ -264,12 +267,12 @@ function Ledger({
                 onClick={() => download(rows.map((r) => r.id))}
               >
                 <Download size={16} />
-                {busy ? "Exporting…" : "Export Excel"}
+                {busy ? tx("Exporting…") : tx("Export Excel")}
               </Button>
             )}
             <Button asChild>
               <Link to="/payroll" search={{ month, ...(isDefault ? {} : range) }}>
-                Go to payroll <ArrowRight size={15} />
+                {tx("Go to payroll")} <ArrowRight size={15} />
               </Link>
             </Button>
           </>
@@ -287,25 +290,25 @@ function Ledger({
       <Period range={range} apply={setRange} />
       {query.isPending ? (
         <div className="km-message" role="status">
-          Loading attendance and checking overtime…
+          {tx("Loading attendance and checking overtime…")}
         </div>
       ) : query.isError ? (
         <div className="km-message" role="alert">
-          Couldn’t load the complete sheet.{" "}
+          {tx("Couldn’t load the complete sheet.")}{" "}
           <Button variant="outline" onClick={() => query.refetch()}>
-            Try again
+            {tx("Try again")}
           </Button>
         </div>
       ) : (
         <>
           {query.hasNextPage ? (
             <p className="km-warning" role="status">
-              Loading more employees · {query.data.length} loaded. Totals and export will be
-              available when the sheet is complete.
+              {tx("Loading more employees ·")} {query.data.length}{" "}
+              {tx("loaded. Totals and export will be available when the sheet is complete.")}
             </p>
           ) : (
             tracker && (
-              <section className="km-stats" aria-label="Filtered totals">
+              <section className="km-stats" aria-label={tx("Filtered totals")}>
                 {(
                   [
                     ["Employees", rows.length, "all"],
@@ -323,7 +326,7 @@ function Ledger({
                     aria-pressed={key === filter}
                     onClick={() => key && setFilter(filter === key ? "all" : key)}
                   >
-                    <span>{label}</span>
+                    <span>{tx.label(label)}</span>
                     <strong>{value}</strong>
                   </button>
                 ))}
@@ -332,8 +335,9 @@ function Ledger({
           )}
           {tracker && unresolved && (
             <p role="status" className="km-warning">
-              Some days need verification. Totals include available evidence only. Check the ? days
-              before approval.
+              {tx(
+                "Some days need verification. Totals include available evidence only. Check the ? days before approval.",
+              )}
             </p>
           )}
           <section className="km-ledger">
@@ -341,22 +345,26 @@ function Ledger({
               <label className="km-find">
                 <Search size={15} />
                 <input
-                  aria-label="Find employee"
+                  aria-label={tx("Find employee")}
                   type="search"
-                  placeholder="Find employee"
+                  placeholder={tx("Find employee")}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
-              <select aria-label="Team" value={team} onChange={(e) => setTeam(e.target.value)}>
-                <option value="">All teams</option>
+              <select
+                aria-label={tx("Team")}
+                value={team}
+                onChange={(e) => setTeam(e.target.value)}
+              >
+                <option value="">{tx("All teams")}</option>
                 {teams.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
               {!tracker && (
                 <select
-                  aria-label="Attendance filter"
+                  aria-label={tx("Attendance filter")}
                   value={choice}
                   onChange={(e) => pick(e.target.value as Choice)}
                 >
@@ -372,28 +380,28 @@ function Ledger({
               {tracker && (
                 <>
                   <select
-                    aria-label="Attendance filter"
+                    aria-label={tx("Attendance filter")}
                     value={filter}
                     onChange={(e) => setFilter(e.target.value as Filter)}
                   >
                     {Object.entries(filters).map(([value, title]) => (
                       <option key={value} value={value}>
-                        {title}
+                        {tx.label(title)}
                       </option>
                     ))}
                   </select>
                   <span className="mr-auto text-xs text-muted-foreground">
-                    {rows.length} of {query.data.length}
+                    {rows.length} {tx("of")} {query.data.length}
                   </span>
                   <details className="km-choose">
                     <summary>
                       <Columns3 size={15} />
-                      Columns
+                      {tx("Columns")}
                     </summary>
                     <div>
-                      <button onClick={() => hide(new Set())}>Show all</button>
+                      <button onClick={() => hide(new Set())}>{tx("Show all")}</button>
                       <button onClick={() => hide(new Set(columns.slice(16).map(([k]) => k)))}>
-                        Reset
+                        {tx("Reset")}
                       </button>
                       {columns.map(([k, label]) => (
                         <ColumnHelp key={k} note={columnNotes[k]} side="left">
@@ -408,7 +416,7 @@ function Ledger({
                                 hide(next);
                               }}
                             />
-                            {label}
+                            {tx.label(label)}
                           </label>
                         </ColumnHelp>
                       ))}
@@ -420,7 +428,7 @@ function Ledger({
                     onClick={() => setCalendar(!calendar)}
                   >
                     {calendar ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-                    {calendar ? "Hide days" : "Show days"}
+                    {calendar ? tx("Hide days") : tx("Show days")}
                   </Button>
                 </>
               )}
@@ -443,11 +451,11 @@ function Ledger({
               )
             ) : query.hasNextPage ? (
               <p className="km-message" role="status">
-                Checking the remaining employees…
+                {tx("Checking the remaining employees…")}
               </p>
             ) : (
               <div className="km-message">
-                No employees match this selection.{" "}
+                {tx("No employees match this selection.")}{" "}
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -456,25 +464,26 @@ function Ledger({
                     setFilter("all");
                   }}
                 >
-                  Clear filters
+                  {tx("Clear filters")}
                 </Button>
               </div>
             )}
           </section>
           {tracker ? (
             <p className="km-note">
-              Deductions show automatic lateness penalties only. Approved payroll amounts stay
-              fixed. Hours are shown as h:mm. Shift OT combines work before and after shifts. Each
-              worked rest date counts once. All OT includes rest days. Only approved time enters
-              payable hours. Punctuality includes grace and excludes flexible or unverified
-              arrivals.
+              {tx(
+                "Deductions show automatic lateness penalties only. Approved payroll amounts stay fixed. Hours are shown as h:mm. Shift OT combines work before and after shifts. Each worked rest date counts once. All OT includes rest days. Only approved time enters payable hours. Punctuality includes grace and excludes flexible or unverified arrivals.",
+              )}
             </p>
           ) : (
             <p className="km-note">
-              Fingerprint history starts 30 Dec 2026. Missing punches do not prove absence or
-              checkout.{" "}
+              {tx(
+                "Fingerprint history starts 30 Dec 2026. Missing punches do not prove absence or checkout.",
+              )}{" "}
               {mode === "overview" &&
-                "Present, absent and worked come from the tracker. Check flags a gap over 30 minutes, a missing source or one punch on a past day. These checks do not affect pay."}
+                tx(
+                  "Present, absent and worked come from the tracker. Check flags a gap over 30 minutes, a missing source or one punch on a past day. These checks do not affect pay.",
+                )}
             </p>
           )}
           {detail && selected && (

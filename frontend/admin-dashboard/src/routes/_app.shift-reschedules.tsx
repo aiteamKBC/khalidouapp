@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Siren, X } from "lucide-react";
@@ -75,6 +76,7 @@ function invalidateScheduleViews(queryClient: ReturnType<typeof useQueryClient>)
 }
 
 function ShiftReschedulesPage() {
+  const tx = useAdminText();
   const { user } = useAuth();
   // Matches the server: Super Admin, HR and General Admins review shift reschedules.
   const canReview = hasHrAuthority(user);
@@ -102,12 +104,12 @@ function ShiftReschedulesPage() {
     onMutate: ({ id, decision }) => setReviewing((current) => ({ ...current, [id]: decision })),
     onSuccess: async (_, { decision }) => {
       toast.success(
-        decision === "approved" ? "Shift reschedule approved" : "Shift reschedule rejected",
+        decision === "approved" ? tx("Shift reschedule approved") : tx("Shift reschedule rejected"),
       );
       await invalidateScheduleViews(queryClient);
     },
     onError: async (error) => {
-      toast.error(error instanceof Error ? error.message : "Review failed");
+      toast.error(error instanceof Error ? error.message : tx("Review failed"));
       await queryClient.invalidateQueries({ queryKey: ["shift-reschedules"] });
     },
     onSettled: (_, __, { id }) =>
@@ -120,10 +122,10 @@ function ShiftReschedulesPage() {
 
   async function reject(row: ShiftReschedule) {
     const reviewReason = await prompt({
-      title: `Reject ${row.employeeName}'s shift reschedule`,
-      description: "The employee sees this reason in the desktop app.",
-      placeholder: "Why is this reschedule rejected?",
-      confirmLabel: "Reject",
+      title: tx("Reject {0}'s shift reschedule", row.employeeName),
+      description: tx("The employee sees this reason in the desktop app."),
+      placeholder: tx("Why is this reschedule rejected?"),
+      confirmLabel: tx("Reject"),
     });
     if (!reviewReason) return;
     review.mutate({ id: row.id, decision: "rejected", reviewReason });
@@ -133,9 +135,9 @@ function ShiftReschedulesPage() {
     return (
       <div className="grid min-h-[60vh] place-items-center px-4 text-center">
         <div>
-          <h1 className="text-2xl font-semibold">Access denied</h1>
+          <h1 className="text-2xl font-semibold">{tx("Access denied")}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Only the Super Admin or HR can manage shift reschedules.
+            {tx("Only the Super Admin or HR can manage shift reschedules.")}
           </p>
         </div>
       </div>
@@ -147,23 +149,25 @@ function ShiftReschedulesPage() {
   return (
     <div>
       <PageHeader
-        title="Shift reschedules"
-        description="One-day shift moves requested from the desktop app. The new range keeps the normal shift length; approving it moves paid hours, lateness and overtime for that day. Requests still pending when the day starts expire and the normal shift applies."
+        title={tx("Shift reschedules")}
+        description={tx(
+          "One-day shift moves requested from the desktop app. The new range keeps the normal shift length; approving it moves paid hours, lateness and overtime for that day. Requests still pending when the day starts expire and the normal shift applies.",
+        )}
         actions={
           <Select
             value={status}
             onValueChange={(value) => setStatus(value as ShiftRescheduleStatus | "all")}
           >
             <SelectTrigger className="w-40">
-              <SelectValue placeholder="Status" />
+              <SelectValue placeholder={tx("Status")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="rejected">Rejected</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-              <SelectItem value="expired">Expired</SelectItem>
-              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="pending">{tx("Pending")}</SelectItem>
+              <SelectItem value="approved">{tx("Approved")}</SelectItem>
+              <SelectItem value="rejected">{tx("Rejected")}</SelectItem>
+              <SelectItem value="cancelled">{tx("Cancelled")}</SelectItem>
+              <SelectItem value="expired">{tx("Expired")}</SelectItem>
+              <SelectItem value="all">{tx("All")}</SelectItem>
             </SelectContent>
           </Select>
         }
@@ -178,26 +182,26 @@ function ShiftReschedulesPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Day</TableHead>
-              <TableHead>Normal shift</TableHead>
-              <TableHead>New shift</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Employee")}</TableHead>
+              <TableHead>{tx("Day")}</TableHead>
+              <TableHead>{tx("Normal shift")}</TableHead>
+              <TableHead>{tx("New shift")}</TableHead>
+              <TableHead>{tx("Reason")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {requests.isLoading ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
-                  Loading shift reschedules…
+                  {tx("Loading shift reschedules…")}
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
-                  No shift reschedules.
+                  {tx("No shift reschedules.")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -213,7 +217,9 @@ function ShiftReschedulesPage() {
                         <div className="text-xs text-muted-foreground">{row.employeeCode}</div>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDate(row.workDate)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {tx.time(formatDate(row.workDate))}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                       {row.originalStart}–{row.originalEnd}
                     </TableCell>
@@ -224,12 +230,12 @@ function ShiftReschedulesPage() {
                       <div className="text-sm">{row.reason}</div>
                       {row.source === "admin" && (
                         <div className="mt-1 text-[11px] font-semibold text-muted-foreground">
-                          Emergency by {row.createdByName ?? "admin"}
+                          {tx("Emergency by")} {row.createdByName ?? tx("admin")}
                         </div>
                       )}
                       {row.reviewReason && (
                         <div className="mt-1 text-xs text-rose-700 dark:text-rose-300">
-                          Rejection: {row.reviewReason}
+                          {tx("Rejection:")} {row.reviewReason}
                         </div>
                       )}
                     </TableCell>
@@ -237,7 +243,7 @@ function ShiftReschedulesPage() {
                       <span
                         className={`inline-flex w-fit items-center rounded px-2 py-1 text-xs font-medium ${style.className}`}
                       >
-                        {style.label}
+                        {tx.label(style.label)}
                       </span>
                     </TableCell>
                     <TableCell className="text-right">
@@ -250,7 +256,7 @@ function ShiftReschedulesPage() {
                             onClick={() => review.mutate({ id: row.id, decision: "approved" })}
                           >
                             <Check className="mr-1 h-4 w-4" />
-                            {pending === "approved" ? "Approving…" : "Approve"}
+                            {pending === "approved" ? tx("Approving…") : tx("Approve")}
                           </Button>
                           <Button
                             size="sm"
@@ -259,15 +265,21 @@ function ShiftReschedulesPage() {
                             onClick={() => void reject(row)}
                           >
                             <X className="mr-1 h-4 w-4" />
-                            {pending === "rejected" ? "Rejecting…" : "Reject"}
+                            {pending === "rejected" ? tx("Rejecting…") : tx("Reject")}
                           </Button>
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">
                           {row.status === "pending"
-                            ? "Your own request"
+                            ? tx("Your own request")
                             : row.reviewedByName
-                              ? `By ${row.reviewedByName}${row.reviewedAt ? ` · ${formatDateTime(row.reviewedAt)}` : ""}`
+                              ? tx(
+                                  "By {0}{1}",
+                                  row.reviewedByName,
+                                  row.reviewedAt
+                                    ? ` · ${tx.time(formatDateTime(row.reviewedAt))}`
+                                    : "",
+                                )
                               : "—"}
                         </span>
                       )}
@@ -291,6 +303,7 @@ function EmergencyRescheduleCard({
   onCreated: () => Promise<unknown>;
   currentEmployeeId: string | null;
 }) {
+  const tx = useAdminText();
   const [employeeId, setEmployeeId] = useState("");
   const [workDate, setWorkDate] = useState(() => localDateKey());
   const [start, setStart] = useState("");
@@ -317,13 +330,13 @@ function EmergencyRescheduleCard({
         reason: reason.trim(),
       }),
     onSuccess: async () => {
-      toast.success("Emergency reschedule applied and attendance recalculated");
+      toast.success(tx("Emergency reschedule applied and attendance recalculated"));
       setStart("");
       setReason("");
       await onCreated();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Emergency reschedule failed"),
+      toast.error(error instanceof Error ? error.message : tx("Emergency reschedule failed")),
   });
 
   const employeeOptions = (employees.data ?? []).filter(
@@ -334,19 +347,19 @@ function EmergencyRescheduleCard({
     <Card className="p-4">
       <div className="mb-3 flex items-center gap-2">
         <Siren className="h-4 w-4 text-rose-600" />
-        <h3 className="font-extrabold">Emergency reschedule</h3>
+        <h3 className="font-extrabold">{tx("Emergency reschedule")}</h3>
       </div>
       <p className="mb-4 text-sm text-muted-foreground">
-        Moves an employee's shift for today or a future day immediately (approved on save). The new
-        range keeps the normal shift length and must end before midnight. Breaks keep their times if
-        they still fit inside the new range. For today, recorded work is reclassified at once.
+        {tx(
+          "Moves an employee's shift for today or a future day immediately (approved on save). The new range keeps the normal shift length and must end before midnight. Breaks keep their times if they still fit inside the new range. For today, recorded work is reclassified at once.",
+        )}
       </p>
       <div className="grid gap-3 md:grid-cols-4">
         <div className="space-y-1">
-          <Label>Employee</Label>
+          <Label>{tx("Employee")}</Label>
           <Select value={employeeId} onValueChange={setEmployeeId}>
             <SelectTrigger>
-              <SelectValue placeholder="Choose employee" />
+              <SelectValue placeholder={tx("Choose employee")} />
             </SelectTrigger>
             <SelectContent>
               {employeeOptions.map((employee) => (
@@ -358,7 +371,7 @@ function EmergencyRescheduleCard({
           </Select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="emergency-date">Day</Label>
+          <Label htmlFor="emergency-date">{tx("Day")}</Label>
           <DateInput
             id="emergency-date"
             min={localDateKey()}
@@ -367,7 +380,7 @@ function EmergencyRescheduleCard({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="emergency-start">New start time</Label>
+          <Label htmlFor="emergency-start">{tx("New start time")}</Label>
           <Input
             id="emergency-start"
             type="time"
@@ -377,31 +390,37 @@ function EmergencyRescheduleCard({
           />
         </div>
         <div className="space-y-1">
-          <Label>New end time</Label>
+          <Label>{tx("New end time")}</Label>
           <div className="flex h-9 items-center rounded-md border px-3 text-sm">
-            {end ?? (start && shiftMinutes ? "Crosses midnight" : "—")}
+            {end ?? (start && shiftMinutes ? tx("Crosses midnight") : "—")}
           </div>
         </div>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
         {!employeeId
-          ? "Choose an employee to see their normal shift."
+          ? tx("Choose an employee to see their normal shift.")
           : day.isLoading
-            ? "Loading normal shift…"
+            ? tx("Loading normal shift…")
             : day.isError
-              ? "Could not load the normal shift for that day."
+              ? tx("Could not load the normal shift for that day.")
               : day.data?.scheduledDay
-                ? `Normal shift that day: ${day.data.shiftStart}–${day.data.shiftEnd} (${Math.floor(shiftMinutes / 60)}h${shiftMinutes % 60 ? ` ${shiftMinutes % 60}m` : ""}).`
-                : "That day is not a scheduled working day for this employee."}
+                ? tx(
+                    "Normal shift that day: {0}–{1} ({2}h{3}).",
+                    day.data.shiftStart,
+                    day.data.shiftEnd,
+                    Math.floor(shiftMinutes / 60),
+                    shiftMinutes % 60 ? ` ${shiftMinutes % 60}m` : "",
+                  )
+                : tx("That day is not a scheduled working day for this employee.")}
       </p>
       <div className="mt-3 space-y-1">
-        <Label htmlFor="emergency-reason">Reason</Label>
+        <Label htmlFor="emergency-reason">{tx("Reason")}</Label>
         <Textarea
           id="emergency-reason"
           rows={2}
           value={reason}
           maxLength={1000}
-          placeholder="Why is this shift being moved?"
+          placeholder={tx("Why is this shift being moved?")}
           onChange={(event) => setReason(event.target.value)}
         />
       </div>
@@ -412,7 +431,7 @@ function EmergencyRescheduleCard({
           }
           onClick={() => create.mutate()}
         >
-          {create.isPending ? "Applying…" : "Apply emergency reschedule"}
+          {create.isPending ? tx("Applying…") : tx("Apply emergency reschedule")}
         </Button>
       </div>
     </Card>

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { AdminPagination } from "@/components/admin/pagination";
 import { useAdminPagination } from "@/components/admin/useAdminPagination";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -107,6 +108,7 @@ function DevicesPage() {
 }
 
 function DevicesList() {
+  const tx = useAdminText();
   const { scopedTeamIds, can, user } = useAuth();
   const canManageDevices = can(permissions.devicesManage);
   const scope = scopedTeamIds();
@@ -152,13 +154,13 @@ function DevicesList() {
     mutationFn: ({ deviceId, employeeId }: { deviceId: string; employeeId: string }) =>
       reassignDevice(deviceId, employeeId),
     onSuccess: async () => {
-      toast.success("Device reassigned. The new employee can sign in on it now.");
+      toast.success(tx("Device reassigned. The new employee can sign in on it now."));
       setReassign(null);
       await queryClient.invalidateQueries({ queryKey: ["devices"] });
       await queryClient.invalidateQueries({ queryKey: ["device-sign-in-attempts"] });
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to reassign device"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to reassign device")),
   });
   const dismissMutation = useMutation({
     mutationFn: (id: string) => dismissSignInAttempt(id),
@@ -166,29 +168,29 @@ function DevicesList() {
       await queryClient.invalidateQueries({ queryKey: ["device-sign-in-attempts"] });
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to dismiss the attempt"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to dismiss the attempt")),
   });
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [reactivateId, setReactivateId] = useState<string | null>(null);
   const revokeMutation = useMutation({
     mutationFn: (id: string) => revokeDevice(id),
     onSuccess: async () => {
-      toast.success("Device revoked");
+      toast.success(tx("Device revoked"));
       setRevokeId(null);
       await queryClient.invalidateQueries({ queryKey: ["devices"] });
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to revoke device"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to revoke device")),
   });
   const reactivateMutation = useMutation({
     mutationFn: (id: string) => reactivateDevice(id),
     onSuccess: async () => {
-      toast.success("Device reactivated. The employee can sign in again.");
+      toast.success(tx("Device reactivated. The employee can sign in again."));
       setReactivateId(null);
       await queryClient.invalidateQueries({ queryKey: ["devices"] });
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to reactivate device"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to reactivate device")),
   });
 
   // Spec 022: the computer whose "Mark as exam device" dialog is open.
@@ -216,14 +218,22 @@ function DevicesList() {
 
   return (
     <div className="studio-page">
-      <PageHeader title="Devices" description="Managed devices reporting to Khaliduo." />
+      <PageHeader
+        title={tx("Devices")}
+        description={tx("Managed devices reporting to Khaliduo.")}
+      />
 
       <div className="admin-metrics mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricTile
           icon={Laptop}
           value={counts.total}
-          label="Registered devices"
-          hint={`${counts.online} online, ${counts.offline} offline, ${counts.revoked} revoked`}
+          label={tx("Registered devices")}
+          hint={tx(
+            "{0} online, {1} offline, {2} revoked",
+            counts.online,
+            counts.offline,
+            counts.revoked,
+          )}
           tone="blue"
           onClick={() => {
             setQuery("");
@@ -233,11 +243,11 @@ function DevicesList() {
         <MetricTile
           icon={GraduationCap}
           value={counts.peopleNeedingExamDevice}
-          label="People needing an exam device"
+          label={tx("People needing an exam device")}
           hint={
             counts.peopleNeedingExamDevice
-              ? "Two or more computers, none chosen"
-              : "Everyone with a computer has one"
+              ? tx("Two or more computers, none chosen")
+              : tx("Everyone with a computer has one")
           }
           tone={counts.peopleNeedingExamDevice ? "amber" : "green"}
           onClick={() => setShow("unchosen")}
@@ -245,16 +255,16 @@ function DevicesList() {
         <MetricTile
           icon={WifiOff}
           value={counts.stale}
-          label={`Not seen for ${STALE_DAYS}+ days`}
-          hint="Active computers that stopped reporting"
+          label={tx("Not seen for {0}+ days", STALE_DAYS)}
+          hint={tx("Active computers that stopped reporting")}
           tone={counts.stale ? "amber" : "green"}
           onClick={() => setShow("stale")}
         />
         <MetricTile
           icon={ArrowDownToLine}
           value={counts.outdated}
-          label="Outdated tracker"
-          hint="Active computers on an older release"
+          label={tx("Outdated tracker")}
+          hint={tx("Active computers on an older release")}
           tone={counts.outdated ? "amber" : "green"}
           onClick={() => setShow("outdated")}
         />
@@ -265,12 +275,13 @@ function DevicesList() {
           <div className="mb-3 flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-warning-foreground" />
             <h2 className="text-sm font-extrabold">
-              Sign-in attempts on another employee&apos;s computer
+              {tx("Sign-in attempts on another employee's computer")}
             </h2>
           </div>
           <p className="mb-3 text-xs text-muted-foreground">
-            Khaliduo refused these sign-ins. Reassign the computer if it now belongs to the person
-            who tried, or dismiss the attempt.
+            {tx(
+              "Khaliduo refused these sign-ins. Reassign the computer if it now belongs to the person who tried, or dismiss the attempt.",
+            )}
           </p>
           <div className="space-y-2">
             {(attempts.data ?? []).map((attempt) => (
@@ -280,18 +291,22 @@ function DevicesList() {
               >
                 <div className="min-w-0 flex-1 text-sm">
                   <div>
-                    <span className="font-bold">{attempt.employeeName ?? "An employee"}</span> tried
-                    to sign in on{" "}
+                    <span className="font-bold">{attempt.employeeName ?? tx("An employee")}</span>{" "}
+                    {tx("tried to sign in on")}{" "}
                     <span className="font-bold">
-                      {attempt.ownerEmployeeName ?? "another employee"}
+                      {attempt.ownerEmployeeName ?? tx("another employee")}
                     </span>
-                    &apos;s computer <span className="font-bold">{attempt.deviceName}</span>
+                    {tx("'s computer")} <span className="font-bold">{attempt.deviceName}</span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {attempt.attemptCount === 1 ? "Once" : `${attempt.attemptCount} times`} · last{" "}
-                    {formatRelative(attempt.lastAttemptedAt)}
-                    {attempt.ipAddress ? ` · IP ${attempt.ipAddress}` : ""}
-                    {attempt.windowsUsername ? ` · Windows user ${attempt.windowsUsername}` : ""}
+                    {attempt.attemptCount === 1
+                      ? tx("Once")
+                      : tx("{0} times", attempt.attemptCount)}{" "}
+                    {tx("· last")} {tx.time(formatRelative(attempt.lastAttemptedAt))}
+                    {attempt.ipAddress ? " " + tx("· IP {0}", attempt.ipAddress) : ""}
+                    {attempt.windowsUsername
+                      ? " " + tx("· Windows user {0}", attempt.windowsUsername)
+                      : ""}
                   </div>
                 </div>
                 <Button
@@ -306,7 +321,7 @@ function DevicesList() {
                     })
                   }
                 >
-                  Reassign to {attempt.employeeName ?? "this employee"}
+                  {tx("Reassign to")} {attempt.employeeName ?? tx("this employee")}
                 </Button>
                 <Button
                   size="sm"
@@ -314,7 +329,7 @@ function DevicesList() {
                   disabled={dismissMutation.isPending}
                   onClick={() => dismissMutation.mutate(attempt.id)}
                 >
-                  Dismiss
+                  {tx("Dismiss")}
                 </Button>
               </div>
             ))}
@@ -325,7 +340,7 @@ function DevicesList() {
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <div className="grid gap-1">
           <label htmlFor="devices-search" className="text-xs font-semibold text-muted-foreground">
-            Search
+            {tx("Search")}
           </label>
           <div className="relative">
             <Search
@@ -340,7 +355,7 @@ function DevicesList() {
                 setQuery(event.target.value);
                 setSearch({ ...search, q: event.target.value.trim() || undefined });
               }}
-              placeholder="Computer, employee, IP or MAC"
+              placeholder={tx("Computer, employee, IP or MAC")}
               className="w-72 pl-9"
             />
           </div>
@@ -350,7 +365,7 @@ function DevicesList() {
             htmlFor="devices-show-filter"
             className="text-xs font-semibold text-muted-foreground"
           >
-            Show
+            {tx("Show")}
           </label>
           <Select
             value={show ?? ALL_DEVICES}
@@ -362,18 +377,18 @@ function DevicesList() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL_DEVICES}>{SHOW_TEXT.all.label}</SelectItem>
+              <SelectItem value={ALL_DEVICES}>{tx.label(SHOW_TEXT.all.label)}</SelectItem>
               <SelectItem value="unchosen">
-                {SHOW_TEXT.unchosen.label} ({counts.peopleNeedingExamDevice})
+                {tx.label(SHOW_TEXT.unchosen.label)} ({counts.peopleNeedingExamDevice})
               </SelectItem>
               <SelectItem value="stale">
-                {SHOW_TEXT.stale.label} ({counts.stale})
+                {tx("Not seen for {0}+ days", STALE_DAYS)} ({counts.stale})
               </SelectItem>
               <SelectItem value="outdated">
-                {SHOW_TEXT.outdated.label} ({counts.outdated})
+                {tx.label(SHOW_TEXT.outdated.label)} ({counts.outdated})
               </SelectItem>
               <SelectItem value="revoked">
-                {SHOW_TEXT.revoked.label} ({counts.revoked})
+                {tx.label(SHOW_TEXT.revoked.label)} ({counts.revoked})
               </SelectItem>
             </SelectContent>
           </Select>
@@ -381,14 +396,14 @@ function DevicesList() {
         {filterEmployeeName ? (
           <div className="flex items-center gap-1 rounded-full border bg-card py-1 pl-3 pr-1 text-sm">
             <span>
-              Computers of <span className="font-semibold">{filterEmployeeName}</span>
+              {tx("Computers of")} <span className="font-semibold">{filterEmployeeName}</span>
             </span>
             <Button
               variant="ghost"
               size="sm"
               className="h-7 w-7 rounded-full p-0"
-              aria-label="Show every employee's computers"
-              title="Show every employee's computers"
+              aria-label={tx("Show every employee's computers")}
+              title={tx("Show every employee's computers")}
               onClick={() => setSearch({ ...search, employee: undefined })}
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -396,7 +411,14 @@ function DevicesList() {
           </div>
         ) : null}
         {showText.help ? (
-          <p className="max-w-xl text-xs text-muted-foreground">{showText.help}</p>
+          <p className="max-w-xl text-xs text-muted-foreground">
+            {show === "stale"
+              ? tx(
+                  "These active computers haven't reported for {0} days or more. If the employee no longer uses one, revoke it. When someone is left with one active computer, it becomes their exam device automatically.",
+                  STALE_DAYS,
+                )
+              : tx.label(showText.help)}
+          </p>
         ) : null}
       </div>
 
@@ -404,16 +426,16 @@ function DevicesList() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Device</TableHead>
-              <TableHead>Employee</TableHead>
-              <TableHead>OS</TableHead>
-              <TableHead>IP address</TableHead>
-              <TableHead className="hidden 2xl:table-cell">MAC address</TableHead>
-              <TableHead>Agent</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Last seen</TableHead>
-              <TableHead className="hidden 2xl:table-cell">Registered</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Device")}</TableHead>
+              <TableHead>{tx("Employee")}</TableHead>
+              <TableHead>{tx("OS")}</TableHead>
+              <TableHead>{tx("IP address")}</TableHead>
+              <TableHead className="hidden 2xl:table-cell">{tx("MAC address")}</TableHead>
+              <TableHead>{tx("Agent")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead>{tx("Last seen")}</TableHead>
+              <TableHead className="hidden 2xl:table-cell">{tx("Registered")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -421,12 +443,14 @@ function DevicesList() {
               <TableRow>
                 <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
                   {search.q
-                    ? `No devices match "${search.q}".`
+                    ? tx('No devices match "{0}".', search.q)
                     : show
-                      ? showText.empty
+                      ? show === "stale"
+                        ? tx("Every active computer has reported in the last {0} days.", STALE_DAYS)
+                        : tx.label(showText.empty)
                       : filtered
-                        ? "No devices match this view."
-                        : SHOW_TEXT.all.empty}
+                        ? tx("No devices match this view.")
+                        : tx.label(SHOW_TEXT.all.empty)}
                   {filtered ? (
                     <Button
                       variant="link"
@@ -437,7 +461,7 @@ function DevicesList() {
                       }}
                       className="ml-1 h-auto p-0"
                     >
-                      Show all devices
+                      {tx("Show all devices")}
                     </Button>
                   ) : null}
                 </TableCell>
@@ -458,7 +482,7 @@ function DevicesList() {
                     <ExamDeviceNote device={device} />
                     {device.status === "offline" && otherOnlineDevice && (
                       <div className="mt-0.5 text-xs font-semibold text-success">
-                        Online on {otherOnlineDevice.name}
+                        {tx("Online on")} {otherOnlineDevice.name}
                       </div>
                     )}
                   </TableCell>
@@ -468,13 +492,16 @@ function DevicesList() {
                     {device.macAddress ?? "-"}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    v{device.agentVersion}
+                    {tx("v")}
+                    {device.agentVersion}
                     {device.updateRequired && device.status !== "revoked" && (
                       <div
                         className="mt-1 w-fit rounded px-1.5 py-0.5 font-sans text-xs font-semibold bg-warning/15 text-warning-foreground"
-                        title="Older than the published Khaliduo release. If this stays after the device has been online for an hour, reinstall Khaliduo on it."
+                        title={tx(
+                          "Older than the published Khaliduo release. If this stays after the device has been online for an hour, reinstall Khaliduo on it.",
+                        )}
                       >
-                        Outdated
+                        {tx("Outdated")}
                       </div>
                     )}
                   </TableCell>
@@ -482,18 +509,20 @@ function DevicesList() {
                     <StatusBadge status={device.status} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                    {formatRelative(device.lastSeen)}
+                    {tx.time(formatRelative(device.lastSeen))}
                     {stale && (
                       <div
                         className="mt-1 w-fit rounded px-1.5 py-0.5 text-xs font-semibold bg-warning/15 text-warning-foreground"
-                        title="Still active but silent. If the employee no longer uses this computer, revoke it."
+                        title={tx(
+                          "Still active but silent. If the employee no longer uses this computer, revoke it.",
+                        )}
                       >
-                        Not seen for {daysSinceSeen(device, now)} days
+                        {tx("Not seen for")} {daysSinceSeen(device, now)} {tx("days")}
                       </div>
                     )}
                   </TableCell>
                   <TableCell className="hidden text-sm 2xl:table-cell">
-                    {formatDate(device.registeredAt)}
+                    {tx.time(formatDate(device.registeredAt))}
                   </TableCell>
                   <TableCell>
                     {/* Fixed order, right-aligned: [Mark when needed] View ⋯ */}
@@ -501,12 +530,12 @@ function DevicesList() {
                       {markOnRow && (
                         <Button variant="outline" size="sm" onClick={() => setMarkTarget(device)}>
                           <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                          {EXAM_DEVICE_TEXT.mark}
+                          {tx.label(EXAM_DEVICE_TEXT.mark)}
                         </Button>
                       )}
                       <Button asChild variant="ghost" size="sm">
                         <Link to="/devices/$deviceId" params={{ deviceId: device.id }}>
-                          View
+                          {tx("View")}
                         </Link>
                       </Button>
                       {canManageDevices || (canMark && !markOnRow) ? (
@@ -514,14 +543,16 @@ function DevicesList() {
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="sm" className="px-2.5">
                               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                              <span className="sr-only">More actions for {device.name}</span>
+                              <span className="sr-only">
+                                {tx("More actions for")} {device.name}
+                              </span>
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-56">
                             {canMark && !markOnRow && (
                               <DropdownMenuItem onSelect={() => setMarkTarget(device)}>
                                 <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                                {EXAM_DEVICE_TEXT.mark}
+                                {tx.label(EXAM_DEVICE_TEXT.mark)}
                               </DropdownMenuItem>
                             )}
                             {canManageDevices && (
@@ -535,12 +566,12 @@ function DevicesList() {
                                   })
                                 }
                               >
-                                Reassign
+                                {tx("Reassign")}
                               </DropdownMenuItem>
                             )}
                             {canManageDevices && device.tokenStatus === "revoked" && (
                               <DropdownMenuItem onSelect={() => setReactivateId(device.id)}>
-                                Reactivate
+                                {tx("Reactivate")}
                               </DropdownMenuItem>
                             )}
                             {canManageDevices && device.tokenStatus === "valid" && (
@@ -550,7 +581,7 @@ function DevicesList() {
                                   onSelect={() => setRevokeId(device.id)}
                                   className="text-destructive focus:text-destructive"
                                 >
-                                  Revoke
+                                  {tx("Revoke")}
                                 </DropdownMenuItem>
                               </>
                             )}
@@ -566,23 +597,26 @@ function DevicesList() {
             })}
           </TableBody>
         </Table>
-        <AdminPagination {...devicePage} label="Devices" />
+        <AdminPagination {...devicePage} label={tx("Devices")} />
       </Card>
 
       <Dialog open={reassign !== null} onOpenChange={(open) => !open && setReassign(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reassign {reassign?.deviceName}</DialogTitle>
+            <DialogTitle>
+              {tx("Reassign")} {reassign?.deviceName}
+            </DialogTitle>
             <DialogDescription>
               {(emps.data ?? []).find((employee) => employee.id === reassign?.ownerId)?.name ??
-                "The current owner"}{" "}
-              is signed out of this computer and any running session on it ends. The new employee
-              then signs in on it. Work already recorded stays with the current owner.
+                tx("The current owner")}{" "}
+              {tx(
+                "is signed out of this computer and any running session on it ends. The new employee then signs in on it. Work already recorded stays with the current owner.",
+              )}
             </DialogDescription>
           </DialogHeader>
           {reassign?.employeeName ? (
             <p className="text-sm">
-              New owner: <span className="font-bold">{reassign.employeeName}</span>
+              {tx("New owner:")} <span className="font-bold">{reassign.employeeName}</span>
             </p>
           ) : (
             <Select
@@ -591,8 +625,8 @@ function DevicesList() {
                 setReassign((current) => (current ? { ...current, employeeId } : current))
               }
             >
-              <SelectTrigger aria-label="New owner">
-                <SelectValue placeholder="Choose the employee" />
+              <SelectTrigger aria-label={tx("New owner")}>
+                <SelectValue placeholder={tx("Choose the employee")} />
               </SelectTrigger>
               <SelectContent>
                 {(emps.data ?? [])
@@ -608,7 +642,7 @@ function DevicesList() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setReassign(null)}>
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button
               disabled={!reassign?.employeeId || reassignMutation.isPending}
@@ -620,7 +654,9 @@ function DevicesList() {
                 })
               }
             >
-              {reassign?.employeeName ? `Reassign to ${reassign.employeeName}` : "Reassign"}
+              {reassign?.employeeName
+                ? tx("Reassign to {0}", reassign.employeeName)
+                : tx("Reassign")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -639,19 +675,20 @@ function DevicesList() {
       <AlertDialog open={revokeId !== null} onOpenChange={(open) => !open && setRevokeId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Revoke device?</AlertDialogTitle>
+            <AlertDialogTitle>{tx("Revoke device?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              The employee is signed out of this computer and Khaliduo stops tracking on it. You can
-              reactivate it later; the employee then has to sign in again.
+              {tx(
+                "The employee is signed out of this computer and Khaliduo stops tracking on it. You can reactivate it later; the employee then has to sign in again.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               disabled={revokeMutation.isPending}
               onClick={() => revokeId && revokeMutation.mutate(revokeId)}
             >
-              Revoke
+              {tx("Revoke")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -663,19 +700,20 @@ function DevicesList() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reactivate device?</AlertDialogTitle>
+            <AlertDialogTitle>{tx("Reactivate device?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              This allows the same Khaliduo installation to sign in and register again. Previously
-              revoked device tokens remain invalid.
+              {tx(
+                "This allows the same Khaliduo installation to sign in and register again. Previously revoked device tokens remain invalid.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{tx("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               disabled={reactivateMutation.isPending}
               onClick={() => reactivateId && reactivateMutation.mutate(reactivateId)}
             >
-              Reactivate
+              {tx("Reactivate")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

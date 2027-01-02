@@ -64,7 +64,7 @@ import "./candidates.css";
 export function CandidatesBoard({
   search: urlSearch,
   onSearch: urlOnSearch,
-  translated = false,
+  translated = true,
 }: {
   search?: CandidatesSearch;
   onSearch?: (next: CandidatesSearch) => void;

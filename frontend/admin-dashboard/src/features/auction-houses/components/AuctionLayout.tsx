@@ -177,6 +177,8 @@ export function PageFailed({ error, onRetry }: { error: unknown; onRetry: () => 
 /** One button that switches the language and says so in the other language. Help stands beside it on every screen. */
 export function LanguageButton() {
   const { language, setLanguage } = useSectionLanguage();
+  const portal = usePortalManager();
+  if (!portal) return <ManagerHelp />;
   const next = language === "ar" ? "en" : "ar";
   return (
     <>

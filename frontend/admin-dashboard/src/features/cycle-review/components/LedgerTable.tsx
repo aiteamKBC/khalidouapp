@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, Info, Flag, ChevronRight } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,6 +17,7 @@ import {
 } from "../model/ledger";
 
 function LateDays({ row, open }: { row: Row; open: () => void }) {
+  const tx = useAdminText();
   const days = row.days.filter((d) => d.status === "late");
   return (
     <Tooltip>
@@ -33,13 +35,17 @@ function LateDays({ row, open }: { row: Row; open: () => void }) {
         side="top"
         className="max-h-[48vh] overflow-y-auto bg-popover p-3 text-popover-foreground border shadow-md"
       >
-        <strong>Late arrivals · {row.name}</strong>
+        <strong>
+          {tx("Late arrivals ·")} {row.name}
+        </strong>
         <div className="grid grid-cols-[auto_auto_auto] gap-x-4 gap-y-1 mt-2 tabular-nums">
           {days.map((d) => (
             <div className="contents" key={d.date}>
               <span>{dateLabel(d.date)}</span>
               <span>{clock(d.first)}</span>
-              <span>+{duration(d.late)} past grace</span>
+              <span>
+                +{duration(d.late)} {tx("past grace")}
+              </span>
             </div>
           ))}
         </div>
@@ -62,6 +68,7 @@ export function LedgerTable({
   sortBy: (k: Metric | "name") => void;
   open: (v: Detail) => void;
 }) {
+  const tx = useAdminText();
   const area = useRef<HTMLDivElement>(null);
   const firstDay = useRef<HTMLTableCellElement>(null);
   useEffect(() => {
@@ -81,7 +88,7 @@ export function LedgerTable({
     >
       <ColumnHelp note={columnNotes[key]}>
         <button onClick={() => sortBy(key)}>
-          {name}
+          {tx.label(name)}
           {sort.key === key && (sort.dir > 0 ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
         </button>
       </ColumnHelp>
@@ -96,7 +103,7 @@ export function LedgerTable({
             .map(([key, [mark, title]]) => (
               <span key={key}>
                 <i data-status={key}>{mark}</i>
-                {title}
+                {tx.label(title)}
               </span>
             ))}
         </div>
@@ -105,7 +112,7 @@ export function LedgerTable({
         ref={area}
         className="km-scroll"
         role="region"
-        aria-label="Attendance summary and calendar"
+        aria-label={tx("Attendance summary and calendar")}
         tabIndex={0}
       >
         <table>
@@ -115,7 +122,7 @@ export function LedgerTable({
               {visible.map(([k, name]) => header(k, name))}
               <ColumnHelp note={columnNotes.review}>
                 <th scope="col" tabIndex={0}>
-                  Review
+                  {tx("Review")}
                 </th>
               </ColumnHelp>
               {calendar &&
@@ -127,9 +134,10 @@ export function LedgerTable({
                       className="km-date"
                       scope="col"
                     >
-                      {new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(
-                        new Date(d.date),
-                      )}
+                      {new Intl.DateTimeFormat(tx.rtl ? "ar-EG-u-nu-latn" : "en", {
+                        weekday: "short",
+                        timeZone: "UTC",
+                      }).format(new Date(d.date))}
                       <b>{dateLabel(d.date)}</b>
                     </th>
                   </ColumnHelp>
@@ -145,7 +153,7 @@ export function LedgerTable({
                     <button className="km-person" onClick={() => open({ id })}>
                       <span>
                         <b>{row.name}</b>
-                        <small>{row.teams.join(", ") || row.job || "No team"}</small>
+                        <small>{row.teams.join(", ") || row.job || tx("No team")}</small>
                       </span>
                       <ChevronRight size={15} />
                     </button>
@@ -160,7 +168,7 @@ export function LedgerTable({
                           " · After " +
                           duration(row.totals.after)
                         : metric === "rest_days"
-                          ? "Unique worked rest dates, excluded from shift OT"
+                          ? tx("Unique worked rest dates, excluded from shift OT")
                           : title;
                     return (
                       <td
@@ -185,7 +193,7 @@ export function LedgerTable({
                             disabled={value === "—"}
                             title={
                               metric === "deductions"
-                                ? "Automatic lateness deductions · See dates and rules"
+                                ? tx("Automatic lateness deductions · See dates and rules")
                                 : hint
                             }
                             aria-label={row.name + " · " + title + " " + value}
@@ -199,7 +207,7 @@ export function LedgerTable({
                   })}
                   <td>
                     <button
-                      title={row.review.join(", ") || "View all days"}
+                      title={row.review.join(", ") || tx("View all days")}
                       onClick={() => open({ id, metric: row.review.length ? "review" : undefined })}
                       className={row.review.length ? "km-flag" : ""}
                     >
@@ -208,7 +216,7 @@ export function LedgerTable({
                           <Flag size={13} /> {row.review.length}
                         </>
                       ) : (
-                        "Clear"
+                        tx("Clear")
                       )}
                     </button>
                   </td>

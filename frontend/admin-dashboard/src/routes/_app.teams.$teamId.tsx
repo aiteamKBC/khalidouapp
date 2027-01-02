@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
@@ -108,6 +109,7 @@ function initials(name: string): string {
 }
 
 function TeamDetailPage() {
+  const tx = useAdminText();
   const { teamId } = Route.useParams();
   const { can } = useAuth();
   const canManage = can(permissions.teamsManage);
@@ -146,44 +148,44 @@ function TeamDetailPage() {
   const addMemberMutation = useMutation({
     mutationFn: () => addTeamMember(teamId, memberId, memberRole),
     onSuccess: async () => {
-      toast.success("Member added");
+      toast.success(tx("Member added"));
       setMemberId("");
       setMemberRole("member");
       await invalidateTeam();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to add member"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to add member")),
   });
 
   const removeMemberMutation = useMutation({
     mutationFn: (employeeId: string) => removeTeamMember(teamId, employeeId),
     onSuccess: async () => {
-      toast.success("Member removed");
+      toast.success(tx("Member removed"));
       await invalidateTeam();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to remove member"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to remove member")),
   });
 
   const addOwnerMutation = useMutation({
     mutationFn: () => addTeamOwner(teamId, ownerId),
     onSuccess: async () => {
-      toast.success("Team manager assigned");
+      toast.success(tx("Team manager assigned"));
       setOwnerId("");
       await invalidateTeam();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to assign team manager"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to assign team manager")),
   });
 
   const removeOwnerMutation = useMutation({
     mutationFn: (adminUserId: string) => removeTeamOwner(teamId, adminUserId),
     onSuccess: async () => {
-      toast.success("Team manager removed");
+      toast.success(tx("Team manager removed"));
       await invalidateTeam();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to remove team manager"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to remove team manager")),
   });
 
   const updateRoleMutation = useMutation({
@@ -215,13 +217,13 @@ function TeamDetailPage() {
       return result;
     },
     onSuccess: async () => {
-      toast.success("Team role and access updated");
+      toast.success(tx("Team role and access updated"));
       setEditingEmployee(null);
       setEditingTeamRole("member");
       await invalidateTeam();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to update team role"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to update team role")),
   });
 
   const memberCandidates = useMemo(() => {
@@ -276,13 +278,13 @@ function TeamDetailPage() {
     return (
       <EmptyState
         icon={Users}
-        title="Team couldn't be loaded"
-        description="The team may no longer exist, or the server is temporarily unavailable."
+        title={tx("Team couldn't be loaded")}
+        description={tx("The team may no longer exist, or the server is temporarily unavailable.")}
         action={
           <div className="flex gap-2">
             <BackButton fallbackHref="/teams" variant="outline" />
             <Button onClick={() => team.refetch()}>
-              <RefreshCw className="mr-2 h-4 w-4" /> Retry
+              <RefreshCw className="mr-2 h-4 w-4" /> {tx("Retry")}
             </Button>
           </div>
         }
@@ -295,7 +297,9 @@ function TeamDetailPage() {
       <BackButton fallbackHref="/teams" variant="ghost" size="sm" className="mb-2 -ml-2" />
       <PageHeader
         title={team.data.name}
-        description={team.data.description || "Monitor this team's people, activity, and devices."}
+        description={
+          team.data.description || tx("Monitor this team's people, activity, and devices.")
+        }
         actions={<StatusBadge status={team.data.status} />}
       />
 
@@ -306,44 +310,44 @@ function TeamDetailPage() {
               value="overview"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
-              <Activity className="h-4 w-4" /> Overview
+              <Activity className="h-4 w-4" /> {tx("Overview")}
             </TabsTrigger>
             <TabsTrigger
               value="members"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
-              <Users className="h-4 w-4" /> Members
+              <Users className="h-4 w-4" /> {tx("Members")}
             </TabsTrigger>
             <TabsTrigger
               value="live"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
-              <Activity className="h-4 w-4" /> Live Activity
+              <Activity className="h-4 w-4" /> {tx("Live Activity")}
             </TabsTrigger>
             <TabsTrigger
               value="screenshots"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
-              <Camera className="h-4 w-4" /> Screenshots
+              <Camera className="h-4 w-4" /> {tx("Screenshots")}
             </TabsTrigger>
             <TabsTrigger
               value="timesheets"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
-              <CalendarDays className="h-4 w-4" /> Timesheets
+              <CalendarDays className="h-4 w-4" /> {tx("Timesheets")}
             </TabsTrigger>
             <TabsTrigger
               value="devices"
               className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
             >
-              <Monitor className="h-4 w-4" /> Devices
+              <Monitor className="h-4 w-4" /> {tx("Devices")}
             </TabsTrigger>
             {showTests && (
               <TabsTrigger
                 value="tests"
                 className="gap-2 rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
               >
-                <ListChecks className="h-4 w-4" /> Tests
+                <ListChecks className="h-4 w-4" /> {tx("Tests")}
               </TabsTrigger>
             )}
           </TabsList>
@@ -351,81 +355,94 @@ function TeamDetailPage() {
 
         <TabsContent value="overview">
           <SectionIntro
-            title="Team overview"
-            description="Live headcount plus today's tracked time for this team."
+            title={tx("Team overview")}
+            description={tx("Live headcount plus today's tracked time for this team.")}
           />
           {stats.isLoading ? (
             <MetricSkeleton />
           ) : stats.isError ? (
             <LoadError
-              message="Team statistics couldn't be loaded."
+              message={tx("Team statistics couldn't be loaded.")}
               onRetry={() => stats.refetch()}
             />
           ) : stats.data ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <MetricLink label="View members" onClick={() => setActiveTab("members")}>
-                <StatCard label="Team members" value={stats.data.total} icon={Users} />
+              <MetricLink label={tx("View members")} onClick={() => setActiveTab("members")}>
+                <StatCard label={tx("Team members")} value={stats.data.total} icon={Users} />
               </MetricLink>
-              <MetricLink label="View live activity" onClick={() => setActiveTab("live")}>
+              <MetricLink label={tx("View live activity")} onClick={() => setActiveTab("live")}>
                 <StatCard
-                  label="Live now"
+                  label={tx("Live now")}
                   value={stats.data.online}
                   icon={Activity}
                   tone="success"
                 />
               </MetricLink>
-              <MetricLink label="View idle employees" onClick={() => setActiveTab("live")}>
+              <MetricLink label={tx("View idle employees")} onClick={() => setActiveTab("live")}>
                 <StatCard
-                  label="Idle people now"
+                  label={tx("Idle people now")}
                   value={stats.data.idle}
                   icon={Coffee}
                   tone="warning"
                 />
               </MetricLink>
-              <MetricLink label="View employees on break" onClick={() => setActiveTab("live")}>
+              <MetricLink
+                label={tx("View employees on break")}
+                onClick={() => setActiveTab("live")}
+              >
                 <StatCard
-                  label="On break now"
+                  label={tx("On break now")}
                   value={stats.data.onBreak}
                   icon={Coffee}
                   tone="info"
                 />
               </MetricLink>
-              <MetricLink label="View offline employees" onClick={() => setActiveTab("live")}>
+              <MetricLink label={tx("View offline employees")} onClick={() => setActiveTab("live")}>
                 <StatCard
-                  label="Offline people"
+                  label={tx("Offline people")}
                   value={stats.data.offline}
                   icon={PowerOff}
                   tone="destructive"
                 />
               </MetricLink>
-              <MetricLink label="View off-shift employees" onClick={() => setActiveTab("live")}>
+              <MetricLink
+                label={tx("View off-shift employees")}
+                onClick={() => setActiveTab("live")}
+              >
                 <StatCard
-                  label="Off shift now"
+                  label={tx("Off shift now")}
                   value={stats.data.offShift}
                   icon={Clock}
                   tone="info"
                 />
               </MetricLink>
               <StatCard
-                label="Worked today"
-                value={formatMinutes(Math.round(stats.data.hoursToday * 60))}
+                label={tx("Worked today")}
+                value={tx.time(formatMinutes(Math.round(stats.data.hoursToday * 60)))}
                 icon={Clock}
                 tone="info"
               />
               <StatCard
-                label="Active work time"
-                value={formatMinutes(stats.data.activeMin)}
+                label={tx("Active work time")}
+                value={tx.time(formatMinutes(stats.data.activeMin))}
                 icon={Activity}
                 tone="success"
               />
               <StatCard
-                label="Idle time today"
-                value={formatMinutes(stats.data.idleMin)}
+                label={tx("Idle time today")}
+                value={tx.time(formatMinutes(stats.data.idleMin))}
                 icon={Coffee}
                 tone="warning"
               />
-              <MetricLink label="View screenshots" onClick={() => setActiveTab("screenshots")}>
-                <StatCard label="Screenshots today" value={stats.data.screenshots} icon={Camera} />
+              <MetricLink
+                label={tx("View screenshots")}
+                onClick={() => setActiveTab("screenshots")}
+              >
+                <StatCard
+                  label={tx("Screenshots today")}
+                  value={stats.data.screenshots}
+                  icon={Camera}
+                />
               </MetricLink>
             </div>
           ) : null}
@@ -448,15 +465,15 @@ function TeamDetailPage() {
 
         <TabsContent value="members">
           <SectionIntro
-            title="Team members"
-            description="Add people to this team and open their profiles for more detail."
+            title={tx("Team members")}
+            description={tx("Add people to this team and open their profiles for more detail.")}
           />
           {canManage && (
             <Card className="p-4 mb-4">
               <div className="flex flex-wrap gap-2">
                 <Select value={memberId} onValueChange={setMemberId}>
                   <SelectTrigger className="w-72">
-                    <SelectValue placeholder="Choose employee" />
+                    <SelectValue placeholder={tx("Choose employee")} />
                   </SelectTrigger>
                   <SelectContent>
                     {memberCandidates.map((employee) => (
@@ -478,12 +495,12 @@ function TeamDetailPage() {
                   onValueChange={(value) => setMemberRole(value as TeamMemberRole)}
                 >
                   <SelectTrigger className="w-52">
-                    <SelectValue placeholder="Role" />
+                    <SelectValue placeholder={tx("Role")} />
                   </SelectTrigger>
                   <SelectContent>
                     {TEAM_MEMBER_ROLE_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {tx.label(option.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -494,24 +511,25 @@ function TeamDetailPage() {
                   onClick={() => addMemberMutation.mutate()}
                 >
                   <UserPlus className="mr-2 h-4 w-4" />
-                  {addMemberMutation.isPending ? "Adding..." : "Add member"}
+                  {addMemberMutation.isPending ? tx("Adding...") : tx("Add member")}
                 </Button>
                 <Button asChild variant="outline">
-                  <Link to="/employees">Manage employees</Link>
+                  <Link to="/employees">{tx("Manage employees")}</Link>
                 </Button>
               </div>
               {allEmps.isLoading && (
-                <p className="mt-3 text-sm text-muted-foreground">Loading employees...</p>
+                <p className="mt-3 text-sm text-muted-foreground">{tx("Loading employees...")}</p>
               )}
               {allEmps.isError && (
                 <p className="mt-3 text-sm text-destructive">
-                  Employees could not be loaded. Refresh the page and try again.
+                  {tx("Employees could not be loaded. Refresh the page and try again.")}
                 </p>
               )}
               {!allEmps.isLoading && !allEmps.isError && memberCandidates.length === 0 && (
                 <p className="mt-3 text-sm text-muted-foreground">
-                  No existing employees are available. Create an employee from Employees first, or
-                  every employee is already a member.
+                  {tx(
+                    "No existing employees are available. Create an employee from Employees first, or every employee is already a member.",
+                  )}
                 </p>
               )}
             </Card>
@@ -519,12 +537,17 @@ function TeamDetailPage() {
           {emps.isLoading ? (
             <ListSkeleton />
           ) : emps.isError ? (
-            <LoadError message="Team members couldn't be loaded." onRetry={() => emps.refetch()} />
+            <LoadError
+              message={tx("Team members couldn't be loaded.")}
+              onRetry={() => emps.refetch()}
+            />
           ) : (emps.data ?? []).length === 0 ? (
             <EmptyState
               icon={Users}
-              title="No members in this team"
-              description="Add an existing employee above to start seeing their activity and work data here."
+              title={tx("No members in this team")}
+              description={tx(
+                "Add an existing employee above to start seeing their activity and work data here.",
+              )}
             />
           ) : (
             <TeamStructure
@@ -546,18 +569,23 @@ function TeamDetailPage() {
 
         <TabsContent value="live">
           <SectionIntro
-            title="Live activity"
-            description="Current status and the latest connection received from each team member."
+            title={tx("Live activity")}
+            description={tx(
+              "Current status and the latest connection received from each team member.",
+            )}
           />
           {emps.isLoading ? (
             <ListSkeleton />
           ) : emps.isError ? (
-            <LoadError message="Live activity couldn't be loaded." onRetry={() => emps.refetch()} />
+            <LoadError
+              message={tx("Live activity couldn't be loaded.")}
+              onRetry={() => emps.refetch()}
+            />
           ) : (emps.data ?? []).length === 0 ? (
             <EmptyState
               icon={Activity}
-              title="No live activity"
-              description="Activity will appear after a team member connects the desktop app."
+              title={tx("No live activity")}
+              description={tx("Activity will appear after a team member connects the desktop app.")}
             />
           ) : (
             <Card>
@@ -572,7 +600,7 @@ function TeamDetailPage() {
                     <div>
                       <div className="font-medium">{employee.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        Last heartbeat {formatRelative(employee.lastHeartbeat)}
+                        {tx("Last heartbeat")} {tx.time(formatRelative(employee.lastHeartbeat))}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -588,8 +616,8 @@ function TeamDetailPage() {
 
         <TabsContent value="screenshots">
           <SectionIntro
-            title="Screenshots"
-            description="Open any capture to inspect it at full size, grouped by employee."
+            title={tx("Screenshots")}
+            description={tx("Open any capture to inspect it at full size, grouped by employee.")}
           />
           {(() => {
             const list = shots.data ?? [];
@@ -599,7 +627,7 @@ function TeamDetailPage() {
             if (shots.isError) {
               return (
                 <LoadError
-                  message="Screenshots couldn't be loaded."
+                  message={tx("Screenshots couldn't be loaded.")}
                   onRetry={() => shots.refetch()}
                 />
               );
@@ -608,8 +636,10 @@ function TeamDetailPage() {
               return (
                 <EmptyState
                   icon={ImageIcon}
-                  title="No screenshots yet"
-                  description="New captures will appear here after team members start tracking time."
+                  title={tx("No screenshots yet")}
+                  description={tx(
+                    "New captures will appear here after team members start tracking time.",
+                  )}
                 />
               );
             }
@@ -639,7 +669,7 @@ function TeamDetailPage() {
                         key={group.id}
                         type="button"
                         onClick={() => setSelectedShotFolderId(group.id)}
-                        className="group rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg"
+                        className="group rounded-2xl border bg-card p-4 text-start shadow-sm transition hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg"
                       >
                         <div className="relative h-32 overflow-hidden rounded-2xl bg-muted">
                           <div className="absolute left-4 top-4 z-10 grid h-12 w-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
@@ -664,7 +694,7 @@ function TeamDetailPage() {
                           <div className="min-w-0">
                             <p className="truncate text-sm font-extrabold">{group.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              {group.items.length} screenshots
+                              {group.items.length} {tx("screenshots")}
                             </p>
                           </div>
                         </div>
@@ -681,10 +711,10 @@ function TeamDetailPage() {
                         onClick={() => setSelectedShotFolderId(null)}
                       >
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to folders
+                        {tx("Back to folders")}
                       </Button>
                       <div className="text-sm text-muted-foreground">
-                        {selectedGroup.name} · {selectedGroup.items.length} screenshots
+                        {selectedGroup.name} · {selectedGroup.items.length} {tx("screenshots")}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -692,16 +722,16 @@ function TeamDetailPage() {
                         <button
                           type="button"
                           key={shot.id}
-                          className="group overflow-hidden rounded-md border border-border bg-card text-left transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="group overflow-hidden rounded-md border border-border bg-card text-start transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           onClick={() => setSelectedShot(shot)}
                         >
                           <ProtectedImage
                             src={shot.thumbnailUrl}
-                            alt={`Screenshot captured ${formatDateTime(shot.capturedAt)}`}
+                            alt={tx("Screenshot captured {0}", formatDateTime(shot.capturedAt))}
                             className="aspect-video w-full object-cover transition-transform group-hover:scale-[1.02]"
                           />
                           <span className="block px-2 py-1.5 text-xs text-muted-foreground">
-                            {formatDateTime(shot.capturedAt)}
+                            {tx.time(formatDateTime(shot.capturedAt))}
                           </span>
                         </button>
                       ))}
@@ -717,7 +747,7 @@ function TeamDetailPage() {
                         </span>
                         <span className="text-sm font-medium">{group.name}</span>
                         <span className="text-xs text-muted-foreground">
-                          · {group.items.length} screenshots
+                          · {group.items.length} {tx("screenshots")}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -725,16 +755,16 @@ function TeamDetailPage() {
                           <button
                             type="button"
                             key={shot.id}
-                            className="group overflow-hidden rounded-md border border-border bg-card text-left transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="group overflow-hidden rounded-md border border-border bg-card text-start transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => setSelectedShot(shot)}
                           >
                             <ProtectedImage
                               src={shot.thumbnailUrl}
-                              alt={`Screenshot captured ${formatDateTime(shot.capturedAt)}`}
+                              alt={tx("Screenshot captured {0}", formatDateTime(shot.capturedAt))}
                               className="aspect-video w-full object-cover transition-transform group-hover:scale-[1.02]"
                             />
                             <span className="block px-2 py-1.5 text-xs text-muted-foreground">
-                              {formatDateTime(shot.capturedAt)}
+                              {tx.time(formatDateTime(shot.capturedAt))}
                             </span>
                           </button>
                         ))}
@@ -749,18 +779,23 @@ function TeamDetailPage() {
 
         <TabsContent value="timesheets">
           <SectionIntro
-            title="Timesheets"
-            description="Filter, group, and review tracked time for this team during the current month."
+            title={tx("Timesheets")}
+            description={tx(
+              "Filter, group, and review tracked time for this team during the current month.",
+            )}
           />
           {ts.isLoading ? (
             <ListSkeleton />
           ) : ts.isError ? (
-            <LoadError message="Timesheets couldn't be loaded." onRetry={() => ts.refetch()} />
+            <LoadError
+              message={tx("Timesheets couldn't be loaded.")}
+              onRetry={() => ts.refetch()}
+            />
           ) : (ts.data ?? []).length === 0 ? (
             <EmptyState
               icon={CalendarDays}
-              title="No tracked time this month"
-              description="Completed and in-progress timesheets will appear here."
+              title={tx("No tracked time this month")}
+              description={tx("Completed and in-progress timesheets will appear here.")}
             />
           ) : (
             <TeamTimesheetsPanel timesheets={ts.data ?? []} employees={emps.data ?? []} />
@@ -769,18 +804,20 @@ function TeamDetailPage() {
 
         <TabsContent value="devices">
           <SectionIntro
-            title="Devices"
-            description="Computers registered to team members. Open a device to inspect its identity and connection history."
+            title={tx("Devices")}
+            description={tx(
+              "Computers registered to team members. Open a device to inspect its identity and connection history.",
+            )}
           />
           {devs.isLoading ? (
             <ListSkeleton />
           ) : devs.isError ? (
-            <LoadError message="Devices couldn't be loaded." onRetry={() => devs.refetch()} />
+            <LoadError message={tx("Devices couldn't be loaded.")} onRetry={() => devs.refetch()} />
           ) : (devs.data ?? []).length === 0 ? (
             <EmptyState
               icon={Monitor}
-              title="No devices in this team"
-              description="A device will appear after a team member enrolls the desktop app."
+              title={tx("No devices in this team")}
+              description={tx("A device will appear after a team member enrolls the desktop app.")}
             />
           ) : (
             <Card>
@@ -798,15 +835,16 @@ function TeamDetailPage() {
                     >
                       <div className="min-w-0">
                         <div className="font-medium">
-                          {nameById.get(device.employeeId) ?? "Unknown employee"}
+                          {nameById.get(device.employeeId) ?? tx("Unknown employee")}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {device.name} · {device.os} · v{device.agentVersion}
+                          {device.name} · {device.os} {tx("· v")}
+                          {device.agentVersion}
                           {device.windowsUsername ? ` · ${device.windowsUsername}` : ""}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {device.lastIpAddress ? `IP ${device.lastIpAddress} · ` : ""}
-                          last seen {formatRelative(device.lastSeen)}
+                          {device.lastIpAddress ? tx("IP {0} ·", device.lastIpAddress) + " " : ""}
+                          {tx("last seen")} {tx.time(formatRelative(device.lastSeen))}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -824,7 +862,9 @@ function TeamDetailPage() {
         {showTests && (
           <TabsContent value="tests">
             {activeTab === "tests" && (
-              <Suspense fallback={<p className="text-sm text-muted-foreground">Loading tests…</p>}>
+              <Suspense
+                fallback={<p className="text-sm text-muted-foreground">{tx("Loading tests…")}</p>}
+              >
                 <TeamTestsPanel teamId={teamId} teamName={team.data.name} />
               </Suspense>
             )}
@@ -837,36 +877,37 @@ function TeamDetailPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit team role</DialogTitle>
+            <DialogTitle>{tx("Edit team role")}</DialogTitle>
           </DialogHeader>
           {editingEmployee && (
             <div className="space-y-4">
               <div className="rounded-2xl border bg-muted/30 p-3">
                 <p className="text-sm font-extrabold">{editingEmployee.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {editingEmployee.jobTitle || "No job title"} · {editingEmployee.email}
+                  {editingEmployee.jobTitle || tx("No job title")} · {editingEmployee.email}
                 </p>
               </div>
               <div className="space-y-2">
-                <Label>Role in this team</Label>
+                <Label>{tx("Role in this team")}</Label>
                 <Select
                   value={editingTeamRole}
                   onValueChange={(value) => setEditingTeamRole(value as TeamMemberRole)}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Choose role" />
+                    <SelectValue placeholder={tx("Choose role")} />
                   </SelectTrigger>
                   <SelectContent>
                     {TEAM_MEMBER_ROLE_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {tx.label(option.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  This role is specific to this team. The job title stays separate on the employee
-                  profile.
+                  {tx(
+                    "This role is specific to this team. The job title stays separate on the employee profile.",
+                  )}
                 </p>
                 <div
                   className={cn(
@@ -878,21 +919,25 @@ function TeamDetailPage() {
                 >
                   {editingHasCompanyWideAccess && editingLinkedAdmin ? (
                     <>
-                      <span className="font-bold">Permission impact:</span> this person stays{" "}
-                      {roleLabel(editingLinkedAdmin.role)} with company-wide access. This only
-                      changes their label inside this team.
+                      <span className="font-bold">{tx("Permission impact:")}</span>{" "}
+                      {tx("this person stays")} {tx.label(roleLabel(editingLinkedAdmin.role))}{" "}
+                      {tx(
+                        "with company-wide access. This only changes their label inside this team.",
+                      )}
                     </>
                   ) : teamRoleHasAccess(editingTeamRole) ? (
                     <>
-                      <span className="font-bold">Permission impact:</span> this person will get
-                      Team Lead access for this team. They can view assigned-team members,
-                      timesheets, activity, screenshots, tasks, and team requests.
+                      <span className="font-bold">{tx("Permission impact:")}</span>{" "}
+                      {tx(
+                        "this person will get Team Lead access for this team. They can view assigned-team members, timesheets, activity, screenshots, tasks, and team requests.",
+                      )}
                     </>
                   ) : (
                     <>
-                      <span className="font-bold text-foreground">Permission impact:</span> this is
-                      a team label only. If they were only a Team Lead here, their assigned-team
-                      access will be removed.
+                      <span className="font-bold text-foreground">{tx("Permission impact:")}</span>{" "}
+                      {tx(
+                        "this is a team label only. If they were only a Team Lead here, their assigned-team access will be removed.",
+                      )}
                     </>
                   )}
                 </div>
@@ -906,7 +951,7 @@ function TeamDetailPage() {
               onClick={() => setEditingEmployee(null)}
               disabled={updateRoleMutation.isPending}
             >
-              Cancel
+              {tx("Cancel")}
             </Button>
             <Button
               type="button"
@@ -914,7 +959,7 @@ function TeamDetailPage() {
               disabled={updateRoleMutation.isPending || !editingEmployee}
               onClick={() => updateRoleMutation.mutate()}
             >
-              {updateRoleMutation.isPending ? "Saving..." : "Save role"}
+              {updateRoleMutation.isPending ? tx("Saving...") : tx("Save role")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -922,18 +967,20 @@ function TeamDetailPage() {
       <Dialog open={Boolean(selectedShot)} onOpenChange={(open) => !open && setSelectedShot(null)}>
         <DialogContent className="max-w-5xl">
           <DialogHeader>
-            <DialogTitle>Screenshot details</DialogTitle>
+            <DialogTitle>{tx("Screenshot details")}</DialogTitle>
           </DialogHeader>
           {selectedShot && (
             <div className="space-y-3">
               <ProtectedImage
                 src={selectedShot.fullUrl}
-                alt="Full-size employee screenshot"
+                alt={tx("Full-size employee screenshot")}
                 className="max-h-[70vh] w-full rounded-md bg-muted object-contain"
               />
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                <span>{formatDateTime(selectedShot.capturedAt)}</span>
-                <span>{selectedShot.isIdle ? "Captured while idle" : "Captured while active"}</span>
+                <span>{tx.time(formatDateTime(selectedShot.capturedAt))}</span>
+                <span>
+                  {selectedShot.isIdle ? tx("Captured while idle") : tx("Captured while active")}
+                </span>
               </div>
             </div>
           )}
@@ -953,14 +1000,15 @@ function SectionIntro({ title, description }: { title: string; description: stri
 }
 
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const tx = useAdminText();
   return (
     <EmptyState
       icon={RefreshCw}
       title={message}
-      description="Check your connection and try again."
+      description={tx("Check your connection and try again.")}
       action={
         <Button onClick={onRetry}>
-          <RefreshCw className="mr-2 h-4 w-4" /> Retry
+          <RefreshCw className="mr-2 h-4 w-4" /> {tx("Retry")}
         </Button>
       }
     />
@@ -1008,7 +1056,7 @@ function MetricLink({
     <button
       type="button"
       aria-label={label}
-      className="rounded-lg text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded-lg text-start transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={onClick}
     >
       {children}
@@ -1043,6 +1091,7 @@ function TeamStructure({
   onEditRole?: (employee: Employee) => void;
   onRemove?: (employeeId: string) => void;
 }) {
+  const tx = useAdminText();
   const ownerEmployeeIds = new Set(owners.map((owner) => owner.employeeId).filter(Boolean));
   const roleManagers = employees.filter(
     (employee) => !ownerEmployeeIds.has(employee.id) && employee.teamRole === "team_manager",
@@ -1059,32 +1108,32 @@ function TeamStructure({
     <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
       <Card>
         <CardHeader>
-          <CardTitle>Management</CardTitle>
+          <CardTitle>{tx("Management")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <StructureGroup
-            title="Team manager"
-            description="Accountability, permissions, and approvals for this team."
+            title={tx("Team manager")}
+            description={tx("Accountability, permissions, and approvals for this team.")}
           >
             {canManage && (
               <div className="mb-3 rounded-2xl border bg-muted/20 p-3">
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-64 flex-1 space-y-1.5">
-                    <Label>Assign manager</Label>
+                    <Label>{tx("Assign manager")}</Label>
                     <Select value={ownerId} onValueChange={setOwnerId}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Choose admin / HR / team manager" />
+                        <SelectValue placeholder={tx("Choose admin / HR / team manager")} />
                       </SelectTrigger>
                       <SelectContent>
                         {ownerCandidates.length === 0 ? (
                           <SelectItem value="none" disabled>
-                            No available managers
+                            {tx("No available managers")}
                           </SelectItem>
                         ) : (
                           ownerCandidates.map((user) => (
                             <SelectItem key={user.id} value={user.id}>
-                              {user.name} · {roleLabel(user.role)}
-                              {user.status === "invited" ? " · Invited" : ""}
+                              {user.name} · {tx.label(roleLabel(user.role))}
+                              {user.status === "invited" ? " " + tx("· Invited") : ""}
                             </SelectItem>
                           ))
                         )}
@@ -1097,13 +1146,13 @@ function TeamStructure({
                     disabled={!ownerId || ownerId === "none" || isOwnerSaving}
                     onClick={onAddOwner}
                   >
-                    Assign
+                    {tx("Assign")}
                   </Button>
                 </div>
               </div>
             )}
             {owners.length === 0 && roleManagers.length === 0 ? (
-              <EmptyRole text="No team manager assigned yet." />
+              <EmptyRole text={tx("No team manager assigned yet.")} />
             ) : (
               owners.map((owner) => (
                 <div key={owner.id} className="rounded-2xl border bg-muted/25 p-3">
@@ -1113,7 +1162,7 @@ function TeamStructure({
                       <div className="min-w-0">
                         <p className="truncate text-sm font-extrabold">{owner.name}</p>
                         <p className="truncate text-xs font-semibold text-muted-foreground">
-                          {owner.jobTitle || "No job title"}
+                          {owner.jobTitle || tx("No job title")}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">{owner.email}</p>
                       </div>
@@ -1127,13 +1176,13 @@ function TeamStructure({
                         disabled={isOwnerSaving}
                         onClick={() => onRemoveOwner(owner.id)}
                       >
-                        Remove
+                        {tx("Remove")}
                       </Button>
                     )}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <RolePill label={owner.jobTitle || "Team manager"} />
-                    <RolePill label={roleLabel(owner.role)} tone="primary" />
+                    <RolePill label={owner.jobTitle || tx("Team manager")} />
+                    <RolePill label={tx.label(roleLabel(owner.role))} tone="primary" />
                   </div>
                 </div>
               ))
@@ -1151,11 +1200,11 @@ function TeamStructure({
             ))}
           </StructureGroup>
           <StructureGroup
-            title="Team leads"
-            description="People leading daily work inside this team."
+            title={tx("Team leads")}
+            description={tx("People leading daily work inside this team.")}
           >
             {leads.length === 0 ? (
-              <EmptyRole text="No team leads inferred from job titles yet." />
+              <EmptyRole text={tx("No team leads inferred from job titles yet.")} />
             ) : (
               leads.map((employee) => (
                 <MemberCard
@@ -1175,11 +1224,11 @@ function TeamStructure({
 
       <Card>
         <CardHeader>
-          <CardTitle>Members</CardTitle>
+          <CardTitle>{tx("Members")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2">
           {members.length === 0 ? (
-            <EmptyRole text="No team members yet." />
+            <EmptyRole text={tx("No team members yet.")} />
           ) : (
             members.map((employee) => (
               <MemberCard
@@ -1236,6 +1285,7 @@ function MemberCard({
   onEditRole?: (employee: Employee) => void;
   onRemove?: (employeeId: string) => void;
 }) {
+  const tx = useAdminText();
   return (
     <div className="rounded-2xl border bg-card p-3 transition hover:border-primary/25 hover:shadow-sm">
       <div className="flex items-start justify-between gap-3">
@@ -1248,7 +1298,7 @@ function MemberCard({
           <div className="min-w-0">
             <p className="truncate text-sm font-extrabold">{employee.name}</p>
             <p className="truncate text-xs font-semibold text-muted-foreground">
-              {employee.jobTitle || "No job title"}
+              {employee.jobTitle || tx("No job title")}
             </p>
             <p className="truncate text-xs text-muted-foreground">{employee.email}</p>
           </div>
@@ -1261,7 +1311,7 @@ function MemberCard({
           {canManage && onEditRole && (
             <Button type="button" variant="ghost" size="sm" onClick={() => onEditRole(employee)}>
               <Pencil className="mr-1.5 h-3.5 w-3.5" />
-              Edit role
+              {tx("Edit role")}
             </Button>
           )}
           {canManage && onRemove && (
@@ -1272,10 +1322,10 @@ function MemberCard({
               disabled={isRemoving}
               onClick={() => onRemove(employee.id)}
             >
-              Remove
+              {tx("Remove")}
             </Button>
           )}
-          <Button asChild variant="ghost" size="icon" aria-label={`Open ${employee.name}`}>
+          <Button asChild variant="ghost" size="icon" aria-label={tx("Open {0}", employee.name)}>
             <Link to="/employees/$employeeId" params={{ employeeId: employee.id }}>
               <ChevronRight className="h-4 w-4" />
             </Link>
@@ -1331,6 +1381,7 @@ function TeamTimesheetsPanel({
   timesheets: Timesheet[];
   employees: Employee[];
 }) {
+  const tx = useAdminText();
   const [employeeFilter, setEmployeeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
@@ -1358,8 +1409,9 @@ function TeamTimesheetsPanel({
       ? groupTimesheets(filtered, (row) => row.employeeId)
           .map(([id, rows]) => ({
             id,
-            title: employeeById.get(id)?.name ?? "Unknown employee",
-            subtitle: employeeById.get(id)?.jobTitle || employeeById.get(id)?.email || "Employee",
+            title: employeeById.get(id)?.name ?? tx("Unknown employee"),
+            subtitle:
+              employeeById.get(id)?.jobTitle || employeeById.get(id)?.email || tx("Employee"),
             rows: rows.sort((a, b) => b.date.localeCompare(a.date)),
           }))
           .sort((a, b) => a.title.localeCompare(b.title))
@@ -1367,7 +1419,7 @@ function TeamTimesheetsPanel({
           .map(([date, rows]) => ({
             id: date,
             title: formatDate(date),
-            subtitle: `${rows.length} entries`,
+            subtitle: tx("{0} entries", rows.length),
             rows: rows.sort((a, b) =>
               (employeeById.get(a.employeeId)?.name ?? "").localeCompare(
                 employeeById.get(b.employeeId)?.name ?? "",
@@ -1379,26 +1431,41 @@ function TeamTimesheetsPanel({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Tracked" value={formatMinutes(totals.total)} icon={Clock} tone="info" />
         <StatCard
-          label="Active"
-          value={formatMinutes(totals.active)}
+          label={tx("Tracked")}
+          value={tx.time(formatMinutes(totals.total))}
+          icon={Clock}
+          tone="info"
+        />
+        <StatCard
+          label={tx("Active")}
+          value={tx.time(formatMinutes(totals.active))}
           icon={Activity}
           tone="success"
         />
-        <StatCard label="Idle" value={formatMinutes(totals.idle)} icon={Coffee} tone="warning" />
-        <StatCard label="Active rate" value={`${activeRate}%`} icon={Activity} tone="success" />
-        <StatCard label="Screenshots" value={totals.screenshots} icon={Camera} />
+        <StatCard
+          label={tx("Idle")}
+          value={tx.time(formatMinutes(totals.idle))}
+          icon={Coffee}
+          tone="warning"
+        />
+        <StatCard
+          label={tx("Active rate")}
+          value={`${activeRate}%`}
+          icon={Activity}
+          tone="success"
+        />
+        <StatCard label={tx("Screenshots")} value={totals.screenshots} icon={Camera} />
       </div>
 
       <Card className="p-4">
         <div className="grid gap-3 md:grid-cols-[1fr_180px_180px_180px_auto]">
           <Select value={employeeFilter} onValueChange={setEmployeeFilter}>
             <SelectTrigger>
-              <SelectValue placeholder="Employee" />
+              <SelectValue placeholder={tx("Employee")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All employees</SelectItem>
+              <SelectItem value="all">{tx("All employees")}</SelectItem>
               {employees.map((employee) => (
                 <SelectItem key={employee.id} value={employee.id}>
                   {employee.name}
@@ -1408,14 +1475,14 @@ function TeamTimesheetsPanel({
           </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger>
-              <SelectValue placeholder="Status" />
+              <SelectValue placeholder={tx("Status")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="complete">Complete</SelectItem>
-              <SelectItem value="in_progress">In progress</SelectItem>
-              <SelectItem value="approved_leave">Approved leave</SelectItem>
-              <SelectItem value="missing">Missing</SelectItem>
+              <SelectItem value="all">{tx("All statuses")}</SelectItem>
+              <SelectItem value="complete">{tx("Complete")}</SelectItem>
+              <SelectItem value="in_progress">{tx("In progress")}</SelectItem>
+              <SelectItem value="approved_leave">{tx("Approved leave")}</SelectItem>
+              <SelectItem value="missing">{tx("Missing")}</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -1423,11 +1490,11 @@ function TeamTimesheetsPanel({
             onValueChange={(value) => setGroupBy(value as "employee" | "day")}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Group by" />
+              <SelectValue placeholder={tx("Group by")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="employee">Group by employee</SelectItem>
-              <SelectItem value="day">Group by day</SelectItem>
+              <SelectItem value="employee">{tx("Group by employee")}</SelectItem>
+              <SelectItem value="day">{tx("Group by day")}</SelectItem>
             </SelectContent>
           </Select>
           <DateInput value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} />
@@ -1441,15 +1508,15 @@ function TeamTimesheetsPanel({
               setGroupBy("employee");
             }}
           >
-            Reset
+            {tx("Reset")}
           </Button>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>
-            Showing {filtered.length} of {timesheets.length} entries
+            {tx("Showing")} {filtered.length} {tx("of")} {timesheets.length} {tx("entries")}
           </span>
           <Button asChild variant="outline" size="sm">
-            <Link to="/timesheets">Open full timesheets</Link>
+            <Link to="/timesheets">{tx("Open full timesheets")}</Link>
           </Button>
         </div>
       </Card>
@@ -1457,8 +1524,8 @@ function TeamTimesheetsPanel({
       {filtered.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
-          title="No matching timesheets"
-          description="Try clearing the filters or choosing another employee/date."
+          title={tx("No matching timesheets")}
+          description={tx("Try clearing the filters or choosing another employee/date.")}
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
@@ -1483,7 +1550,7 @@ function TeamTimesheetsPanel({
                       </span>
                     </span>
                     <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
-                      {formatMinutes(groupTotals.total)}
+                      {tx.time(formatMinutes(groupTotals.total))}
                     </span>
                   </CardTitle>
                 </CardHeader>
@@ -1491,17 +1558,19 @@ function TeamTimesheetsPanel({
                   <div className="grid grid-cols-3 gap-2 text-center text-xs">
                     <div className="rounded-xl border p-2">
                       <p className="text-base font-extrabold">
-                        {formatMinutes(groupTotals.active)}
+                        {tx.time(formatMinutes(groupTotals.active))}
                       </p>
-                      <p className="text-muted-foreground">Active</p>
+                      <p className="text-muted-foreground">{tx("Active")}</p>
                     </div>
                     <div className="rounded-xl border p-2">
-                      <p className="text-base font-extrabold">{formatMinutes(groupTotals.idle)}</p>
-                      <p className="text-muted-foreground">Idle</p>
+                      <p className="text-base font-extrabold">
+                        {tx.time(formatMinutes(groupTotals.idle))}
+                      </p>
+                      <p className="text-muted-foreground">{tx("Idle")}</p>
                     </div>
                     <div className="rounded-xl border p-2">
                       <p className="text-base font-extrabold">{groupTotals.screenshots}</p>
-                      <p className="text-muted-foreground">Shots</p>
+                      <p className="text-muted-foreground">{tx("Shots")}</p>
                     </div>
                   </div>
                   <div className="space-y-2">
@@ -1517,16 +1586,17 @@ function TeamTimesheetsPanel({
                           <div className="min-w-0">
                             <p className="truncate font-semibold">
                               {groupBy === "employee"
-                                ? formatDate(row.date)
-                                : (employee?.name ?? "Unknown employee")}
+                                ? tx.time(formatDate(row.date))
+                                : (employee?.name ?? tx("Unknown employee"))}
                             </p>
                             <p className="truncate text-xs text-muted-foreground">
-                              active {formatMinutes(row.activeMinutes)} · idle{" "}
-                              {formatMinutes(row.idleMinutes)} · {row.screenshotCount} shots
+                              {tx("active")} {tx.time(formatMinutes(row.activeMinutes))}{" "}
+                              {tx("· idle")} {tx.time(formatMinutes(row.idleMinutes))} ·{" "}
+                              {row.screenshotCount} {tx("shots")}
                             </p>
                           </div>
                           <div className="text-right font-mono text-sm font-bold">
-                            {formatMinutes(row.totalMinutes)}
+                            {tx.time(formatMinutes(row.totalMinutes))}
                           </div>
                           <StatusBadge status={row.status} />
                         </Link>
@@ -1534,7 +1604,8 @@ function TeamTimesheetsPanel({
                     })}
                     {group.rows.length > 8 && (
                       <p className="text-center text-xs text-muted-foreground">
-                        +{group.rows.length - 8} more entries. Use filters or open full timesheets.
+                        +{group.rows.length - 8}{" "}
+                        {tx("more entries. Use filters or open full timesheets.")}
                       </p>
                     )}
                   </div>

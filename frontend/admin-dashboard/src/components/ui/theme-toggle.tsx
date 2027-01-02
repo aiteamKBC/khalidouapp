@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ function applyTheme(theme: Theme) {
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
+  const tx = useAdminText();
   const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
@@ -56,8 +58,8 @@ export function ThemeToggle({ className }: { className?: string }) {
         "grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-border bg-card text-muted-foreground transition hover:border-[#e5185d]/50 hover:text-[#e5185d]",
         className,
       )}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      title={dark ? "Light mode" : "Dark mode"}
+      aria-label={dark ? tx("Switch to light mode") : tx("Switch to dark mode")}
+      title={dark ? tx("Light mode") : tx("Dark mode")}
     >
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>

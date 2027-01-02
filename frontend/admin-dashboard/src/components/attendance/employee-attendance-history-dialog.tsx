@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -59,6 +60,7 @@ export function EmployeeAttendanceHistoryDialog({
   open,
   onOpenChange,
 }: EmployeeAttendanceHistoryDialogProps) {
+  const tx = useAdminText();
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const currentDay = localDateKey();
   const history = useQuery({
@@ -102,11 +104,11 @@ export function EmployeeAttendanceHistoryDialog({
             <div className="flex flex-wrap items-start justify-between gap-3 pr-7">
               <div>
                 <DialogTitle>
-                  {employeeName ?? history.data?.employeeName ?? "Attendance history"}
+                  {employeeName ?? history.data?.employeeName ?? tx("Attendance history")}
                 </DialogTitle>
                 <DialogDescription>
-                  Daily attendance from {startDate} through {endDate}. Select a date to inspect its
-                  full timeline.
+                  {tx("Daily attendance from")} {startDate} {tx("through")} {endDate}
+                  {tx(". Select a date to inspect its full timeline.")}
                 </DialogDescription>
               </div>
               {employeeId && (
@@ -114,13 +116,13 @@ export function EmployeeAttendanceHistoryDialog({
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to="/screenshots" search={{ employeeId, startDate, endDate }}>
                       <Images className="mr-1 h-4 w-4" />
-                      Period screenshots
+                      {tx("Period screenshots")}
                     </Link>
                   </Button>
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to="/history" search={{ employeeId, day: endDate }}>
                       <History className="mr-1 h-4 w-4" />
-                      End-day app & site history
+                      {tx("End-day app & site history")}
                     </Link>
                   </Button>
                 </div>
@@ -132,38 +134,47 @@ export function EmployeeAttendanceHistoryDialog({
             <div className="h-64 animate-pulse rounded-xl bg-muted" />
           ) : history.isError ? (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive">
-              Attendance history could not be loaded.
+              {tx("Attendance history could not be loaded.")}
             </div>
           ) : history.data ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <MiniMetric
-                  label="Scheduled days"
+                  label={tx("Scheduled days")}
                   value={String(history.data.summary.scheduledDays)}
                 />
-                <MiniMetric label="Worked days" value={String(history.data.summary.workedDays)} />
-                <MiniMetric label="Leave days" value={String(history.data.summary.leaveDays)} />
                 <MiniMetric
-                  label="Recorded overtime"
+                  label={tx("Worked days")}
+                  value={String(history.data.summary.workedDays)}
+                />
+                <MiniMetric
+                  label={tx("Leave days")}
+                  value={String(history.data.summary.leaveDays)}
+                />
+                <MiniMetric
+                  label={tx("Recorded overtime")}
                   value={formatDuration(history.data.summary.approvedOvertimeSeconds)}
                 />
-                <MiniMetric label="Screenshots" value={String(history.data.summary.screenshots)} />
+                <MiniMetric
+                  label={tx("Screenshots")}
+                  value={String(history.data.summary.screenshots)}
+                />
               </div>
 
               <div className="overflow-hidden rounded-xl border [&>div]:max-h-[54vh] [&>div]:overflow-auto">
                 <Table>
                   <TableHeader className="sticky top-0 z-20 bg-card shadow-sm [&_th]:bg-card">
                     <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Schedule</TableHead>
-                      <TableHead>First / last / sign-out</TableHead>
-                      <TableHead>Normal</TableHead>
-                      <TableHead>Idle</TableHead>
-                      <TableHead>Late</TableHead>
-                      <TableHead>Payable</TableHead>
-                      <TableHead>Extra / overtime</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Evidence</TableHead>
+                      <TableHead>{tx("Date")}</TableHead>
+                      <TableHead>{tx("Schedule")}</TableHead>
+                      <TableHead>{tx("First / last / sign-out")}</TableHead>
+                      <TableHead>{tx("Normal")}</TableHead>
+                      <TableHead>{tx("Idle")}</TableHead>
+                      <TableHead>{tx("Late")}</TableHead>
+                      <TableHead>{tx("Payable")}</TableHead>
+                      <TableHead>{tx("Extra / overtime")}</TableHead>
+                      <TableHead>{tx("Status")}</TableHead>
+                      <TableHead className="text-right">{tx("Evidence")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -179,7 +190,7 @@ export function EmployeeAttendanceHistoryDialog({
                     {rows.length === 0 && (
                       <TableRow>
                         <TableCell colSpan={10} className="py-10 text-center text-muted-foreground">
-                          No attendance days were found in this period.
+                          {tx("No attendance days were found in this period.")}
                         </TableCell>
                       </TableRow>
                     )}
@@ -200,11 +211,11 @@ export function EmployeeAttendanceHistoryDialog({
             <div className="flex flex-wrap items-start justify-between gap-3 pr-7">
               <div>
                 <DialogTitle>
-                  {employeeName ?? history.data?.employeeName ?? "Attendance detail"} ·{" "}
+                  {employeeName ?? history.data?.employeeName ?? tx("Attendance detail")} ·{" "}
                   {selectedDay}
                 </DialogTitle>
                 <DialogDescription>
-                  Full tracked activity, idle, breaks, extra work and overtime for this day.
+                  {tx("Full tracked activity, idle, breaks, extra work and overtime for this day.")}
                 </DialogDescription>
               </div>
               {employeeId && selectedDay && (
@@ -212,13 +223,13 @@ export function EmployeeAttendanceHistoryDialog({
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to="/screenshots" search={{ employeeId, day: selectedDay }}>
                       <Images className="mr-1 h-4 w-4" />
-                      Day screenshots
+                      {tx("Day screenshots")}
                     </Link>
                   </Button>
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to="/history" search={{ employeeId, day: selectedDay }}>
                       <History className="mr-1 h-4 w-4" />
-                      App & site history
+                      {tx("App & site history")}
                     </Link>
                   </Button>
                 </div>
@@ -230,69 +241,81 @@ export function EmployeeAttendanceHistoryDialog({
             <div className="h-64 animate-pulse rounded-xl bg-muted" />
           ) : dayDetail.isError ? (
             <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive">
-              Attendance detail could not be loaded.
+              {tx("Attendance detail could not be loaded.")}
             </div>
           ) : dayDetail.data ? (
             <div className="space-y-5">
               <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <MiniMetric
-                  label="Started"
-                  value={formatAttendanceStart(
-                    dayDetail.data.actualFirstActivityAt,
-                    dayDetail.data.timezone,
-                    dayDetail.data.continuedFromPreviousDay,
-                    dayDetail.data.continuedSessionStartedAt,
+                  label={tx("Started")}
+                  value={tx.time(
+                    formatAttendanceStart(
+                      dayDetail.data.actualFirstActivityAt,
+                      dayDetail.data.timezone,
+                      dayDetail.data.continuedFromPreviousDay,
+                      dayDetail.data.continuedSessionStartedAt,
+                    ),
                   )}
                 />
                 <MiniMetric
-                  label="Last activity"
-                  value={formatClock(dayDetail.data.actualLastActivityAt, dayDetail.data.timezone, dayDetail.data.date)}
+                  label={tx("Last activity")}
+                  value={tx.time(
+                    formatClock(
+                      dayDetail.data.actualLastActivityAt,
+                      dayDetail.data.timezone,
+                      dayDetail.data.date,
+                    ),
+                  )}
                 />
                 <MiniMetric
-                  label="Session"
-                  value={formatSessionStatus(
-                    dayDetail.data.isRunning,
-                    dayDetail.data.actualSignOutAt,
-                    dayDetail.data.timezone, dayDetail.data.date)}
+                  label={tx("Session")}
+                  value={tx.time(
+                    formatSessionStatus(
+                      dayDetail.data.isRunning,
+                      dayDetail.data.actualSignOutAt,
+                      dayDetail.data.timezone,
+                      dayDetail.data.date,
+                    ),
+                  )}
                 />
                 <MiniMetric
-                  label="Normal"
+                  label={tx("Normal")}
                   value={formatDuration(dayDetail.data.normalWorkedSeconds)}
                 />
                 <MiniMetric
-                  label="Recorded idle"
+                  label={tx("Recorded idle")}
                   value={formatDuration(dayDetail.data.recordedIdleSeconds)}
                 />
                 <MiniMetric
-                  label="Paid idle grace"
+                  label={tx("Paid idle grace")}
                   value={formatDuration(dayDetail.data.paidIdleGraceSeconds)}
                 />
                 <MiniMetric
-                  label="Deductible idle"
+                  label={tx("Deductible idle")}
                   value={formatDuration(dayDetail.data.idleSeconds)}
                 />
                 <MiniMetric
-                  label="Paid breaks"
+                  label={tx("Paid breaks")}
                   value={formatDuration(dayDetail.data.paidBreakSeconds)}
                 />
                 <MiniMetric
-                  label="Unpaid breaks"
+                  label={tx("Unpaid breaks")}
                   value={formatDuration(dayDetail.data.unpaidBreakSeconds)}
                 />
                 <MiniMetric
-                  label="Before shift"
+                  label={tx("Before shift")}
                   value={formatDuration(dayDetail.data.preShiftExtraSeconds)}
                 />
                 <MiniMetric
-                  label="After shift"
+                  label={tx("After shift")}
                   value={formatDuration(dayDetail.data.postShiftExtraSeconds)}
                 />
                 <MiniMetric
-                  label="Overtime"
+                  label={tx("Overtime")}
                   value={formatDuration(dayDetail.data.recordedOvertimeSeconds)}
                 />
                 <MiniMetric
-                  label="Payable"
+                  label={tx("Payable")}
                   value={formatDuration(dayDetail.data.totalPayableSeconds)}
                 />
               </div>
@@ -309,7 +332,7 @@ export function EmployeeAttendanceHistoryDialog({
               <div className="flex items-center justify-between gap-2">
                 {dayDetail.data.attendanceCorrection ? (
                   <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                    Attendance corrected
+                    {tx("Attendance corrected")}
                   </span>
                 ) : (
                   <span />
@@ -346,6 +369,7 @@ function AttendanceDayRow({
   timelineLoading: boolean;
   onSelectDay: (day: string) => void;
 }) {
+  const tx = useAdminText();
   const hasActivity = Boolean(timeline && timeline.intervals.length > 0);
   const showTimelineRow = hasActivity || (timelineLoading && Boolean(row.actualFirstActivityAt));
   const overtimeNotes = [
@@ -364,7 +388,7 @@ function AttendanceDayRow({
         <TableCell className="whitespace-nowrap font-semibold">
           <button
             type="button"
-            className="rounded text-left text-info underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded text-start text-info underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => onSelectDay(row.date)}
           >
             {row.date}
@@ -374,37 +398,42 @@ function AttendanceDayRow({
           </span>
         </TableCell>
         <TableCell className="whitespace-nowrap text-xs">
-          {formatClock(row.scheduledStartAt, row.timezone)} –{" "}
-          {formatClock(row.scheduledEndAt, row.timezone)}
+          {tx.time(formatClock(row.scheduledStartAt, row.timezone))} –{" "}
+          {tx.time(formatClock(row.scheduledEndAt, row.timezone))}
         </TableCell>
         <TableCell className="whitespace-nowrap text-xs">
-          Started{" "}
-          {formatAttendanceStart(
-            row.actualFirstActivityAt,
-            row.timezone,
-            row.continuedFromPreviousDay,
-            row.continuedSessionStartedAt,
+          {tx("Started")}{" "}
+          {tx.time(
+            formatAttendanceStart(
+              row.actualFirstActivityAt,
+              row.timezone,
+              row.continuedFromPreviousDay,
+              row.continuedSessionStartedAt,
+            ),
           )}{" "}
-          · Last activity {formatClock(row.actualLastActivityAt, row.timezone, row.date)}
+          {tx("· Last activity")}{" "}
+          {tx.time(formatClock(row.actualLastActivityAt, row.timezone, row.date))}
           <span
             className={`block text-[10px] ${
               row.isRunning ? "font-semibold text-emerald-700" : "text-muted-foreground"
             }`}
           >
-            {formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date)}
+            {tx.time(
+              formatSessionStatus(row.isRunning, row.actualSignOutAt, row.timezone, row.date),
+            )}
           </span>
         </TableCell>
         <TableCell>{formatDuration(row.normalWorkedSeconds)}</TableCell>
         <TableCell>
           {formatDuration(row.recordedIdleSeconds)}
           <span className="block text-[10px] text-muted-foreground">
-            {formatDuration(row.idleSeconds)} deductible
+            {formatDuration(row.idleSeconds)} {tx("deductible")}
           </span>
         </TableCell>
         <TableCell>
           {formatDuration(row.deductibleLateSeconds)}
           <span className="block text-[10px] text-muted-foreground">
-            {formatDuration(row.rawLateSeconds)} raw
+            {formatDuration(row.rawLateSeconds)} {tx("raw")}
           </span>
         </TableCell>
         <TableCell className="font-semibold">{formatDuration(row.totalPayableSeconds)}</TableCell>
@@ -417,7 +446,7 @@ function AttendanceDayRow({
             {formatDuration(row.recordedOvertimeSeconds)}
           </span>
           <span className="block text-[10px] text-muted-foreground">
-            {overtimeNotes.length ? overtimeNotes.join(" · ") : "No extra time"}
+            {overtimeNotes.length ? overtimeNotes.join(" · ") : tx("No extra time")}
           </span>
         </TableCell>
         <TableCell>
@@ -431,7 +460,7 @@ function AttendanceDayRow({
           <Button type="button" size="sm" variant="outline" asChild>
             <Link to="/screenshots" search={{ employeeId: row.employeeId, day: row.date }}>
               <Images className="mr-1 h-4 w-4" />
-              {row.screenshotCount} screenshots
+              {row.screenshotCount} {tx("screenshots")}
             </Link>
           </Button>
         </TableCell>
@@ -442,13 +471,13 @@ function AttendanceDayRow({
             {timeline && hasActivity ? (
               <div className="flex items-center gap-3">
                 <span className="w-12 shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {formatClock(timeline.intervals[0].startedAt, timeline.timezone)}
+                  {tx.time(formatClock(timeline.intervals[0].startedAt, timeline.timezone))}
                 </span>
                 <WorkdayActivityBar timeline={timeline} className="h-3 flex-1" />
                 <span className="w-12 shrink-0 text-right font-mono text-[11px] text-muted-foreground">
                   {timeline.intervals.at(-1)?.endedAt
-                    ? formatClock(timeline.intervals.at(-1)?.endedAt, timeline.timezone)
-                    : "Now"}
+                    ? tx.time(formatClock(timeline.intervals.at(-1)?.endedAt, timeline.timezone))
+                    : tx("Now")}
                 </span>
               </div>
             ) : (

@@ -149,7 +149,6 @@ export function OverviewPage({
 
   return (
     <AssessmentsPage
-      translated
       title={t.page.title}
       description={isHr ? t.page.descriptionHr : t.page.descriptionLeader}
     >

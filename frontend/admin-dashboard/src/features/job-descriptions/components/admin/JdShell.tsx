@@ -1,6 +1,4 @@
-// Spec 022: the frame of every HR job description page: header, the English
-// / Arabic switch (the admin's Assessments choice), the HR-only gate and a few
-// small shared pieces (state chip, confirmation dialog).
+// Shared HR job description header, access gate, state chip and confirmation dialog.
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -17,7 +15,6 @@ import {
 import { Button } from "@/components/admin/button";
 import { useAuth } from "@/lib/auth";
 import { hasHrAuthority } from "@/lib/permissions";
-import { LanguageSwitch } from "../../../assessments/components/admin/AssessmentsNav";
 import "../../../assessments/components/admin/assessments-admin.css";
 import {
   adminAreaProps,
@@ -57,7 +54,6 @@ export function JdPage({
         ) : (
           <span />
         )}
-        <LanguageSwitch />
       </div>
       <PageHeader title={title} description={description} actions={actions} />
       {hasHrAuthority(user) ? (

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CheckCheck, RefreshCw, X } from "lucide-react";
@@ -63,6 +64,7 @@ type BulkReviewAction = {
 };
 
 function TimeAdjustmentsPage() {
+  const tx = useAdminText();
   const { can, scopedTeamIds } = useAuth();
   const scope = scopedTeamIds();
   const queryClient = useQueryClient();
@@ -110,7 +112,9 @@ function TimeAdjustmentsPage() {
       setReviewingRequests((current) => ({ ...current, [id]: nextStatus }));
     },
     onSuccess: async (_, variables) => {
-      toast.success(variables.nextStatus === "approved" ? "Request approved" : "Request rejected");
+      toast.success(
+        variables.nextStatus === "approved" ? tx("Request approved") : tx("Request rejected"),
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["time-adjustments"] }),
         queryClient.invalidateQueries({ queryKey: ["ts"] }),
@@ -119,7 +123,7 @@ function TimeAdjustmentsPage() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to review request"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to review request")),
     onSettled: (_, __, variables) => {
       setReviewingRequests((current) => {
         const next = { ...current };
@@ -140,13 +144,17 @@ function TimeAdjustmentsPage() {
         requestGroup: "time",
       }),
     onSuccess: async (result) => {
-      const actionLabel = result.status === "approved" ? "approved" : "rejected";
+      const actionLabel = result.status === "approved" ? tx("approved") : tx("rejected");
       toast.success(
         `${result.reviewedCount} ${result.reviewedCount === 1 ? "request" : "requests"} ${actionLabel}`,
       );
       if (result.skippedCount > 0) {
         toast.warning(
-          `${result.skippedCount} ${result.skippedCount === 1 ? "request was" : "requests were"} skipped because they were already reviewed, outside your scope, or belonged to your own employee account.`,
+          tx(
+            "{0} {1} skipped because they were already reviewed, outside your scope, or belonged to your own employee account.",
+            result.skippedCount,
+            result.skippedCount === 1 ? tx("request was") : tx("requests were"),
+          ),
         );
       }
       setSelectedRequestIds([]);
@@ -160,7 +168,7 @@ function TimeAdjustmentsPage() {
       ]);
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Failed to review requests"),
+      toast.error(error instanceof Error ? error.message : tx("Failed to review requests")),
   });
 
   const canReview = can(permissions.timeRequestsManage);
@@ -193,26 +201,33 @@ function TimeAdjustmentsPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Time Requests"
-        description="Review requests to add missing tracked time or approve explained idle time."
+        title={tx("Time Requests")}
+        description={tx(
+          "Review requests to add missing tracked time or approve explained idle time.",
+        )}
         actions={
           <Button
             variant="outline"
-            aria-label="Refresh requests"
+            aria-label={tx("Refresh requests")}
             loading={requests.isFetching}
             onClick={() => void requests.refetch()}
           >
             <RefreshCw className="h-4 w-4" />
-            Refresh requests
+            {tx("Refresh requests")}
           </Button>
         }
       />
 
       {requests.isError ? (
-        <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
-          <p>Could not load time requests. Use Refresh requests to try again.</p>
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"
+        >
+          <p>{tx("Could not load time requests. Use Refresh requests to try again.")}</p>
           {requests.data !== undefined ? (
-            <p className="mt-1 text-muted-foreground">Showing the last loaded requests; new submissions may be missing.</p>
+            <p className="mt-1 text-muted-foreground">
+              {tx("Showing the last loaded requests; new submissions may be missing.")}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -228,10 +243,10 @@ function TimeAdjustmentsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Team" />
+              <SelectValue placeholder={tx("Team")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All teams</SelectItem>
+              <SelectItem value="all">{tx("All teams")}</SelectItem>
               {(teams.data ?? []).map((team) => (
                 <SelectItem key={team.id} value={team.id}>
                   {team.name}
@@ -247,10 +262,10 @@ function TimeAdjustmentsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Employee" />
+              <SelectValue placeholder={tx("Employee")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All employees</SelectItem>
+              <SelectItem value="all">{tx("All employees")}</SelectItem>
               {visibleEmployees.map((employee) => (
                 <SelectItem key={employee.id} value={employee.id}>
                   {employee.name}
@@ -266,13 +281,13 @@ function TimeAdjustmentsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Status" />
+              <SelectValue placeholder={tx("Status")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="rejected">Rejected</SelectItem>
-              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="pending">{tx("Pending")}</SelectItem>
+              <SelectItem value="approved">{tx("Approved")}</SelectItem>
+              <SelectItem value="rejected">{tx("Rejected")}</SelectItem>
+              <SelectItem value="all">{tx("All statuses")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -283,8 +298,8 @@ function TimeAdjustmentsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
             <div className="text-sm text-muted-foreground">
               {selectedPendingIds.length > 0
-                ? `${selectedPendingIds.length} selected`
-                : "Select requests to approve or reject together."}
+                ? tx("{0} selected", selectedPendingIds.length)
+                : tx("Select requests to approve or reject together.")}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -299,7 +314,7 @@ function TimeAdjustmentsPage() {
                 }
               >
                 <Check className="mr-1 h-4 w-4" />
-                Approve selected
+                {tx("Approve selected")}
               </Button>
               <Button
                 size="sm"
@@ -314,7 +329,7 @@ function TimeAdjustmentsPage() {
                 }
               >
                 <X className="mr-1 h-4 w-4" />
-                Reject selected
+                {tx("Reject selected")}
               </Button>
               <Button
                 size="sm"
@@ -328,7 +343,7 @@ function TimeAdjustmentsPage() {
                 }
               >
                 <CheckCheck className="mr-1 h-4 w-4" />
-                Approve all filtered
+                {tx("Approve all filtered")}
               </Button>
             </div>
           </div>
@@ -339,7 +354,7 @@ function TimeAdjustmentsPage() {
               <TableHead className="w-12">
                 {canReview && pendingRequests.length > 0 ? (
                   <Checkbox
-                    aria-label="Select all visible pending requests"
+                    aria-label={tx("Select all visible pending requests")}
                     checked={
                       allVisiblePendingSelected
                         ? true
@@ -352,27 +367,27 @@ function TimeAdjustmentsPage() {
                   />
                 ) : null}
               </TableHead>
-              <TableHead>Employee</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Requested</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Reviewed</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{tx("Employee")}</TableHead>
+              <TableHead>{tx("Type")}</TableHead>
+              <TableHead>{tx("Date")}</TableHead>
+              <TableHead>{tx("Requested")}</TableHead>
+              <TableHead>{tx("Reason")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead>{tx("Reviewed")}</TableHead>
+              <TableHead className="text-right">{tx("Actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {requests.isPending ? (
               <TableRow>
                 <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                  Loading time requests…
+                  {tx("Loading time requests…")}
                 </TableCell>
               </TableRow>
             ) : requests.isSuccess && requests.data.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                  No time requests match these filters.
+                  {tx("No time requests match these filters.")}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -383,7 +398,7 @@ function TimeAdjustmentsPage() {
                   <TableCell>
                     {canReview && request.status === "pending" ? (
                       <Checkbox
-                        aria-label={`Select ${request.employeeName}'s request`}
+                        aria-label={tx("Select {0}'s request", request.employeeName)}
                         checked={selectedPendingIds.includes(request.id)}
                         disabled={reviewBusy || Boolean(reviewingStatus)}
                         onCheckedChange={(checked) => toggleRequest(request.id, checked === true)}
@@ -393,17 +408,19 @@ function TimeAdjustmentsPage() {
                   <TableCell className="font-medium">{request.employeeName}</TableCell>
                   <TableCell>
                     <div className="font-medium">
-                      {requestTypeLabel[request.requestType ?? "manual_time"] ?? "Manual time"}
+                      {tx.label(
+                        requestTypeLabel[request.requestType ?? "manual_time"] ?? "Manual time",
+                      )}
                     </div>
                     {request.sourceStartAt && request.sourceEndAt ? (
                       <div className="text-xs text-muted-foreground">
-                        {formatDateTime(request.sourceStartAt)} →{" "}
-                        {formatDateTime(request.sourceEndAt)}
+                        {tx.time(formatDateTime(request.sourceStartAt))} →{" "}
+                        {tx.time(formatDateTime(request.sourceEndAt))}
                       </div>
                     ) : null}
                   </TableCell>
-                  <TableCell>{formatDate(request.requestedDate)}</TableCell>
-                  <TableCell>{formatMinutes(request.requestedMinutes)}</TableCell>
+                  <TableCell>{tx.time(formatDate(request.requestedDate))}</TableCell>
+                  <TableCell>{tx.time(formatMinutes(request.requestedMinutes))}</TableCell>
                   <TableCell className="max-w-md text-sm text-muted-foreground">
                     {request.reason}
                   </TableCell>
@@ -412,7 +429,11 @@ function TimeAdjustmentsPage() {
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {request.reviewedAt
-                      ? `${request.reviewedByName ?? "Admin"} at ${formatDateTime(request.reviewedAt)}`
+                      ? tx(
+                          "{0} at {1}",
+                          request.reviewedByName ?? "Admin",
+                          tx.time(formatDateTime(request.reviewedAt)),
+                        )
                       : "-"}
                   </TableCell>
                   <TableCell className="text-right">
@@ -431,7 +452,7 @@ function TimeAdjustmentsPage() {
                           }
                         >
                           <Check className="h-4 w-4 mr-1" />
-                          Approve
+                          {tx("Approve")}
                         </Button>
                         <Button
                           size="sm"
@@ -443,7 +464,7 @@ function TimeAdjustmentsPage() {
                           }
                         >
                           <X className="h-4 w-4 mr-1" />
-                          Reject
+                          {tx("Reject")}
                         </Button>
                       </div>
                     ) : (
@@ -466,16 +487,25 @@ function TimeAdjustmentsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {bulkAction?.status === "approved" ? "Approve requests?" : "Reject requests?"}
+              {bulkAction?.status === "approved" ? tx("Approve requests?") : tx("Reject requests?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {bulkAction?.scope === "filtered"
-                ? "This will approve every pending time request matching the current team and employee filters, including results not currently visible in the table."
-                : `This will ${bulkAction?.status === "approved" ? "approve" : "reject"} ${bulkAction?.requestIds?.length ?? 0} selected request${bulkAction?.requestIds?.length === 1 ? "" : "s"}.`}
+                ? tx(
+                    "This will approve every pending time request matching the current team and employee filters, including results not currently visible in the table.",
+                  )
+                : tx(
+                    "This will {0} {1} selected request{2}.",
+                    bulkAction?.status === "approved" ? tx("approve") : tx("reject"),
+                    bulkAction?.requestIds?.length ?? 0,
+                    bulkAction?.requestIds?.length === 1 || tx.rtl ? "" : "s",
+                  )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={bulkReviewMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={bulkReviewMutation.isPending}>
+              {tx("Cancel")}
+            </AlertDialogCancel>
             <AlertDialogAction
               disabled={!bulkAction || bulkReviewMutation.isPending}
               onClick={(event) => {
@@ -484,10 +514,10 @@ function TimeAdjustmentsPage() {
               }}
             >
               {bulkReviewMutation.isPending
-                ? "Reviewing..."
+                ? tx("Reviewing...")
                 : bulkAction?.status === "approved"
-                  ? "Approve"
-                  : "Reject"}
+                  ? tx("Approve")
+                  : tx("Reject")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

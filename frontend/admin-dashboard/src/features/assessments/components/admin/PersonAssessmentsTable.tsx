@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, FileText } from "lucide-react";
@@ -36,6 +37,7 @@ export function PersonAssessmentsTable({
   /** The "Force-submitted" chip's words on a translated page (English otherwise). */
   forcedText?: { label: string; hint: string };
 }) {
+  const tx = useAdminText();
   const [open, setOpen] = useState<string | null>(null);
   const columns = mode === "test" ? 9 : 8;
   return (
@@ -45,23 +47,23 @@ export function PersonAssessmentsTable({
         <TableHeader>
           <TableRow>
             <TableHead className="w-8">
-              <span className="sr-only">Details</span>
+              <span className="sr-only">{tx("Details")}</span>
             </TableHead>
             {mode === "test" ? (
               <>
-                <TableHead>Person</TableHead>
-                <TableHead>Team</TableHead>
+                <TableHead>{tx("Person")}</TableHead>
+                <TableHead>{tx("Team")}</TableHead>
               </>
             ) : (
-              <TableHead>Test</TableHead>
+              <TableHead>{tx("Test")}</TableHead>
             )}
-            <TableHead>Status</TableHead>
-            <TableHead>Taken</TableHead>
-            <TableHead className="text-right">Score</TableHead>
-            <TableHead>Result</TableHead>
-            <TableHead className="text-right">Attempts</TableHead>
+            <TableHead>{tx("Status")}</TableHead>
+            <TableHead>{tx("Taken")}</TableHead>
+            <TableHead className="text-right">{tx("Score")}</TableHead>
+            <TableHead>{tx("Result")}</TableHead>
+            <TableHead className="text-right">{tx("Attempts")}</TableHead>
             <TableHead>
-              <span className="sr-only">Answer sheet</span>
+              <span className="sr-only">{tx("Answer sheet")}</span>
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -79,7 +81,7 @@ export function PersonAssessmentsTable({
                       type="button"
                       className="pa-toggle"
                       aria-expanded={expanded}
-                      aria-label={`${expanded ? "Hide" : "Show"} details for ${label}`}
+                      aria-label={tx("{0} details for {1}", expanded ? "Hide" : "Show", label)}
                       onClick={() => setOpen(expanded ? null : row.key)}
                     >
                       {expanded ? (
@@ -94,7 +96,7 @@ export function PersonAssessmentsTable({
                       <TableCell>
                         <PersonLink row={row} />
                         <div className="pa-sub">
-                          {row.person.kind === "candidate" ? "Candidate" : "Employee"}
+                          {row.person.kind === "candidate" ? tx("Candidate") : tx("Employee")}
                           {row.person.code ? ` ${row.person.code}` : ""}
                         </div>
                       </TableCell>
@@ -116,7 +118,7 @@ export function PersonAssessmentsTable({
                     </TableCell>
                   )}
                   <TableCell>
-                    <Badge status={status.tone} label={status.label} />
+                    <Badge status={status.tone} label={tx.label(status.label)} />
                     <ForcedChip row={row} {...forcedText} />
                   </TableCell>
                   <TableCell className="text-sm">
@@ -136,7 +138,7 @@ export function PersonAssessmentsTable({
                           />
                         ) : null}
                         {row.marked_by_ai ? (
-                          <span className="asm-ai-tag asm-ai-tag-block">Marked by AI</span>
+                          <span className="asm-ai-tag asm-ai-tag-block">{tx("Marked by AI")}</span>
                         ) : null}
                       </>
                     )}
@@ -144,7 +146,7 @@ export function PersonAssessmentsTable({
                   <TableCell>
                     {verdict ? (
                       <span className="pa-verdict" data-tone={verdict.tone}>
-                        {verdict.label}
+                        {tx.label(verdict.label)}
                       </span>
                     ) : (
                       <span className="pa-sub">—</span>
@@ -157,7 +159,7 @@ export function PersonAssessmentsTable({
                     {row.can_view_answers && row.attempt_id ? (
                       <AnswersLink
                         attemptId={row.attempt_id}
-                        label={`Answers of ${row.person.name} for ${row.instrument.code}`}
+                        label={tx("Answers of {0} for {1}", row.person.name, row.instrument.code)}
                       />
                     ) : null}
                   </TableCell>
@@ -216,6 +218,7 @@ function PersonLink({ row }: { row: PersonAssessmentRow }) {
 }
 
 function AnswersLink({ attemptId, label }: { attemptId: string; label: string }) {
+  const tx = useAdminText();
   return (
     <Link
       to="/assessments/results/answers/$attemptId"
@@ -223,7 +226,7 @@ function AnswersLink({ attemptId, label }: { attemptId: string; label: string })
       className="pa-answers"
       aria-label={label}
     >
-      <FileText className="h-3.5 w-3.5" aria-hidden="true" /> Answers
+      <FileText className="h-3.5 w-3.5" aria-hidden="true" /> {tx("Answers")}
     </Link>
   );
 }
@@ -237,30 +240,31 @@ function RowDetail({
   actions?: ReactNode;
   forcedText?: { label: string; hint: string };
 }) {
+  const tx = useAdminText();
   const who = `${row.person.name}, ${row.instrument.code}`;
   return (
     <div className="pa-detail">
       <div className="pa-detail-main">
         <dl className="pa-facts">
           <div>
-            <dt>Requested or assigned</dt>
+            <dt>{tx("Requested or assigned")}</dt>
             <dd>{row.requested_at ? formatDayNumeric(row.requested_at) : "—"}</dd>
           </div>
           {row.instrument.pass_mark !== null && row.track === "exam" ? (
             <div>
-              <dt>Pass mark</dt>
+              <dt>{tx("Pass mark")}</dt>
               <dd>{row.instrument.pass_mark}</dd>
             </div>
           ) : null}
           {row.team ? (
             <div>
-              <dt>{row.person.kind === "candidate" ? "Team applied to" : "Team"}</dt>
+              <dt>{row.person.kind === "candidate" ? tx("Team applied to") : tx("Team")}</dt>
               <dd>{row.team.name || "—"}</dd>
             </div>
           ) : null}
         </dl>
         {row.sections.length > 0 ? (
-          <ul className="pa-sections" aria-label="Section scores">
+          <ul className="pa-sections" aria-label={tx("Section scores")}>
             {row.sections.map((section) => (
               <li key={section.name}>
                 <span>{section.name}</span>
@@ -272,15 +276,15 @@ function RowDetail({
         {row.feedback ? <p className="pa-feedback">{row.feedback}</p> : null}
         {row.track === "open" ? (
           <p className="pa-sub">
-            Answered on the employee's own device. Answers stay in the HCI screens.
+            {tx("Answered on the employee's own device. Answers stay in the HCI screens.")}
           </p>
         ) : null}
         {actions ? <div className="pa-actions">{actions}</div> : null}
       </div>
       <div className="pa-attempts">
-        <h4>Attempts</h4>
+        <h4>{tx("Attempts")}</h4>
         {row.attempts.length === 0 ? (
-          <p className="pa-sub">Not started yet.</p>
+          <p className="pa-sub">{tx("Not started yet.")}</p>
         ) : (
           <ol>
             {row.attempts.map((attempt) => {
@@ -291,21 +295,21 @@ function RowDetail({
                   <span className="pa-attempt-n">#{attempt.attempt_number}</span>
                   <span className="pa-attempt-body">
                     <span>
-                      {state.label}
+                      {tx.label(state.label)}
                       {attempt.submitted_at ? `, ${formatDayNumeric(attempt.submitted_at)}` : ""}
                       <ForcedChip row={attempt} {...forcedText} />
                     </span>
                     {attempt.score_total !== null ? (
                       <span className="pa-sub">
                         {scoreText(attempt.score_total)} / 10
-                        {verdict ? `, ${verdict.label.toLowerCase()}` : ""}
+                        {verdict ? `, ${tx.label(verdict.label).toLowerCase()}` : ""}
                       </span>
                     ) : null}
                   </span>
                   {attempt.can_view_answers ? (
                     <AnswersLink
                       attemptId={attempt.attempt_id}
-                      label={`Answers of ${who}, attempt ${attempt.attempt_number}`}
+                      label={tx("Answers of {0}, attempt {1}", who, attempt.attempt_number)}
                     />
                   ) : null}
                 </li>

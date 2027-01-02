@@ -1,3 +1,6 @@
+import { useAdminText } from "@/i18n/admin-text";
+import { AdminLocale } from "@/i18n/AdminLocale";
+import { AdminLanguageButton } from "@/i18n/AdminLanguageButton";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -15,7 +18,12 @@ export const Route = createFileRoute("/accept-invitation")({
   validateSearch: (search: Record<string, unknown>) => ({
     token: typeof search.token === "string" && search.token ? search.token : undefined,
   }),
-  component: AcceptInvitationPage,
+  component: () => (
+    <AdminLocale>
+      <AdminLanguageButton className="absolute end-4 top-4" />
+      <AcceptInvitationPage />
+    </AdminLocale>
+  ),
 });
 
 type UnavailableReason = "invalid" | "expired";
@@ -29,6 +37,7 @@ function unavailableReason(error: unknown): UnavailableReason {
 }
 
 function AcceptInvitationPage() {
+  const tx = useAdminText();
   const { token } = Route.useSearch();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -50,18 +59,18 @@ function AcceptInvitationPage() {
       setConfirmPassword("");
     },
     onError: (error) =>
-      setFormError(error instanceof Error ? error.message : "Could not accept invitation."),
+      setFormError(error instanceof Error ? error.message : tx("Could not accept invitation.")),
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setFormError(undefined);
     if (password.length < 8) {
-      setFormError("Password must be at least 8 characters.");
+      setFormError(tx("Password must be at least 8 characters."));
       return;
     }
     if (password !== confirmPassword) {
-      setFormError("Passwords do not match.");
+      setFormError(tx("Passwords do not match."));
       return;
     }
     accept.mutate();
@@ -76,8 +85,8 @@ function AcceptInvitationPage() {
     content = (
       <StatePanel
         icon={<Loader2 className="h-9 w-9 animate-spin text-primary" />}
-        title="Checking your invitation"
-        message="This will only take a moment."
+        title={tx("Checking your invitation")}
+        message={tx("This will only take a moment.")}
       />
     );
   } else if (invitation.isError) {
@@ -86,21 +95,23 @@ function AcceptInvitationPage() {
     content = (
       <StatePanel
         icon={<CheckCircle2 className="h-10 w-10 text-success" />}
-        title="Your account is ready"
+        title={tx("Your account is ready")}
         message={
           isAdminInvitation
-            ? "Your password has been saved. You can now sign in to the dashboard and employee app."
-            : "Your password has been saved. You can now sign in to the employee portal."
+            ? tx(
+                "Your password has been saved. You can now sign in to the dashboard and employee app.",
+              )
+            : tx("Your password has been saved. You can now sign in to the employee portal.")
         }
       >
         <div className="mt-5 space-y-2">
           {isAdminInvitation && (
             <Button asChild className="w-full">
-              <a href="/login">Open dashboard sign in</a>
+              <a href="/login">{tx("Open dashboard sign in")}</a>
             </Button>
           )}
           <Button asChild variant={isAdminInvitation ? "outline" : "default"} className="w-full">
-            <a href="/employee">Open employee portal</a>
+            <a href="/employee">{tx("Open employee portal")}</a>
           </Button>
         </div>
       </StatePanel>
@@ -116,9 +127,10 @@ function AcceptInvitationPage() {
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="items-center text-center">
           <BrandLogo className="mb-3 h-20 w-20 rounded-2xl" />
-          <CardTitle className="text-2xl">Welcome to Khaliduo</CardTitle>
+          <CardTitle className="text-2xl">{tx("Welcome to Khaliduo")}</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Hi {invitation.data.name}. Choose a password to finish setting up your account.
+            {tx("Hi")} {invitation.data.name}
+            {tx(". Choose a password to finish setting up your account.")}
           </p>
         </CardHeader>
         <CardContent>
@@ -126,12 +138,12 @@ function AcceptInvitationPage() {
             <div className="font-medium">{invitation.data.email}</div>
             <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
               <Clock3 className="h-3.5 w-3.5" />
-              Link expires {formatDateTime(invitation.data.expiresAt)}.
+              {tx("Link expires")} {tx.time(formatDateTime(invitation.data.expiresAt))}.
             </div>
           </div>
           <form className="space-y-4" onSubmit={submit}>
             <div className="space-y-1.5">
-              <Label htmlFor="invitation-password">Password</Label>
+              <Label htmlFor="invitation-password">{tx("Password")}</Label>
               <PasswordInput
                 id="invitation-password"
                 autoComplete="new-password"
@@ -142,7 +154,7 @@ function AcceptInvitationPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="invitation-confirm-password">Confirm password</Label>
+              <Label htmlFor="invitation-confirm-password">{tx("Confirm password")}</Label>
               <PasswordInput
                 id="invitation-confirm-password"
                 autoComplete="new-password"
@@ -154,8 +166,9 @@ function AcceptInvitationPage() {
             </div>
             <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              Use at least 8 characters. This invitation works once and your password is never
-              emailed back to anyone.
+              {tx(
+                "Use at least 8 characters. This invitation works once and your password is never emailed back to anyone.",
+              )}
             </p>
             {formError && (
               <p role="alert" className="text-sm text-destructive">
@@ -163,7 +176,7 @@ function AcceptInvitationPage() {
               </p>
             )}
             <Button className="w-full" type="submit" disabled={accept.isPending}>
-              {accept.isPending ? "Setting up account..." : "Accept invitation"}
+              {accept.isPending ? tx("Setting up account...") : tx("Accept invitation")}
             </Button>
           </form>
         </CardContent>
@@ -177,6 +190,7 @@ function AcceptInvitationPage() {
 }
 
 function UnavailableInvitation({ reason }: { reason: UnavailableReason }) {
+  const tx = useAdminText();
   return (
     <StatePanel
       icon={
@@ -186,15 +200,23 @@ function UnavailableInvitation({ reason }: { reason: UnavailableReason }) {
           <MailWarning className="h-10 w-10 text-destructive" />
         )
       }
-      title={reason === "expired" ? "This invitation has expired" : "Invitation link is not valid"}
+      title={
+        reason === "expired"
+          ? tx("This invitation has expired")
+          : tx("Invitation link is not valid")
+      }
       message={
         reason === "expired"
-          ? "Ask your administrator to resend the invitation. The new email will contain a fresh link."
-          : "This link may have already been used or revoked. Ask your administrator for a new invitation."
+          ? tx(
+              "Ask your administrator to resend the invitation. The new email will contain a fresh link.",
+            )
+          : tx(
+              "This link may have already been used or revoked. Ask your administrator for a new invitation.",
+            )
       }
     >
       <Button asChild variant="outline" className="mt-5 w-full">
-        <a href="/employee">Go to employee sign in</a>
+        <a href="/employee">{tx("Go to employee sign in")}</a>
       </Button>
     </StatePanel>
   );

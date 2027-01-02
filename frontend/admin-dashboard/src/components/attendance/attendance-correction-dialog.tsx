@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { PencilLine, Save, ShieldAlert } from "lucide-react";
@@ -63,6 +64,7 @@ export function CorrectAttendanceButton({
   buttonSize = "sm",
   buttonClassName,
 }: CorrectAttendanceProps) {
+  const tx = useAdminText();
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
 
@@ -81,16 +83,16 @@ export function CorrectAttendanceButton({
         onClick={() => setOpen(true)}
       >
         <PencilLine className="mr-1.5 h-4 w-4" />
-        {attendance.attendanceCorrection ? "Edit correction" : "Correct attendance"}
+        {attendance.attendanceCorrection ? tx("Edit correction") : tx("Correct attendance")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Correct attendance</DialogTitle>
+            <DialogTitle>{tx("Correct attendance")}</DialogTitle>
             <DialogDescription>
-              Adjust the payable accounting for this day. Raw tracking evidence —
-              sessions, screenshots, heartbeats, and activity events — is always
-              preserved.
+              {tx(
+                "Adjust the payable accounting for this day. Raw tracking evidence — sessions, screenshots, heartbeats, and activity events — is always preserved.",
+              )}
             </DialogDescription>
           </DialogHeader>
           <AttendanceCorrectionCard
@@ -121,6 +123,7 @@ function AttendanceCorrectionCard({
   onSaved: () => Promise<void>;
   onDone: () => void;
 }) {
+  const tx = useAdminText();
   const { can } = useAuth();
   const canEndSession = can(permissions.devicesManage);
 
@@ -153,23 +156,23 @@ function AttendanceCorrectionCard({
         reason,
       }),
     onSuccess: async () => {
-      toast.success("Attendance correction saved with an audit record.");
+      toast.success(tx("Attendance correction saved with an audit record."));
       await onSaved();
       onDone();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Could not save the correction."),
+      toast.error(error instanceof Error ? error.message : tx("Could not save the correction.")),
   });
 
   const remove = useMutation({
     mutationFn: () => deleteAttendanceCorrection(employeeId, workDate),
     onSuccess: async () => {
-      toast.success("Manual correction removed. Tracking evidence is active again.");
+      toast.success(tx("Manual correction removed. Tracking evidence is active again."));
       await onSaved();
       onDone();
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : "Could not remove the correction."),
+      toast.error(error instanceof Error ? error.message : tx("Could not remove the correction.")),
   });
 
   const endAndSave = useMutation({
@@ -187,13 +190,13 @@ function AttendanceCorrectionCard({
       });
     },
     onSuccess: async () => {
-      toast.success("Session closed and attendance correction saved.");
+      toast.success(tx("Session closed and attendance correction saved."));
       await onSaved();
       onDone();
     },
     onError: (error) =>
       toast.error(
-        error instanceof Error ? error.message : "Could not close the session and save.",
+        error instanceof Error ? error.message : tx("Could not close the session and save."),
       ),
   });
 
@@ -206,15 +209,22 @@ function AttendanceCorrectionCard({
         <div className="flex gap-2 rounded-md border border-amber-300/70 bg-amber-50/50 p-3 text-sm dark:bg-amber-950/20">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div className="space-y-1">
-            <p className="font-medium">This employee is still tracking.</p>
+            <p className="font-medium">{tx("This employee is still tracking.")}</p>
             <p className="text-muted-foreground">
-              A corrected end changes attendance accounting but does not stop the
-              desktop session. Correcting only the start time is safe. If the
-              employee can, ask them to Stop tracking normally first.
+              {tx(
+                "A corrected end changes attendance accounting but does not stop the desktop session. Correcting only the start time is safe. If the employee can, ask them to Stop tracking normally first.",
+              )}
             </p>
             {attendance.actualLastActivityAt && (
               <p className="text-xs text-muted-foreground">
-                Last activity: {formatClock(attendance.actualLastActivityAt, attendance.timezone, attendance.date)}
+                {tx("Last activity:")}{" "}
+                {tx.time(
+                  formatClock(
+                    attendance.actualLastActivityAt,
+                    attendance.timezone,
+                    attendance.date,
+                  ),
+                )}
               </p>
             )}
           </div>
@@ -223,7 +233,7 @@ function AttendanceCorrectionCard({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
-          <Label>Corrected start</Label>
+          <Label>{tx("Corrected start")}</Label>
           <Input
             type="time"
             value={startTime}
@@ -231,11 +241,11 @@ function AttendanceCorrectionCard({
             onChange={(event) => setStartTime(event.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Raw: {rawStart ? formatClock(rawStart, attendance.timezone) : "—"}
+            {tx("Raw:")} {rawStart ? tx.time(formatClock(rawStart, attendance.timezone)) : "—"}
           </p>
         </div>
         <div className="space-y-1.5">
-          <Label>Corrected end</Label>
+          <Label>{tx("Corrected end")}</Label>
           <Input
             type="time"
             value={endTime}
@@ -243,11 +253,11 @@ function AttendanceCorrectionCard({
             onChange={(event) => setEndTime(event.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Raw: {rawEnd ? formatClock(rawEnd, attendance.timezone) : "—"}
+            {tx("Raw:")} {rawEnd ? tx.time(formatClock(rawEnd, attendance.timezone)) : "—"}
           </p>
         </div>
         <div className="space-y-1.5">
-          <Label>Payable minutes adjustment</Label>
+          <Label>{tx("Payable minutes adjustment")}</Label>
           <Input
             type="number"
             min={-1440}
@@ -257,25 +267,26 @@ function AttendanceCorrectionCard({
             onChange={(event) => setPayableMinutesDelta(event.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Positive adds approved time; negative removes it.
+            {tx("Positive adds approved time; negative removes it.")}
           </p>
         </div>
       </div>
 
       <div className="space-y-1.5">
-        <Label>Required reason</Label>
+        <Label>{tx("Required reason")}</Label>
         <Input
           value={reason}
           maxLength={2000}
-          placeholder="Explain the evidence and why this correction is required."
+          placeholder={tx("Explain the evidence and why this correction is required.")}
           disabled={busy}
           onChange={(event) => setReason(event.target.value)}
         />
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Raw tracking evidence is preserved. The editor, reason, and old/new values
-        are written to the audit trail.
+        {tx(
+          "Raw tracking evidence is preserved. The editor, reason, and old/new values are written to the audit trail.",
+        )}
       </p>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -286,7 +297,7 @@ function AttendanceCorrectionCard({
             disabled={save.isPending || endAndSave.isPending}
             onClick={() => remove.mutate()}
           >
-            Remove correction
+            {tx("Remove correction")}
           </Button>
         )}
         <Button
@@ -295,7 +306,7 @@ function AttendanceCorrectionCard({
           onClick={() => save.mutate()}
         >
           <Save className="mr-2 h-4 w-4" />
-          {isRunning && enteringCorrectedEnd ? "Save correction only" : "Save correction"}
+          {isRunning && enteringCorrectedEnd ? tx("Save correction only") : tx("Save correction")}
         </Button>
         {isRunning && enteringCorrectedEnd && canEndSession && (
           <Button
@@ -304,13 +315,13 @@ function AttendanceCorrectionCard({
             disabled={busy || reasonTooShort}
             onClick={() => endAndSave.mutate()}
           >
-            End session and save correction
+            {tx("End session and save correction")}
           </Button>
         )}
       </div>
       {isRunning && enteringCorrectedEnd && !canEndSession && (
         <p className="text-right text-xs text-muted-foreground">
-          Ending the live session requires the device-management permission.
+          {tx("Ending the live session requires the device-management permission.")}
         </p>
       )}
     </div>

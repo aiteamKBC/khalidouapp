@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Save, Send, Archive } from "lucide-react";
@@ -79,6 +80,7 @@ const conflictText = (error: unknown, fallback: string) =>
 const NONE = "none";
 
 export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
+  const tx = useAdminText();
   const test = useTest(instrumentId);
   // Kept here: saving keys re-reads the test and remounts the editor.
   const [tab, setTab] = useState("questions");
@@ -86,7 +88,7 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
   const [keysNotFollowed, setKeysNotFollowed] = useState<string | null>(null);
   return (
     <AssessmentsPage
-      title={test.data?.title ?? "Test editor"}
+      title={test.data?.title ?? tx("Test editor")}
       description={
         test.data
           ? `${test.data.code}${test.data.author ? `, written by ${test.data.author.name}` : ""}`
@@ -95,12 +97,12 @@ export function TestEditorPage({ instrumentId }: { instrumentId: string }) {
       actions={
         <Button variant="outline" asChild>
           <Link to="/assessments/bank">
-            <ArrowLeft className="h-4 w-4" /> Test bank
+            <ArrowLeft className="h-4 w-4" /> {tx("Test bank")}
           </Link>
         </Button>
       }
     >
-      <QueryState query={test} subject="this test">
+      <QueryState query={test} subject={tx("this test")}>
         {(detail) => (
           <Editor
             key={`${detail.instrument_id}:${detail.current_version?.id ?? "none"}:${detail.current_version?.revision ?? 0}`}
@@ -129,6 +131,7 @@ function Editor({
   keysNotFollowed: string | null;
   setKeysNotFollowed: (versionId: string | null) => void;
 }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const actions = useTestActions(detail.instrument_id);
   const initial = useMemo<DraftState>(
@@ -205,13 +208,13 @@ function Editor({
         async (saved) => {
           setDirty(false);
           toast.success(
-            editingPublished ? `Saved as draft version ${nextVersion}.` : "Draft saved.",
+            editingPublished ? tx("Saved as draft version {0}.", nextVersion) : tx("Draft saved."),
           );
           const versionId = saved?.current_version?.id;
           if (!versionId || !showKeys) return;
           try {
             if (await actions.followKeys(versionId, items))
-              toast.success("Answer keys moved with their options.");
+              toast.success(tx("Answer keys moved with their options."));
             setKeysNotFollowed(null);
           } catch (error) {
             // A persistent warning on the editor (below), not only a toast.
@@ -219,7 +222,7 @@ function Editor({
             toast.error(errorMessage(error, KEYS_NOT_FOLLOWED));
           }
         },
-        (error) => toast.error(conflictText(error, "Couldn't save the draft.")),
+        (error) => toast.error(conflictText(error, tx("Couldn't save the draft."))),
       );
   };
   const publish = () => {
@@ -235,14 +238,14 @@ function Editor({
       onSuccess: () => {
         setConfirm(null);
         setPublishError(null);
-        toast.success("Published. New requests and assignments use this version.");
+        toast.success(tx("Published. New requests and assignments use this version."));
       },
       onError: (error) => {
         // 422 ASSESSMENT_PUBLISH_PROBLEMS: the re-read draft lists them below.
         setPublishError(
           errorCode(error) === "ASSESSMENT_PUBLISH_PROBLEMS"
-            ? "Fix the problems listed below, then publish again."
-            : conflictText(error, "Couldn't publish."),
+            ? tx("Fix the problems listed below, then publish again.")
+            : conflictText(error, tx("Couldn't publish.")),
         );
         setConfirm(null);
       },
@@ -252,33 +255,40 @@ function Editor({
       onSuccess: () => {
         setConfirm(null);
         toast.success(
-          "Retired. It can't be requested or assigned any more; finished results stay.",
+          tx("Retired. It can't be requested or assigned any more; finished results stay."),
         );
       },
-      onError: (error) => toast.error(conflictText(error, "Couldn't retire the test.")),
+      onError: (error) => toast.error(conflictText(error, tx("Couldn't retire the test."))),
     });
 
   return (
     <TestImageScope.Provider value={detail.instrument_id}>
       <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <Badge status={TEST_STATE_TONE[detail.state]} label={TEST_STATE_TEXT[detail.state]} />
+          <Badge
+            status={TEST_STATE_TONE[detail.state]}
+            label={tx.label(TEST_STATE_TEXT[detail.state])}
+          />
           {current ? (
             <span className="text-muted-foreground">
-              Showing version {current.sequence} ({TEST_STATE_TEXT[current.status].toLowerCase()}
-              {current.status === "draft" && !current.keys_ready ? ", answer keys incomplete" : ""})
+              {tx("Showing version")} {current.sequence} (
+              {TEST_STATE_TEXT[current.status].toLowerCase()}
+              {current.status === "draft" && !current.keys_ready
+                ? tx(", answer keys incomplete")
+                : ""}
+              )
             </span>
           ) : null}
           {withheld ? (
             <span className="text-muted-foreground">{CONTENT_WITHHELD_TEXT}</span>
           ) : readOnly ? (
             <span className="text-muted-foreground">
-              View only. Copy it from the bank to make your own version.
+              {tx("View only. Copy it from the bank to make your own version.")}
             </span>
           ) : editingPublished ? (
             <span className="text-muted-foreground">
-              Editing a published test creates draft version {nextVersion}; attempts already started
-              keep theirs.
+              {tx("Editing a published test creates draft version")} {nextVersion}
+              {tx("; attempts already started keep theirs.")}
             </span>
           ) : null}
         </div>
@@ -290,7 +300,8 @@ function Editor({
               loading={actions.draft.isPending}
               onClick={save}
             >
-              <Save className="h-4 w-4" /> {editingPublished ? "Save as new draft" : "Save draft"}
+              <Save className="h-4 w-4" />{" "}
+              {editingPublished ? tx("Save as new draft") : tx("Save draft")}
             </Button>
             {current?.status === "draft" ? (
               <Button
@@ -299,12 +310,12 @@ function Editor({
                 title={publishBlocked ?? undefined}
                 aria-describedby={publishBlocked ? "publish-blocked-reason" : undefined}
               >
-                <Send className="h-4 w-4" /> Publish
+                <Send className="h-4 w-4" /> {tx("Publish")}
               </Button>
             ) : null}
             {published ? (
               <Button variant="outline" onClick={() => setConfirm("retire")}>
-                <Archive className="h-4 w-4" /> Retire
+                <Archive className="h-4 w-4" /> {tx("Retire")}
               </Button>
             ) : null}
           </div>
@@ -312,7 +323,7 @@ function Editor({
       </Card>
       {!readOnly && current?.status === "draft" && publishBlocked ? (
         <p id="publish-blocked-reason" className="sr-only">
-          Publish is unavailable: {publishBlocked}
+          {tx("Publish is unavailable:")} {publishBlocked}
         </p>
       ) : null}
       {keysWarning ? (
@@ -320,10 +331,10 @@ function Editor({
           role="alert"
           className="mb-4 rounded-lg border border-amber-400/50 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100"
         >
-          <p className="font-medium">Answer keys may point at the wrong options</p>
+          <p className="font-medium">{tx("Answer keys may point at the wrong options")}</p>
           <p className="mt-1">{KEYS_NOT_FOLLOWED}</p>
           <Button variant="outline" size="sm" className="mt-2" onClick={() => setTab("keys")}>
-            Open Answer keys
+            {tx("Open Answer keys")}
           </Button>
         </div>
       ) : null}
@@ -333,7 +344,9 @@ function Editor({
           className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"
         >
           <p className="font-medium">
-            {publishError ? "The server didn't publish this version." : "Before you can publish"}
+            {publishError
+              ? tx("The server didn't publish this version.")
+              : tx("Before you can publish")}
           </p>
           {publishError ? <p className="mt-1">{publishError}</p> : null}
           {serverProblems.length > 0 ? (
@@ -351,17 +364,20 @@ function Editor({
 
       <Tabs value={activeTab} onValueChange={setTab}>
         <TabsList className="mb-3">
-          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="details">{tx("Details")}</TabsTrigger>
           {withheld ? null : (
             <TabsTrigger value="questions">
-              Questions ({draft.items.length}){dirty ? " *" : ""}
+              {tx("Questions (")}
+              {draft.items.length}){dirty ? " *" : ""}
             </TabsTrigger>
           )}
-          {withheld ? null : <TabsTrigger value="preview">Preview as employee</TabsTrigger>}
-          {showKeys && current ? <TabsTrigger value="keys">Answer keys</TabsTrigger> : null}
-          <TabsTrigger value="versions">Versions</TabsTrigger>
-          {withheld ? null : <TabsTrigger value="audience">Audience and delivery</TabsTrigger>}
-          {showPeople ? <TabsTrigger value="people">People</TabsTrigger> : null}
+          {withheld ? null : <TabsTrigger value="preview">{tx("Preview as employee")}</TabsTrigger>}
+          {showKeys && current ? <TabsTrigger value="keys">{tx("Answer keys")}</TabsTrigger> : null}
+          <TabsTrigger value="versions">{tx("Versions")}</TabsTrigger>
+          {withheld ? null : (
+            <TabsTrigger value="audience">{tx("Audience and delivery")}</TabsTrigger>
+          )}
+          {showPeople ? <TabsTrigger value="people">{tx("People")}</TabsTrigger> : null}
         </TabsList>
         {withheld ? null : (
           <TabsContent value="audience">
@@ -383,9 +399,10 @@ function Editor({
         <TabsContent value="details">
           {withheld ? (
             <Card className="mb-3 p-4 text-sm">
-              <p className="font-medium">Questions hidden</p>
+              <p className="font-medium">{tx("Questions hidden")}</p>
               <p className="mt-1 text-muted-foreground">
-                {CONTENT_WITHHELD_TEXT} You can still see its title, subject, level and status.
+                {CONTENT_WITHHELD_TEXT}{" "}
+                {tx("You can still see its title, subject, level and status.")}
               </p>
             </Card>
           ) : null}
@@ -396,8 +413,9 @@ function Editor({
             <Card className="mb-3 p-4">
               <label className="grid gap-1.5 text-sm" htmlFor="test-instructions">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Instructions shown before the first question: what this is, how to answer and how
-                  long it takes
+                  {tx(
+                    "Instructions shown before the first question: what this is, how to answer and how long it takes",
+                  )}
                 </span>
                 <Textarea
                   id="test-instructions"
@@ -414,7 +432,7 @@ function Editor({
               {detail.languages.includes("ar") && (
                 <label className="mt-3 grid gap-1.5 text-sm" htmlFor="test-instructions-ar">
                   <span className="text-xs font-medium text-muted-foreground">
-                    Arabic instructions (shown when the person picks Arabic)
+                    {tx("Arabic instructions (shown when the person picks Arabic)")}
                   </span>
                   <Textarea
                     id="test-instructions-ar"
@@ -474,32 +492,37 @@ function Editor({
                 .sort((a, b) => b.sequence - a.sequence)
                 .map((version) => (
                   <li key={version.id} className="flex flex-wrap items-center gap-3">
-                    <b>Version {version.sequence}</b>
+                    <b>
+                      {tx("Version")} {version.sequence}
+                    </b>
                     {version.label ? (
                       <span className="text-muted-foreground">{version.label}</span>
                     ) : null}
                     <Badge
                       status={TEST_STATE_TONE[version.status]}
-                      label={TEST_STATE_TEXT[version.status]}
+                      label={tx.label(TEST_STATE_TEXT[version.status])}
                     />
                     <span className="text-muted-foreground">
-                      created {formatDay(version.created_at)}
-                      {version.published_at ? `, published ${formatDay(version.published_at)}` : ""}
-                      , {version.item_count} {version.item_count === 1 ? "question" : "questions"}
-                      {version.keys_ready ? "" : ", keys incomplete"}
+                      {tx("created")} {tx.time(formatDay(version.created_at))}
+                      {version.published_at
+                        ? tx(", published {0}", tx.time(formatDay(version.published_at)))
+                        : ""}
+                      , {version.item_count}{" "}
+                      {version.item_count === 1 ? tx("question") : tx("questions")}
+                      {version.keys_ready ? "" : tx(", keys incomplete")}
                     </span>
                   </li>
                 ))}
             </ol>
             {detail.copied_from_instrument_id ? (
               <p className="mt-3 text-xs text-muted-foreground">
-                Copied from{" "}
+                {tx("Copied from")}{" "}
                 <Link
                   to="/assessments/bank/$instrumentId"
                   params={{ instrumentId: detail.copied_from_instrument_id }}
                   className="underline"
                 >
-                  the original test
+                  {tx("the original test")}
                 </Link>
                 .
               </p>
@@ -513,17 +536,21 @@ function Editor({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>
-                {confirm === "publish" ? "Publish this version?" : "Retire this test?"}
+                {confirm === "publish" ? tx("Publish this version?") : tx("Retire this test?")}
               </DialogTitle>
               <DialogDescription>
                 {confirm === "publish"
-                  ? "Employees can request it and HR can assign it. Attempts already started keep the version they began with. Later edits create a new draft version."
-                  : "Nobody can request or be assigned it any more. Attempts in progress finish on their own version, and results stay."}
+                  ? tx(
+                      "Employees can request it and HR can assign it. Attempts already started keep the version they began with. Later edits create a new draft version.",
+                    )
+                  : tx(
+                      "Nobody can request or be assigned it any more. Attempts in progress finish on their own version, and results stay.",
+                    )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirm(null)}>
-                Cancel
+                {tx("Cancel")}
               </Button>
               {confirm === "publish" ? (
                 <Button
@@ -532,11 +559,11 @@ function Editor({
                   title={publishBlocked ?? undefined}
                   onClick={publish}
                 >
-                  Publish
+                  {tx("Publish")}
                 </Button>
               ) : (
                 <Button variant="destructive" loading={actions.retire.isPending} onClick={retire}>
-                  Retire test
+                  {tx("Retire test")}
                 </Button>
               )}
             </DialogFooter>
@@ -548,6 +575,7 @@ function Editor({
 }
 
 function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: boolean }) {
+  const tx = useAdminText();
   const access = useAssessmentAccess().data;
   const isHr = Boolean(access?.is_hr);
   const subjects = useSubjects();
@@ -571,12 +599,12 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const passMark = Number(form.pass_mark);
   const timeLimit = form.time_limit ? Number(form.time_limit) : null;
-  const passError = !(passMark >= 0 && passMark <= 10) ? "Use a mark from 0 to 10." : null;
+  const passError = !(passMark >= 0 && passMark <= 10) ? tx("Use a mark from 0 to 10.") : null;
   const timeError =
     timeLimit !== null && !(Number.isInteger(timeLimit) && timeLimit >= 1 && timeLimit <= 600)
-      ? "Use whole minutes from 1 to 600."
+      ? tx("Use whole minutes from 1 to 600.")
       : form.track === "exam" && timeLimit === null
-        ? "Exams taken at the exam link need a time limit."
+        ? tx("Exams taken at the exam link need a time limit.")
         : null;
   // Someone marks written answers in mixed mode too, so both pick a marker.
   const personMarks = form.marker_mode !== "auto";
@@ -609,12 +637,12 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
       ...exitLimitPatch(detail.exam_exit_limit, form.kind, form.exam_exit_limit),
     };
     actions.metadata.mutate(body, {
-      onSuccess: () => toast.success("Details saved."),
+      onSuccess: () => toast.success(tx("Details saved.")),
       onError: (error) =>
         toast.error(
           errorCode(error) === "ASSESSMENT_MARKER_NOT_FOUND"
-            ? "Choose an active admin as marker."
-            : conflictText(error, "Couldn't save the details."),
+            ? tx("Choose an active admin as marker.")
+            : conflictText(error, tx("Couldn't save the details.")),
         ),
     });
   };
@@ -622,7 +650,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
   return (
     <Card className="p-5">
       <fieldset disabled={readOnly} className="grid gap-4 md:grid-cols-3">
-        <Field label="Title" htmlFor="meta-title">
+        <Field label={tx("Title")} htmlFor="meta-title">
           <Input
             id="meta-title"
             value={form.title}
@@ -630,16 +658,16 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             onChange={(event) => set({ title: event.target.value })}
           />
         </Field>
-        <Field label="Code" htmlFor="meta-code" hint="The code can't change.">
+        <Field label={tx("Code")} htmlFor="meta-code" hint={tx("The code can't change.")}>
           <Input id="meta-code" value={detail.code} readOnly disabled />
         </Field>
-        <Field label="Kind">
+        <Field label={tx("Kind")}>
           <Select
             value={form.kind}
             onValueChange={(value) => set({ kind: value as AssessmentKind })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Kind">
+            <SelectTrigger aria-label={tx("Kind")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -651,17 +679,17 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Subject">
+        <Field label={tx("Subject")}>
           <Select
             value={form.subject_id || NONE}
             onValueChange={(value) => set({ subject_id: value === NONE ? "" : value })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Subject">
+            <SelectTrigger aria-label={tx("Subject")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>No subject</SelectItem>
+              <SelectItem value={NONE}>{tx("No subject")}</SelectItem>
               {(subjects.data ?? []).map((subject) => (
                 <SelectItem key={subject.id} value={subject.id}>
                   {subject.name}
@@ -670,32 +698,35 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Level" hint="Passing level N unlocks level N+1 in the same subject.">
+        <Field
+          label={tx("Level")}
+          hint={tx("Passing level N unlocks level N+1 in the same subject.")}
+        >
           <Select
             value={form.level || NONE}
             onValueChange={(value) => set({ level: value === NONE ? "" : value })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Level">
+            <SelectTrigger aria-label={tx("Level")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>No level</SelectItem>
+              <SelectItem value={NONE}>{tx("No level")}</SelectItem>
               {LEVELS.map((level) => (
                 <SelectItem key={level} value={String(level)}>
-                  Level {level}
+                  {tx("Level")} {level}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Where it is taken">
+        <Field label={tx("Where it is taken")}>
           <Select
             value={form.track}
             onValueChange={(value) => set({ track: value as Track })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Track">
+            <SelectTrigger aria-label={tx("Track")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -707,7 +738,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Time limit (minutes)" htmlFor="meta-time" error={timeError}>
+        <Field label={tx("Time limit (minutes)")} htmlFor="meta-time" error={timeError}>
           <Input
             id="meta-time"
             inputMode="numeric"
@@ -716,10 +747,10 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
           />
         </Field>
         <Field
-          label="Pass mark (out of 10)"
+          label={tx("Pass mark (out of 10)")}
           htmlFor="meta-pass"
           error={passError}
-          hint="Default 8."
+          hint={tx("Default 8.")}
         >
           <Input
             id="meta-pass"
@@ -728,56 +759,58 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             onChange={(event) => set({ pass_mark: event.target.value })}
           />
         </Field>
-        <Field label="Languages">
+        <Field label={tx("Languages")}>
           <Select
             value={form.languages.join("+")}
             onValueChange={(value) => set({ languages: value.split("+") as Language[] })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Languages">
+            <SelectTrigger aria-label={tx("Languages")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="en">English only</SelectItem>
-              <SelectItem value="en+ar">English and Arabic (employee picks one)</SelectItem>
+              <SelectItem value="en">{tx("English only")}</SelectItem>
+              <SelectItem value="en+ar">{tx("English and Arabic (employee picks one)")}</SelectItem>
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Marking" hint={markingHint(form.marker_mode, detail.could_be_mixed)}>
+        <Field label={tx("Marking")} hint={markingHint(form.marker_mode, detail.could_be_mixed)}>
           <Select
             value={form.marker_mode}
             onValueChange={(value) => set({ marker_mode: value as MarkerMode })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Marking">
+            <SelectTrigger aria-label={tx("Marking")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">Automatic from answer keys</SelectItem>
+              <SelectItem value="auto">{tx("Automatic from answer keys")}</SelectItem>
               <SelectItem value="mixed">
-                Automatic for choices, a person marks written answers
+                {tx("Automatic for choices, a person marks written answers")}
               </SelectItem>
-              <SelectItem value="ai">Automatic for choices, AI marks written answers</SelectItem>
-              <SelectItem value="human">A person marks every question</SelectItem>
+              <SelectItem value="ai">
+                {tx("Automatic for choices, AI marks written answers")}
+              </SelectItem>
+              <SelectItem value="human">{tx("A person marks every question")}</SelectItem>
             </SelectContent>
           </Select>
         </Field>
         {personMarks ? (
-          <Field label="Marker">
+          <Field label={tx("Marker")}>
             <Select
               value={form.marker || NONE}
               onValueChange={(value) => set({ marker: value === NONE ? "" : value })}
               disabled={readOnly}
             >
-              <SelectTrigger aria-label="Marker">
+              <SelectTrigger aria-label={tx("Marker")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NONE}>Any HR member</SelectItem>
+                <SelectItem value={NONE}>{tx("Any HR member")}</SelectItem>
                 {markers.map((marker) => (
                   <SelectItem key={marker.id} value={marker.id}>
                     {marker.name}
-                    {marker.role === "team_owner" ? " (team leader)" : " (HR)"}
+                    {marker.role === "team_owner" ? " " + tx("(team leader)") : " " + tx("(HR)")}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -787,32 +820,36 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
         {detail.show_sections !== undefined ? (
           <div className="md:col-span-3">
             <Field
-              label="Section names"
-              hint="Off: the person sees only “Question 4”. HR results and reports keep the sections either way."
+              label={tx("Section names")}
+              hint={tx(
+                "Off: the person sees only “Question 4”. HR results and reports keep the sections either way.",
+              )}
             >
               <label className="flex w-fit items-center gap-2 text-sm">
                 <Switch
                   checked={form.show_sections}
                   onCheckedChange={(checked) => set({ show_sections: checked })}
                   disabled={readOnly}
-                  aria-label="Show section names to the person answering"
+                  aria-label={tx("Show section names to the person answering")}
                 />
-                Show section names to the person answering
+                {tx("Show section names to the person answering")}
               </label>
             </Field>
           </div>
         ) : null}
         {detail.exam_exit_limit !== undefined && hasExitRule(form.kind) ? (
           <Field
-            label="Exits allowed before the exam is submitted"
-            hint="Leaving the exam page (another tab, window or app) for a few seconds or more counts as one exit. Every exit is recorded either way."
+            label={tx("Exits allowed before the exam is submitted")}
+            hint={tx(
+              "Leaving the exam page (another tab, window or app) for a few seconds or more counts as one exit. Every exit is recorded either way.",
+            )}
           >
             <Select
               value={exitLimitValue(form.exam_exit_limit)}
               onValueChange={(value) => set({ exam_exit_limit: parseExitLimit(value) })}
               disabled={readOnly}
             >
-              <SelectTrigger aria-label="Exits allowed before the exam is submitted">
+              <SelectTrigger aria-label={tx("Exits allowed before the exam is submitted")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -821,7 +858,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
                     {limit}
                   </SelectItem>
                 ))}
-                <SelectItem value={COUNT_ONLY}>Count only, never submit</SelectItem>
+                <SelectItem value={COUNT_ONLY}>{tx("Count only, never submit")}</SelectItem>
               </SelectContent>
             </Select>
             {form.exam_exit_limit !== null ? (
@@ -832,12 +869,14 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
         {isHr ? (
           <div className="md:col-span-3">
             <Field
-              label="Target teams"
-              hint="Which teams this test is meant for. Who gets it is set under Audience and delivery."
+              label={tx("Target teams")}
+              hint={tx(
+                "Which teams this test is meant for. Who gets it is set under Audience and delivery.",
+              )}
             >
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {teams.isPending ? (
-                  <span className="text-sm text-muted-foreground">Loading teams…</span>
+                  <span className="text-sm text-muted-foreground">{tx("Loading teams…")}</span>
                 ) : null}
                 {(teams.data ?? []).map((team) => (
                   <label key={team.id} className="flex items-center gap-2 text-sm">
@@ -866,7 +905,7 @@ function MetadataForm({ detail, readOnly }: { detail: TestDetail; readOnly: bool
             loading={actions.metadata.isPending}
             onClick={save}
           >
-            Save details
+            {tx("Save details")}
           </Button>
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_app/live-activity")({
 });
 
 export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
+  const tx = useAdminText();
   const { scopedTeamIds } = useAuth();
   const { language } = useAdminLanguage();
   const scope = scopedTeamIds();
@@ -46,12 +48,12 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
     <div>
       {!embedded && (
         <PageHeader
-          title="Live Activity"
-          description="Real-time tracking state across your workforce."
+          title={tx("Live Activity")}
+          description={tx("Real-time tracking state across your workforce.")}
           actions={
             <span className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
               <RefreshCw className={`h-3 w-3 ${emps.isFetching ? "animate-spin" : ""}`} />
-              {emps.isFetching ? "Refreshing..." : "Auto-refresh 30s"}
+              {emps.isFetching ? tx("Refreshing...") : tx("Auto-refresh 30s")}
             </span>
           }
         />
@@ -61,15 +63,15 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Team</TableHead>
-              <TableHead>House</TableHead>
-              <TableHead>Task</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Session</TableHead>
-              <TableHead>Idle</TableHead>
-              <TableHead>Last heartbeat</TableHead>
-              <TableHead>Device</TableHead>
+              <TableHead>{tx("Employee")}</TableHead>
+              <TableHead>{tx("Team")}</TableHead>
+              <TableHead>{tx("House")}</TableHead>
+              <TableHead>{tx("Task")}</TableHead>
+              <TableHead>{tx("Status")}</TableHead>
+              <TableHead>{tx("Session")}</TableHead>
+              <TableHead>{tx("Idle")}</TableHead>
+              <TableHead>{tx("Last heartbeat")}</TableHead>
+              <TableHead>{tx("Device")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -97,10 +99,12 @@ export function LiveActivityPage({ embedded = false }: { embedded?: boolean }) {
                   <TableCell>
                     <StatusBadge status={employee.status} />
                   </TableCell>
-                  <TableCell>{employee.sessionStart ? formatMinutes(session) : "-"}</TableCell>
-                  <TableCell>{formatMinutes(employee.idleMinutes)}</TableCell>
+                  <TableCell>
+                    {employee.sessionStart ? tx.time(formatMinutes(session)) : "-"}
+                  </TableCell>
+                  <TableCell>{tx.time(formatMinutes(employee.idleMinutes))}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {formatRelative(employee.lastHeartbeat)}
+                    {tx.time(formatRelative(employee.lastHeartbeat))}
                   </TableCell>
                   <TableCell className="text-sm">{employee.currentDeviceName ?? "-"}</TableCell>
                 </TableRow>

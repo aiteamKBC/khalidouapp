@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { Button } from "@/components/admin/button";
@@ -9,25 +10,34 @@ import { useProfessionalProfile, useProfessionalTeams } from "../queries/profess
 import type { ProfessionalProfile as Profile } from "../model/professional-profile";
 
 export function ProfessionalProfile({ employeeId }: { employeeId: string }) {
+  const tx = useAdminText();
   const state = useProfessionalProfile(employeeId);
-  if (state.query.isPending) return <p role="status">Loading professional profile…</p>;
+  if (state.query.isPending) return <p role="status">{tx("Loading professional profile…")}</p>;
   // Authoritative denials must never leave another person's cached details visible.
   if ((state.query.isError && !state.transient) || !state.query.data)
     return (
       <div role="alert">
         <p>
-          {state.query.error instanceof Error ? state.query.error.message : "Profile unavailable."}
+          {state.query.error instanceof Error
+            ? state.query.error.message
+            : tx("Profile unavailable.")}
         </p>
-        <Button onClick={() => void state.query.refetch()}>Retry professional profile</Button>
+        <Button onClick={() => void state.query.refetch()}>
+          {tx("Retry professional profile")}
+        </Button>
       </div>
     );
   return (
     <>
       {state.transient && (
-        <div role="alert" aria-label="professional profile refresh unavailable">
-          <p>Professional profile refresh is unavailable. Your unsaved changes are still here.</p>
+        <div role="alert" aria-label={tx("professional profile refresh unavailable")}>
+          <p>
+            {tx(
+              "Professional profile refresh is unavailable. Your unsaved changes are still here.",
+            )}
+          </p>
           <Button onClick={() => void state.query.refetch()}>
-            Retry professional profile refresh
+            {tx("Retry professional profile refresh")}
           </Button>
         </div>
       )}
@@ -46,6 +56,7 @@ function ProfileForm({
   original: Profile;
   state: ReturnType<typeof useProfessionalProfile>;
 }) {
+  const tx = useAdminText();
   const [base, setBase] = useState(original);
   const [saved, setSaved] = useState(false);
   const saving = useRef(false);
@@ -91,7 +102,7 @@ function ProfileForm({
     setStack(original.stack ?? "");
   }, [original, dirty, state.mutation.isPending, base.revision]);
   useBlocker({
-    shouldBlockFn: () => dirty && !window.confirm("Discard your unsaved changes?"),
+    shouldBlockFn: () => dirty && !window.confirm(tx("Discard your unsaved changes?")),
     enableBeforeUnload: () => dirty,
   });
   function load(profile: Profile) {
@@ -106,12 +117,13 @@ function ProfileForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Professional profile</CardTitle>
+        <CardTitle>{tx("Professional profile")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         <p className="text-sm text-muted-foreground">
-          One shared employee record for HR and assessments. Team membership is managed in HR Teams.
-          A single active team is used automatically; choose a primary team when there are several.
+          {tx(
+            "One shared employee record for HR and assessments. Team membership is managed in HR Teams. A single active team is used automatically; choose a primary team when there are several.",
+          )}
         </p>
         <form
           className="space-y-4"
@@ -140,19 +152,19 @@ function ProfileForm({
         >
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="professional-team">Primary HR team</Label>
+              <Label htmlFor="professional-team">{tx("Primary HR team")}</Label>
               <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     id="professional-team"
-                    className="h-auto min-h-11 max-w-full whitespace-normal text-left"
+                    className="h-auto min-h-11 max-w-full whitespace-normal text-start"
                     aria-expanded={open}
                     aria-controls="professional-team-choices"
                     type="button"
                     variant="outline"
                     disabled={locked || !base.can_choose_primary_team}
                   >
-                    {team.name || "Choose an existing membership"}
+                    {team.name || tx("Choose an existing membership")}
                   </Button>
                 </PopoverTrigger>
                 {open && (
@@ -162,13 +174,13 @@ function ProfileForm({
                     collisionPadding={16}
                     id="professional-team-choices"
                     role="dialog"
-                    aria-label="Choose a primary HR team"
+                    aria-label={tx("Choose a primary HR team")}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" && event.target instanceof HTMLInputElement)
                         event.preventDefault();
                     }}
                   >
-                    <Label htmlFor="professional-team-search">Search memberships</Label>
+                    <Label htmlFor="professional-team-search">{tx("Search memberships")}</Label>
                     <Input
                       id="professional-team-search"
                       autoFocus
@@ -181,23 +193,23 @@ function ProfileForm({
                       }}
                     />
                     {teams.isPending ? (
-                      <p role="status">Loading memberships…</p>
+                      <p role="status">{tx("Loading memberships…")}</p>
                     ) : teams.isError ? (
                       <div role="alert">
                         <p>
                           {teams.error instanceof Error
                             ? teams.error.message
-                            : "Memberships unavailable."}
+                            : tx("Memberships unavailable.")}
                         </p>
                         <Button type="button" onClick={() => void teams.refetch()}>
-                          Retry memberships
+                          {tx("Retry memberships")}
                         </Button>
                       </div>
                     ) : (
                       <>
                         {teams.data?.data.map((row) => (
                           <Button
-                            className="mr-2 h-auto min-h-11 max-w-full whitespace-normal text-left"
+                            className="mr-2 h-auto min-h-11 max-w-full whitespace-normal text-start"
                             type="button"
                             variant="outline"
                             key={row.id}
@@ -211,8 +223,9 @@ function ProfileForm({
                         ))}
                         {teams.data?.data.length === 0 && (
                           <p>
-                            No matching active memberships. Add the employee to a team in HR Teams
-                            first.
+                            {tx(
+                              "No matching active memberships. Add the employee to a team in HR Teams first.",
+                            )}
                           </p>
                         )}
                         <div className="flex flex-wrap items-center gap-2">
@@ -222,16 +235,18 @@ function ProfileForm({
                             disabled={page === 1}
                             onClick={() => setPage(page - 1)}
                           >
-                            Previous memberships
+                            {tx("Previous memberships")}
                           </Button>
-                          <span>Page {page}</span>
+                          <span>
+                            {tx("Page")} {page}
+                          </span>
                           <Button
                             type="button"
                             variant="outline"
                             disabled={page >= Number(teams.data?.meta.total_pages ?? 0)}
                             onClick={() => setPage(page + 1)}
                           >
-                            Next memberships
+                            {tx("Next memberships")}
                           </Button>
                         </div>
                       </>
@@ -244,17 +259,17 @@ function ProfileForm({
                         setOpen(false);
                       }}
                     >
-                      Use automatic primary team
+                      {tx("Use automatic primary team")}
                     </Button>
                     <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                      Close memberships
+                      {tx("Close memberships")}
                     </Button>
                   </PopoverContent>
                 )}
               </Popover>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="professional-seniority">Seniority</Label>
+              <Label htmlFor="professional-seniority">{tx("Seniority")}</Label>
               <select
                 className="h-11 w-full rounded-md border bg-background px-3"
                 id="professional-seniority"
@@ -262,7 +277,7 @@ function ProfileForm({
                 disabled={locked}
                 onChange={(e) => setSeniority(e.target.value)}
               >
-                <option value="">Not set</option>
+                <option value="">{tx("Not set")}</option>
                 {["junior", "mid", "senior", "lead"].map((value) => (
                   <option key={value} value={value}>
                     {value}
@@ -271,23 +286,24 @@ function ProfileForm({
               </select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="professional-specialization">Specialization</Label>
+              <Label htmlFor="professional-specialization">{tx("Specialization")}</Label>
               <Input
                 id="professional-specialization"
                 value={specialization}
                 maxLength={40}
                 pattern="[a-z][a-z0-9_-]*"
                 disabled={locked}
-                placeholder="e.g. backend"
+                placeholder={tx("e.g. backend")}
                 onChange={(e) => setSpecialization(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Use the approved role key when available. Assessment eligibility is reviewed
-                separately.
+                {tx(
+                  "Use the approved role key when available. Assessment eligibility is reviewed separately.",
+                )}
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="professional-stack">Technology stack</Label>
+              <Label htmlFor="professional-stack">{tx("Technology stack")}</Label>
               <Input
                 id="professional-stack"
                 value={stack}
@@ -309,7 +325,7 @@ function ProfileForm({
                     if (latest.data && !latest.isError) load(latest.data);
                   }}
                 >
-                  Load latest version
+                  {tx("Load latest version")}
                 </Button>
               )}
             </div>
@@ -317,7 +333,7 @@ function ProfileForm({
           {state.canEdit && (
             <div className="flex gap-2">
               <Button type="submit" disabled={locked || !dirty}>
-                {state.mutation.isPending ? "Saving…" : "Save professional profile"}
+                {state.mutation.isPending ? tx("Saving…") : tx("Save professional profile")}
               </Button>
               <Button
                 type="button"
@@ -325,12 +341,12 @@ function ProfileForm({
                 disabled={locked || !dirty}
                 onClick={() => load(base)}
               >
-                Reset changes
+                {tx("Reset changes")}
               </Button>
             </div>
           )}
-          {dirty && <p role="status">You have unsaved changes.</p>}
-          {!dirty && saved && <p role="status">Professional profile saved.</p>}
+          {dirty && <p role="status">{tx("You have unsaved changes.")}</p>}
+          {!dirty && saved && <p role="status">{tx("Professional profile saved.")}</p>}
         </form>
       </CardContent>
     </Card>

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { reportingPeriod } from "@/lib/reporting-period";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -59,6 +60,7 @@ export const Route = createFileRoute("/_app/timesheets")({
 });
 
 function TimesheetsPage() {
+  const tx = useAdminText();
   const { scopedTeamIds } = useAuth();
   const scope = scopedTeamIds();
   const [view, setView] = useState<"daily" | "weekly" | "monthly">("daily");
@@ -109,8 +111,8 @@ function TimesheetsPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Timesheets"
-        description="Daily and weekly time-tracked records per employee."
+        title={tx("Timesheets")}
+        description={tx("Daily and weekly time-tracked records per employee.")}
         actions={
           <Button
             variant="outline"
@@ -144,7 +146,7 @@ function TimesheetsPage() {
             }
           >
             <Download className="h-4 w-4 mr-2" />
-            Export CSV
+            {tx("Export CSV")}
           </Button>
         }
       />
@@ -159,9 +161,9 @@ function TimesheetsPage() {
             }}
           >
             <TabsList>
-              <TabsTrigger value="daily">Daily</TabsTrigger>
-              <TabsTrigger value="weekly">Weekly</TabsTrigger>
-              <TabsTrigger value="monthly">Monthly</TabsTrigger>
+              <TabsTrigger value="daily">{tx("Daily")}</TabsTrigger>
+              <TabsTrigger value="weekly">{tx("Weekly")}</TabsTrigger>
+              <TabsTrigger value="monthly">{tx("Monthly")}</TabsTrigger>
             </TabsList>
           </Tabs>
           <DateInput
@@ -180,10 +182,10 @@ function TimesheetsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Team" />
+              <SelectValue placeholder={tx("Team")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All teams</SelectItem>
+              <SelectItem value="all">{tx("All teams")}</SelectItem>
               {(teams.data ?? []).map((t) => (
                 <SelectItem key={t.id} value={t.id}>
                   {t.name}
@@ -199,10 +201,10 @@ function TimesheetsPage() {
             }}
           >
             <SelectTrigger>
-              <SelectValue placeholder="Employee" />
+              <SelectValue placeholder={tx("Employee")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All employees</SelectItem>
+              <SelectItem value="all">{tx("All employees")}</SelectItem>
               {(emps.data ?? []).map((e) => (
                 <SelectItem key={e.id} value={e.id}>
                   {e.name}
@@ -219,14 +221,14 @@ function TimesheetsPage() {
               setPage(0);
             }}
           >
-            Reset
+            {tx("Reset")}
           </Button>
         </div>
         {(teams.isError || emps.isError) && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
             <span className="flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-4 w-4" />
-              Some filter options could not be loaded.
+              {tx("Some filter options could not be loaded.")}
             </span>
             <Button
               type="button"
@@ -237,14 +239,14 @@ function TimesheetsPage() {
                 if (emps.isError) void emps.refetch();
               }}
             >
-              Retry filters
+              {tx("Retry filters")}
             </Button>
           </div>
         )}
         {(teams.isFetching || emps.isFetching) && !teams.isPending && !emps.isPending && (
           <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            Refreshing filter options…
+            {tx("Refreshing filter options…")}
           </p>
         )}
       </Card>
@@ -252,30 +254,30 @@ function TimesheetsPage() {
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <TimesheetMetric
           icon={Clock3}
-          label="Regular work"
-          value={totalsAvailable ? formatDurationSeconds(totals.regular) : "—"}
+          label={tx("Regular work")}
+          value={totalsAvailable ? tx.time(formatDurationSeconds(totals.regular)) : "—"}
           tone="green"
         />
         <TimesheetMetric
           icon={TimerReset}
-          label="Overtime"
-          value={totalsAvailable ? formatDurationSeconds(totals.overtime) : "—"}
+          label={tx("Overtime")}
+          value={totalsAvailable ? tx.time(formatDurationSeconds(totals.overtime)) : "—"}
           tone="fuchsia"
         />
         <TimesheetMetric
           icon={Coffee}
-          label="Recorded idle"
-          value={totalsAvailable ? formatDurationSeconds(totals.idle) : "—"}
+          label={tx("Recorded idle")}
+          value={totalsAvailable ? tx.time(formatDurationSeconds(totals.idle)) : "—"}
           tone="amber"
         />
         <TimesheetMetric
           icon={AlertTriangle}
-          label="Untracked gaps"
-          value={totalsAvailable ? formatDurationSeconds(totals.untracked) : "—"}
+          label={tx("Untracked gaps")}
+          value={totalsAvailable ? tx.time(formatDurationSeconds(totals.untracked)) : "—"}
         />
         <TimesheetMetric
           icon={Camera}
-          label="Screenshots"
+          label={tx("Screenshots")}
           value={totalsAvailable ? totals.screenshots : "—"}
         />
       </div>
@@ -284,23 +286,23 @@ function TimesheetsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
           <p className="text-sm font-extrabold">
             {ts.isPending
-              ? "Loading selected period…"
+              ? tx("Loading selected period…")
               : ts.isError && !ts.data
-                ? "Records unavailable"
-                : `${filtered.length} ${filtered.length === 1 ? "record" : "records"}`}
+                ? tx("Records unavailable")
+                : `${filtered.length} ${filtered.length === 1 ? tx("record") : tx("records")}`}
           </p>
           {ts.isFetching && !ts.isPending && (
             <span className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              Updating timesheets…
+              {tx("Updating timesheets…")}
             </span>
           )}
         </div>
         {ts.isError && ts.data && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-xs text-destructive">
-            <span>Latest refresh failed. Previously loaded records are still shown.</span>
+            <span>{tx("Latest refresh failed. Previously loaded records are still shown.")}</span>
             <Button type="button" variant="outline" size="sm" onClick={() => void ts.refetch()}>
-              Retry
+              {tx("Retry")}
             </Button>
           </div>
         )}
@@ -315,13 +317,13 @@ function TimesheetsPage() {
             <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
               <AlertTriangle className="h-8 w-8 text-destructive" />
               <div>
-                <p className="text-sm font-extrabold">Timesheets could not be loaded</p>
+                <p className="text-sm font-extrabold">{tx("Timesheets could not be loaded")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Check the connection and try this section again.
+                  {tx("Check the connection and try this section again.")}
                 </p>
               </div>
               <Button type="button" variant="outline" onClick={() => void ts.refetch()}>
-                Retry
+                {tx("Retry")}
               </Button>
             </div>
           ) : (
@@ -343,32 +345,34 @@ function TimesheetsPage() {
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t.status === "approved_leave" ? (
                         t.leaveType ? (
-                          `Approved ${t.leaveType.replaceAll("_", " ")} leave`
+                          tx("Approved {0} leave", t.leaveType.replaceAll("_", " "))
                         ) : (
-                          "Approved leave"
+                          tx("Approved leave")
                         )
                       ) : t.status === "missing" ? (
-                        "No time recorded"
+                        tx("No time recorded")
                       ) : (
                         <>
-                          First start {formatClock(t.startTime)} ·{" "}
+                          {tx("First start")} {tx.time(formatClock(t.startTime))} ·{" "}
                           {t.endTime
-                            ? `Last end ${formatClock(t.endTime)}`
+                            ? tx("Last end {0}", tx.time(formatClock(t.endTime)))
                             : t.status === "idle"
-                              ? "Idle — agent still online"
+                              ? tx("Idle — agent still online")
                               : t.status === "locked"
-                                ? "Screen locked — agent still online"
+                                ? tx("Screen locked — agent still online")
                                 : t.status === "sleeping"
-                                  ? "Device sleeping — agent still online"
-                                  : "Open working session"}
-                          {t.sessionCount > 1 ? ` · ${t.sessionCount} separate sessions` : ""}
+                                  ? tx("Device sleeping — agent still online")
+                                  : tx("Open working session")}
+                          {t.sessionCount > 1
+                            ? " " + tx("· {0} separate sessions", t.sessionCount)
+                            : ""}
                         </>
                       )}
                     </p>
                     {!["complete", "missing", "approved_leave"].includes(t.status) &&
                       t.lastSignalAt && (
                         <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
-                          Last device sync {formatRelative(t.lastSignalAt)}
+                          {tx("Last device sync")} {tx.time(formatRelative(t.lastSignalAt))}
                         </p>
                       )}
                   </div>
@@ -376,10 +380,10 @@ function TimesheetsPage() {
                   <div>
                     <div className="mb-2 flex items-center justify-between text-xs">
                       <span className="font-bold text-muted-foreground">
-                        Observed span (work + idle)
+                        {tx("Observed span (work + idle)")}
                       </span>
                       <span className="font-mono-numeric font-extrabold">
-                        {formatDurationSeconds(duration.observedSpan)}
+                        {tx.time(formatDurationSeconds(duration.observedSpan))}
                       </span>
                     </div>
                     <div className="flex h-3 overflow-hidden rounded-full bg-muted">
@@ -395,21 +399,32 @@ function TimesheetsPage() {
                       />
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground sm:grid-cols-6">
-                      <span>Regular {formatDurationSeconds(duration.regular)}</span>
-                      <span className="font-semibold text-fuchsia-700 dark:text-pink-300">
-                        Overtime {formatDurationSeconds(duration.overtime)}
+                      <span>
+                        {tx("Regular")} {tx.time(formatDurationSeconds(duration.regular))}
                       </span>
-                      <span>Recorded idle {formatDurationSeconds(duration.idle)}</span>
-                      <span>Untracked {formatDurationSeconds(duration.untracked)}</span>
-                      <span>Shift idle {formatMinutes(t.accountableIdleMinutes)}</span>
-                      <span>Manual {formatMinutes(t.adjustmentMinutes)}</span>
+                      <span className="font-semibold text-fuchsia-700 dark:text-pink-300">
+                        {tx("Overtime")} {tx.time(formatDurationSeconds(duration.overtime))}
+                      </span>
+                      <span>
+                        {tx("Recorded idle")} {tx.time(formatDurationSeconds(duration.idle))}
+                      </span>
+                      <span>
+                        {tx("Untracked")} {tx.time(formatDurationSeconds(duration.untracked))}
+                      </span>
+                      <span>
+                        {tx("Shift idle")} {tx.time(formatMinutes(t.accountableIdleMinutes))}
+                      </span>
+                      <span>
+                        {tx("Manual")} {tx.time(formatMinutes(t.adjustmentMinutes))}
+                      </span>
                     </div>
                     {t.financialPolicyActive && (
                       <p className="mt-2 text-[11px] font-semibold text-muted-foreground">
-                        Paid break {formatMinutes(t.paidBreakMinutes)} · Late allowance{" "}
-                        {formatMinutes(t.paidLateAllowanceMinutes)} · Delayed break{" "}
-                        {formatMinutes(t.delayedBreakMinutes)} · Approved meeting{" "}
-                        {formatMinutes(t.approvedMeetingMinutes)}
+                        {tx("Paid break")} {tx.time(formatMinutes(t.paidBreakMinutes))}{" "}
+                        {tx("· Late allowance")}{" "}
+                        {tx.time(formatMinutes(t.paidLateAllowanceMinutes))} {tx("· Delayed break")}{" "}
+                        {tx.time(formatMinutes(t.delayedBreakMinutes))} {tx("· Approved meeting")}{" "}
+                        {tx.time(formatMinutes(t.approvedMeetingMinutes))}
                       </p>
                     )}
                   </div>
@@ -417,12 +432,12 @@ function TimesheetsPage() {
                   <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                     {(t.financialPolicyActive || t.payableMinutes > 0) && (
                       <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
-                        Payable {formatMinutes(t.payableMinutes)}
+                        {tx("Payable")} {tx.time(formatMinutes(t.payableMinutes))}
                       </span>
                     )}
                     {t.pendingMeetingMinutes > 0 && (
                       <span className="rounded-full bg-warning/10 px-2.5 py-1 text-xs font-bold text-warning-foreground">
-                        Meeting pending {formatMinutes(t.pendingMeetingMinutes)}
+                        {tx("Meeting pending")} {tx.time(formatMinutes(t.pendingMeetingMinutes))}
                       </span>
                     )}
                     <Button
@@ -432,13 +447,13 @@ function TimesheetsPage() {
                       onClick={() => setSelectedTimeline(t)}
                     >
                       <Activity className="mr-1 h-3.5 w-3.5" />
-                      Timeline
+                      {tx("Timeline")}
                     </Button>
                     <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
-                      {t.screenshotCount} shots
+                      {t.screenshotCount} {tx("shots")}
                     </span>
                     <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
-                      {t.points.toFixed(2)} pts
+                      {t.points.toFixed(2)} {tx("pts")}
                     </span>
                     <StatusBadge status={t.status} />
                   </div>
@@ -448,15 +463,15 @@ function TimesheetsPage() {
           )}
           {!ts.isPending && !ts.isError && pagination.rows.length === 0 && (
             <div className="py-12 text-center text-sm text-muted-foreground">
-              No timesheets match these filters.
+              {tx("No timesheets match these filters.")}
             </div>
           )}
         </div>
         {!ts.isPending && !ts.isError && filtered.length > 0 && (
           <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm">
             <span className="text-muted-foreground">
-              Showing {pagination.start + 1}–{pagination.end} of {filtered.length} records · Page{" "}
-              {pagination.page + 1} of {pagination.totalPages}
+              {tx("Showing")} {pagination.start + 1}–{pagination.end} {tx("of")} {filtered.length}{" "}
+              {tx("records · Page")} {pagination.page + 1} {tx("of")} {pagination.totalPages}
             </span>
             <div className="flex gap-2">
               <Button
@@ -465,7 +480,7 @@ function TimesheetsPage() {
                 disabled={pagination.page === 0}
                 onClick={() => setPage(pagination.page - 1)}
               >
-                Previous
+                {tx("Previous")}
               </Button>
               <Button
                 variant="outline"
@@ -473,7 +488,7 @@ function TimesheetsPage() {
                 disabled={pagination.page + 1 >= pagination.totalPages}
                 onClick={() => setPage(pagination.page + 1)}
               >
-                Next
+                {tx("Next")}
               </Button>
             </div>
           </div>
@@ -578,6 +593,7 @@ function TimesheetTimelineDialog({
   employeeName?: string;
   onOpenChange: (open: boolean) => void;
 }) {
+  const tx = useAdminText();
   const isCurrentDay = timesheet?.date === todayDateValue();
   const detail = useQuery({
     queryKey: ["timesheet-timeline", timesheet?.employeeId, timesheet?.date],
@@ -593,10 +609,10 @@ function TimesheetTimelineDialog({
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {employeeName ?? "Employee"} · {timesheet?.date}
+            {employeeName ?? tx("Employee")} · {timesheet?.date}
           </DialogTitle>
           <DialogDescription>
-            Workday timeline with regular work and overtime shown as separate totals.
+            {tx("Workday timeline with regular work and overtime shown as separate totals.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -604,7 +620,7 @@ function TimesheetTimelineDialog({
           <div className="h-64 animate-pulse rounded-xl bg-muted" />
         ) : detail.isError ? (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive">
-            This workday timeline could not be loaded.
+            {tx("This workday timeline could not be loaded.")}
           </div>
         ) : (
           <WorkdayTimeline timeline={detail.data?.timeline} />

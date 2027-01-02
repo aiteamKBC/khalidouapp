@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { useState } from "react";
 import { arrivals, elapsed, type Arrivals } from "../model/arrival";
 
@@ -21,29 +22,30 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 export function ArrivalDays({ row }: { row: Arrivals }) {
+  const tx = useAdminText();
   const [late, onlyLate] = useState(false);
   const days = late ? row.days.filter((d) => d.status === "Late") : row.days;
   return (
     <div className="ar-details">
       <div className="ar-top">
-        <strong>{row.name ? <bdi>{row.name}</bdi> : "Daily punches"}</strong>
+        <strong>{row.name ? <bdi>{row.name}</bdi> : tx("Daily punches")}</strong>
         <span>
-          {row.totals.days} days with punches · {row.totals.taps} punches
+          {row.totals.days} {tx("days with punches ·")} {row.totals.taps} {tx("punches")}
         </span>
         <span>
-          {row.totals.late_days} late · {elapsed(row.totals.late)} past grace
+          {row.totals.late_days} {tx("late ·")} {elapsed(row.totals.late)} {tx("past grace")}
         </span>
         <button type="button" aria-pressed={late} onClick={() => onlyLate(!late)}>
-          Late days only
+          {tx("Late days only")}
         </button>
       </div>
-      <div className="ar-scroll" tabIndex={0} role="region" aria-label="Punches by date">
+      <div className="ar-scroll" tabIndex={0} role="region" aria-label={tx("Punches by date")}>
         <table>
           <thead>
             <tr>
               {labels.map((l) => (
                 <th key={l} scope="col">
-                  {l}
+                  {tx.label(l)}
                 </th>
               ))}
             </tr>
@@ -53,10 +55,16 @@ export function ArrivalDays({ row }: { row: Arrivals }) {
               const { first, last, middle } = arrivals(d.times);
               return (
                 <tr key={d.date}>
-                  <th scope="row">{dateFormat.format(new Date(d.date))}</th>
+                  <th scope="row">{tx.time(dateFormat.format(new Date(d.date)))}</th>
                   <td>
                     {d.shift ?? "—"}
-                    {d.shift && <small> +{d.grace}m</small>}
+                    {d.shift && (
+                      <small>
+                        {" "}
+                        +{d.grace}
+                        {tx("m")}
+                      </small>
+                    )}
                   </td>
                   <td>{first ? <strong className="ar-first">{first}</strong> : "—"}</td>
                   <td>
@@ -70,7 +78,7 @@ export function ArrivalDays({ row }: { row: Arrivals }) {
                       "—"
                     )}
                   </td>
-                  <td>{last ?? (first ? <small>Single punch</small> : "—")}</td>
+                  <td>{last ?? (first ? <small>{tx("Single punch")}</small> : "—")}</td>
                   <td>{d.status === "No history" ? "—" : d.times.length}</td>
                   <td className={d.status === "Late" ? "ar-late" : ""}>{d.status}</td>
                   <td>{elapsed(d.raw)}</td>
@@ -80,7 +88,7 @@ export function ArrivalDays({ row }: { row: Arrivals }) {
             })}
           </tbody>
         </table>
-        {!days.length && <p role="status">No late arrivals in this period.</p>}
+        {!days.length && <p role="status">{tx("No late arrivals in this period.")}</p>}
       </div>
     </div>
   );

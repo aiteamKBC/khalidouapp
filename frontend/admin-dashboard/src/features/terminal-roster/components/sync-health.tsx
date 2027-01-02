@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import type { Sheet } from "../model/punches";
 
 type Health = Pick<Sheet, "mode" | "last_seen" | "last_delivery_at" | "last_device_at">;
@@ -37,22 +38,23 @@ function state(status: Health | null | undefined, failed: boolean) {
 }
 
 export function SyncHealth({ status, failed }: { status?: Health | null; failed: boolean }) {
+  const tx = useAdminText();
   const [message, color] = state(status, failed);
   return (
     <div role="status" className="space-y-1">
       <p className="flex items-center gap-2 text-sm font-medium">
         <span aria-hidden="true" className={"size-2 shrink-0 rounded-full " + color} />
-        {message}
+        {tx.label(message)}
       </p>
       <p className="text-xs text-muted-foreground tabular-nums">
-        HR contact · {stamp(status?.last_seen)} · Cairo
+        {tx("HR contact ·")} {stamp(status?.last_seen)} {tx("· Cairo")}
       </p>
       <p className="text-xs text-muted-foreground tabular-nums">
-        Last new upload · {stamp(status?.last_delivery_at)}
+        {tx("Last new upload ·")} {stamp(status?.last_delivery_at)}
       </p>
       {status?.last_device_at && (
         <p className="text-xs text-muted-foreground tabular-nums">
-          Latest terminal time received · {status.last_device_at.replace("T", " ")}
+          {tx("Latest terminal time received ·")} {status.last_device_at.replace("T", " ")}
         </p>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -123,6 +124,7 @@ function formatMinutes(total: number) {
 }
 
 function BreaksPage() {
+  const tx = useAdminText();
   const { user, scopedTeamIds, can } = useAuth();
   const queryClient = useQueryClient();
   const scope = scopedTeamIds();
@@ -148,7 +150,7 @@ function BreaksPage() {
   const cancelOverride = useMutation({
     mutationFn: deleteScheduleOverride,
     onSuccess: async () => {
-      toast.success("One-day schedule exception cancelled");
+      toast.success(tx("One-day schedule exception cancelled"));
       await queryClient.invalidateQueries({ queryKey: ["schedule-overrides"] });
     },
     onError: showError,
@@ -171,21 +173,23 @@ function BreaksPage() {
   return (
     <div className="studio-page">
       <PageHeader
-        title="Work Schedule & Attendance"
+        title={tx("Work Schedule & Attendance")}
         description={
           canManagePayroll
-            ? "Manage employee shifts, working days, breaks, overtime eligibility, and payroll inputs from one place."
-            : "Manage shifts, working days, and breaks for employees in your assigned teams."
+            ? tx(
+                "Manage employee shifts, working days, breaks, overtime eligibility, and payroll inputs from one place.",
+              )
+            : tx("Manage shifts, working days, and breaks for employees in your assigned teams.")
         }
         actions={
           canManage ? (
             <>
               <Button variant="outline" onClick={() => setEditor({ kind: "day" })}>
-                <CalendarDays /> One-day exception
+                <CalendarDays /> {tx("One-day exception")}
               </Button>
               {canUseCompanyScope && (
                 <Button onClick={() => setEditor({ kind: "company" })}>
-                  <Users /> Set work schedule
+                  <Users /> {tx("Set work schedule")}
                 </Button>
               )}
             </>
@@ -197,15 +201,19 @@ function BreaksPage() {
 
       {!rows.isLoading && !rows.isError && people.length > 0 && (
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
-          <SummaryCard icon={Users} label="Employees in scope" value={String(people.length)} />
+          <SummaryCard
+            icon={Users}
+            label={tx("Employees in scope")}
+            value={String(people.length)}
+          />
           <SummaryCard
             icon={Coffee}
-            label="With paid breaks"
+            label={tx("With paid breaks")}
             value={`${paidEmployees} of ${people.length}`}
           />
           <SummaryCard
             icon={CalendarDays}
-            label="One-day exceptions"
+            label={tx("One-day exceptions")}
             value={String(scheduleOverrides.length)}
           />
         </div>
@@ -215,9 +223,9 @@ function BreaksPage() {
         <Card className="mb-4 p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-extrabold">Scheduled one-day exceptions</h2>
+              <h2 className="font-extrabold">{tx("Scheduled one-day exceptions")}</h2>
               <p className="text-xs text-muted-foreground">
-                Normal working hours and breaks return automatically afterward.
+                {tx("Normal working hours and breaks return automatically afterward.")}
               </p>
             </div>
             <RotateCcw className="h-5 w-5 text-muted-foreground" />
@@ -230,13 +238,13 @@ function BreaksPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">
-                    {item.employee_name || item.team_name || "All employees"}
+                    {item.employee_name || item.team_name || tx("All employees")}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {item.effective_date} ·{" "}
                     {item.shift_start && item.shift_end
-                      ? `${formatTimeOfDay(item.shift_start)}–${formatTimeOfDay(item.shift_end)}`
-                      : `${item.break_rules?.length ?? 0} break(s)`}{" "}
+                      ? `${tx.time(formatTimeOfDay(item.shift_start))}–${tx.time(formatTimeOfDay(item.shift_end))}`
+                      : tx("{0} break(s)", item.break_rules?.length ?? 0)}{" "}
                     · {item.reason}
                   </p>
                 </div>
@@ -246,7 +254,7 @@ function BreaksPage() {
                   loading={cancelOverride.isPending && cancelOverride.variables === item.id}
                   onClick={() => cancelOverride.mutate(item.id)}
                 >
-                  Cancel
+                  {tx("Cancel")}
                 </Button>
               </div>
             ))}
@@ -263,15 +271,17 @@ function BreaksPage() {
       ) : rows.isError ? (
         <EmptyState
           icon={Coffee}
-          title="Schedules couldn't be loaded"
-          description="Check the API connection and try again."
-          action={<Button onClick={() => rows.refetch()}>Retry</Button>}
+          title={tx("Schedules couldn't be loaded")}
+          description={tx("Check the API connection and try again.")}
+          action={<Button onClick={() => rows.refetch()}>{tx("Retry")}</Button>}
         />
       ) : people.length === 0 ? (
         <EmptyState
           icon={Coffee}
-          title="No employees in scope"
-          description="Work schedules will appear here once employees are assigned to your teams."
+          title={tx("No employees in scope")}
+          description={tx(
+            "Work schedules will appear here once employees are assigned to your teams.",
+          )}
         />
       ) : (
         <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
@@ -313,34 +323,36 @@ function BreaksPage() {
                       variant="ghost"
                       onClick={() => setEditor({ kind: "employee", employeeId: person.employeeId })}
                     >
-                      <Pencil /> Edit
+                      <Pencil /> {tx("Edit")}
                     </Button>
                   )}
                 </div>
                 {activeOverride && (
                   <div className="mb-3 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-950/25 dark:text-amber-200">
-                    Temporary policy for today · normal policy returns tomorrow
+                    {tx("Temporary policy for today · normal policy returns tomorrow")}
                   </div>
                 )}
                 <div className="mb-3 grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border bg-primary/[0.035] px-3 py-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                      Scheduled shift
+                      {tx("Scheduled shift")}
                     </p>
                     <p className="mt-0.5 font-mono text-lg font-extrabold tabular-nums">
-                      {formatTimeOfDay(shiftStart)}–{formatTimeOfDay(shiftEnd)}
+                      {tx.time(formatTimeOfDay(shiftStart))}–{tx.time(formatTimeOfDay(shiftEnd))}
                     </p>
                     <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
-                      Source: {scheduleSource}
+                      {tx("Source:")} {tx.label(scheduleSource)}
                     </p>
                   </div>
                   <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-extrabold text-primary">
-                    {formatMinutes(scheduledMinutes)}
+                    {tx.time(formatMinutes(scheduledMinutes))}
                   </span>
                 </div>
                 <div className="space-y-2">
                   {rules.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No break rules configured.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {tx("No break rules configured.")}
+                    </p>
                   ) : (
                     rules.map((rule, index) => (
                       <BreakRuleRow key={`${rule.name}-${index}`} rule={rule} />
@@ -390,6 +402,7 @@ function SummaryCard({
 }
 
 function BreakRuleRow({ rule }: { rule: BreakRule }) {
+  const tx = useAdminText();
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border bg-muted/20 px-3 py-2.5 text-sm">
       <div className="min-w-0">
@@ -403,7 +416,7 @@ function BreakRuleRow({ rule }: { rule: BreakRule }) {
             : "rounded-full bg-muted px-2.5 py-1 text-xs font-extrabold text-muted-foreground"
         }
       >
-        {rule.paid ? "Paid" : "Unpaid"}
+        {rule.paid ? tx("Paid") : tx("Unpaid")}
       </span>
     </div>
   );
@@ -428,6 +441,7 @@ function BreakEditorDialog({
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
+  const tx = useAdminText();
   const [scope, setScope] = useState<"employee" | "employees" | "team" | "company">("company");
   // Both questions - who the change covers and whether it is the normal policy
   // or a single day - are answered inside the dialog, so a break edit can never
@@ -468,18 +482,18 @@ function BreakEditorDialog({
   const choosesTarget = Boolean(intent) && intent?.kind !== "employee";
   const scopeLabel =
     scope === "company"
-      ? "everyone"
+      ? tx("everyone")
       : scope === "team"
-        ? "one team"
+        ? tx("one team")
         : scope === "employees"
-          ? `${employeeIds.length} employee(s)`
-          : selectedEmployee?.name || "one employee";
+          ? tx("{0} employee(s)", employeeIds.length)
+          : selectedEmployee?.name || tx("one employee");
   const heading =
     intent?.kind === "employee"
-      ? `Edit ${selectedEmployee?.name || "employee"} schedule`
+      ? tx("Edit {0} schedule", selectedEmployee?.name || tx("employee"))
       : permanent
-        ? `Set schedule for ${scopeLabel}`
-        : `One-day exception for ${scopeLabel}`;
+        ? tx("Set schedule for {0}", scopeLabel)
+        : tx("One-day exception for {0}", scopeLabel);
 
   useEffect(() => {
     if (!intent) return;
@@ -546,7 +560,7 @@ function BreakEditorDialog({
       if (!rule.name) {
         problems.push({
           key: `name-${index}`,
-          message: `Enter a name for break ${index + 1}.`,
+          message: tx("Enter a name for break {0}.", index + 1),
           indexes: [index],
         });
       }
@@ -558,7 +572,7 @@ function BreakEditorDialog({
       ) {
         problems.push({
           key: `duration-${index}`,
-          message: `${label} must end after it starts.`,
+          message: tx("{0} must end after it starts.", label),
           indexes: [index],
         });
       }
@@ -571,7 +585,12 @@ function BreakEditorDialog({
       ) {
         problems.push({
           key: `outside-${index}`,
-          message: `${label} must stay inside the ${formatTimeOfDay(shiftStart)}–${formatTimeOfDay(shiftEnd)} shift.`,
+          message: tx(
+            "{0} must stay inside the {1}–{2} shift.",
+            label,
+            formatTimeOfDay(shiftStart),
+            formatTimeOfDay(shiftEnd),
+          ),
           indexes: [index],
         });
       }
@@ -593,31 +612,39 @@ function BreakEditorDialog({
       ) {
         problems.push({
           key: `overlap-${previous.index}-${current.index}`,
-          message: `${previous.name || `Break ${previous.index + 1}`} overlaps with ${
-            current.name || `break ${current.index + 1}`
-          }. Give each break a separate time.`,
+          message: tx(
+            "{0} overlaps with {1}. Give each break a separate time.",
+            previous.name || `Break ${previous.index + 1}`,
+            current.name || `break ${current.index + 1}`,
+          ),
           indexes: [previous.index, current.index],
         });
       }
     }
 
     return problems;
-  }, [rules, shiftEnd, shiftStart]);
+  }, [tx, rules, shiftEnd, shiftStart]);
   const invalidBreakIndexes = new Set(
     updateBreaks ? breakProblems.flatMap((problem) => problem.indexes) : [],
   );
   const validationMessages = [
-    ...(!updateShift && !updateBreaks ? ["Choose working hours, break schedule, or both."] : []),
-    ...(updateShift && (!shiftStart || !shiftEnd || minutesBetween(shiftStart, shiftEnd) <= 0)
-      ? ["Shift end must be later than shift start."]
+    ...(!updateShift && !updateBreaks
+      ? [tx("Choose working hours, break schedule, or both.")]
       : []),
-    ...(updateBreaks && !awaitingDefaults && rules.length === 0 ? ["Add at least one break."] : []),
+    ...(updateShift && (!shiftStart || !shiftEnd || minutesBetween(shiftStart, shiftEnd) <= 0)
+      ? [tx("Shift end must be later than shift start.")]
+      : []),
+    ...(updateBreaks && !awaitingDefaults && rules.length === 0
+      ? [tx("Add at least one break.")]
+      : []),
     ...(updateBreaks ? breakProblems.map((problem) => problem.message) : []),
-    ...(!reason.trim() ? ["Enter a reason for this schedule change."] : []),
-    ...(scope === "employee" && !employeeId ? ["Select an employee."] : []),
-    ...(scope === "employees" && employeeIds.length === 0 ? ["Select at least one employee."] : []),
-    ...(scope === "team" && !teamId ? ["Select a team."] : []),
-    ...(!permanent && !effectiveDate ? ["Select the effective date."] : []),
+    ...(!reason.trim() ? [tx("Enter a reason for this schedule change.")] : []),
+    ...(scope === "employee" && !employeeId ? [tx("Select an employee.")] : []),
+    ...(scope === "employees" && employeeIds.length === 0
+      ? [tx("Select at least one employee.")]
+      : []),
+    ...(scope === "team" && !teamId ? [tx("Select a team.")] : []),
+    ...(!permanent && !effectiveDate ? [tx("Select the effective date.")] : []),
   ];
   const invalid = validationMessages.length > 0 || (updateBreaks && awaitingDefaults);
   const overrideType = updateShift ? (updateBreaks ? "both" : "shift") : "breaks";
@@ -674,8 +701,8 @@ function BreakEditorDialog({
     onSuccess: (data) => {
       toast.success(
         permanent
-          ? `Work schedule updated for ${data.affected_employees} employee(s)`
-          : `One-day change scheduled for ${data.affected_employees} employee(s)`,
+          ? tx("Work schedule updated for {0} employee(s)", data.affected_employees)
+          : tx("One-day change scheduled for {0} employee(s)", data.affected_employees),
       );
       onSaved();
     },
@@ -709,14 +736,16 @@ function BreakEditorDialog({
           <DialogTitle>{heading}</DialogTitle>
           <DialogDescription>
             {permanent
-              ? "This becomes the normal policy until you change it again."
-              : "This applies only on the selected date. The normal policy returns automatically afterward."}
+              ? tx("This becomes the normal policy until you change it again.")
+              : tx(
+                  "This applies only on the selected date. The normal policy returns automatically afterward.",
+                )}
           </DialogDescription>
         </DialogHeader>
 
         {choosesTarget && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Apply to">
+            <Field label={tx("Apply to")}>
               <Select
                 value={scope}
                 onValueChange={(value) => {
@@ -739,15 +768,17 @@ function BreakEditorDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {canUseCompanyScope && <SelectItem value="company">All employees</SelectItem>}
-                  <SelectItem value="employees">Selected employees</SelectItem>
+                  {canUseCompanyScope && (
+                    <SelectItem value="company">{tx("All employees")}</SelectItem>
+                  )}
+                  <SelectItem value="employees">{tx("Selected employees")}</SelectItem>
                   {/* A permanent team policy is not supported by the server. */}
-                  {!permanent && <SelectItem value="team">One team</SelectItem>}
-                  <SelectItem value="employee">One employee</SelectItem>
+                  {!permanent && <SelectItem value="team">{tx("One team")}</SelectItem>}
+                  <SelectItem value="employee">{tx("One employee")}</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Applies">
+            <Field label={tx("Applies")}>
               <Select
                 value={permanent ? "always" : "day"}
                 onValueChange={(value) => {
@@ -764,13 +795,13 @@ function BreakEditorDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="always">Every day, from now on</SelectItem>
-                  <SelectItem value="day">One day only</SelectItem>
+                  <SelectItem value="always">{tx("Every day, from now on")}</SelectItem>
+                  <SelectItem value="day">{tx("One day only")}</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
             {!permanent && (
-              <Field label="Date">
+              <Field label={tx("Date")}>
                 <DateInput
                   min={todayIso()}
                   value={effectiveDate}
@@ -780,10 +811,10 @@ function BreakEditorDialog({
             )}
             {scope === "employee" && (
               <div className="sm:col-span-2">
-                <Field label="Employee">
+                <Field label={tx("Employee")}>
                   <Select value={employeeId} onValueChange={chooseEmployee}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Choose employee" />
+                      <SelectValue placeholder={tx("Choose employee")} />
                     </SelectTrigger>
                     <SelectContent>
                       {people.map((person) => (
@@ -798,7 +829,7 @@ function BreakEditorDialog({
             )}
             {scope === "employees" && (
               <div className="space-y-2 sm:col-span-2">
-                <Label>Employees</Label>
+                <Label>{tx("Employees")}</Label>
                 <div className="grid max-h-48 gap-2 overflow-y-auto rounded-xl border p-3 sm:grid-cols-2">
                   {people.map((person) => (
                     <label
@@ -824,20 +855,22 @@ function BreakEditorDialog({
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground">{employeeIds.length} selected</p>
+                <p className="text-xs text-muted-foreground">
+                  {employeeIds.length} {tx("selected")}
+                </p>
               </div>
             )}
             {scope === "team" && (
               <div className="sm:col-span-2">
-                <Field label="Team">
+                <Field label={tx("Team")}>
                   <Select value={teamId} onValueChange={setTeamId}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Choose team" />
+                      <SelectValue placeholder={tx("Choose team")} />
                     </SelectTrigger>
                     <SelectContent>
                       {teams.map((team) => (
                         <SelectItem key={team.id} value={team.id}>
-                          {team.name} · {team.employeeIds.length} employees
+                          {team.name} · {team.employeeIds.length} {tx("employees")}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -850,10 +883,11 @@ function BreakEditorDialog({
 
         <div className="space-y-3 rounded-2xl border bg-muted/10 p-4">
           <div>
-            <Label className="text-sm font-extrabold">Choose what to update</Label>
+            <Label className="text-sm font-extrabold">{tx("Choose what to update")}</Label>
             <p className="mt-1 text-xs text-muted-foreground">
-              Only selected sections will be saved. Unselected sections keep each employee&apos;s
-              current settings.
+              {tx(
+                "Only selected sections will be saved. Unselected sections keep each employee's current settings.",
+              )}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -868,9 +902,9 @@ function BreakEditorDialog({
                 onCheckedChange={(checked) => setUpdateShift(checked === true)}
               />
               <span>
-                <span className="block text-sm font-bold">Working hours</span>
+                <span className="block text-sm font-bold">{tx("Working hours")}</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Shift times and related work settings.
+                  {tx("Shift times and related work settings.")}
                 </span>
               </span>
             </label>
@@ -885,9 +919,9 @@ function BreakEditorDialog({
                 onCheckedChange={(checked) => setUpdateBreaks(checked === true)}
               />
               <span>
-                <span className="block text-sm font-bold">Break schedule</span>
+                <span className="block text-sm font-bold">{tx("Break schedule")}</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Break names, times, and paid status.
+                  {tx("Break names, times, and paid status.")}
                 </span>
               </span>
             </label>
@@ -898,21 +932,21 @@ function BreakEditorDialog({
           <div className="grid gap-3 rounded-2xl border bg-muted/10 p-4 sm:grid-cols-2">
             {canManagePeople && (
               <>
-                <Field label="Employee name">
+                <Field label={tx("Employee name")}>
                   <Input
                     value={employeeName}
                     onChange={(event) => setEmployeeName(event.target.value)}
                   />
                 </Field>
-                <Field label="Job title">
+                <Field label={tx("Job title")}>
                   <Input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} />
                 </Field>
-                <Field label="Timezone">
+                <Field label={tx("Timezone")}>
                   <Input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
                 </Field>
               </>
             )}
-            <Field label="Late grace (minutes)">
+            <Field label={tx("Late grace (minutes)")}>
               <Input
                 type="number"
                 min="0"
@@ -922,7 +956,7 @@ function BreakEditorDialog({
             </Field>
             <div className="space-y-2 sm:col-span-2">
               <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                Working days
+                {tx("Working days")}
               </Label>
               <div className="flex flex-wrap gap-2">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, day) => (
@@ -939,14 +973,14 @@ function BreakEditorDialog({
                       )
                     }
                   >
-                    {label}
+                    {tx.label(label)}
                   </Button>
                 ))}
               </div>
             </div>
             {canManagePayroll && (
               <>
-                <Field label="Salary type">
+                <Field label={tx("Salary type")}>
                   <Select
                     value={salaryType}
                     onValueChange={(value) => setSalaryType(value as typeof salaryType)}
@@ -955,12 +989,12 @@ function BreakEditorDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="hourly">Hourly</SelectItem>
+                      <SelectItem value="monthly">{tx("Monthly")}</SelectItem>
+                      <SelectItem value="hourly">{tx("Hourly")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label={salaryType === "monthly" ? "Monthly salary" : "Hourly rate"}>
+                <Field label={salaryType === "monthly" ? tx("Monthly salary") : tx("Hourly rate")}>
                   <div className="flex gap-2">
                     <Input
                       type={showSalary ? "number" : "password"}
@@ -974,20 +1008,20 @@ function BreakEditorDialog({
                         }
                       }}
                       onChange={(event) => setSalaryAmount(Number(event.target.value))}
-                      aria-label={showSalary ? "Salary amount" : "Salary amount hidden"}
+                      aria-label={showSalary ? tx("Salary amount") : tx("Salary amount hidden")}
                     />
                     <Button
                       type="button"
                       size="icon"
                       variant="outline"
                       onClick={() => setShowSalary((current) => !current)}
-                      aria-label={showSalary ? "Hide salary" : "Show salary"}
+                      aria-label={showSalary ? tx("Hide salary") : tx("Show salary")}
                     >
                       {showSalary ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </Button>
                   </div>
                 </Field>
-                <Field label="Currency">
+                <Field label={tx("Currency")}>
                   <Select value={salaryCurrency} onValueChange={setSalaryCurrency}>
                     <SelectTrigger>
                       <SelectValue />
@@ -1001,7 +1035,7 @@ function BreakEditorDialog({
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Hourly rate preview">
+                <Field label={tx("Hourly rate preview")}>
                   <Input
                     readOnly
                     value={
@@ -1019,9 +1053,9 @@ function BreakEditorDialog({
                 <label className="flex items-center gap-3 rounded-xl border bg-card p-3 sm:col-span-2">
                   <Switch checked={overtimeEnabled} onCheckedChange={setOvertimeEnabled} />
                   <span className="flex-1">
-                    <span className="block text-sm font-bold">Overtime eligible</span>
+                    <span className="block text-sm font-bold">{tx("Overtime eligible")}</span>
                     <span className="text-xs text-muted-foreground">
-                      Extra time is always recorded; payment still requires approval.
+                      {tx("Extra time is always recorded; payment still requires approval.")}
                     </span>
                   </span>
                   <Input
@@ -1047,20 +1081,21 @@ function BreakEditorDialog({
         >
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <Label className="text-sm font-extrabold">Working hours</Label>
+              <Label className="text-sm font-extrabold">{tx("Working hours")}</Label>
               <p className="mt-1 text-xs text-muted-foreground">
-                These hours drive lateness, eligible idle time, daily targets, payroll, and
-                overtime.
+                {tx(
+                  "These hours drive lateness, eligible idle time, daily targets, payroll, and overtime.",
+                )}
               </p>
             </div>
             <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-extrabold text-primary">
               {minutesBetween(shiftStart, shiftEnd) > 0
-                ? formatMinutes(minutesBetween(shiftStart, shiftEnd))
-                : "Invalid shift"}
+                ? tx.time(formatMinutes(minutesBetween(shiftStart, shiftEnd)))
+                : tx("Invalid shift")}
             </span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Shift starts">
+            <Field label={tx("Shift starts")}>
               <Input
                 type="time"
                 disabled={!updateShift}
@@ -1068,7 +1103,7 @@ function BreakEditorDialog({
                 onChange={(event) => setShiftStart(event.target.value)}
               />
             </Field>
-            <Field label="Shift ends">
+            <Field label={tx("Shift ends")}>
               <Input
                 type="time"
                 disabled={!updateShift}
@@ -1087,9 +1122,9 @@ function BreakEditorDialog({
         >
           <div className="flex items-center justify-between gap-3">
             <div>
-              <Label className="text-sm font-extrabold">Break schedule</Label>
+              <Label className="text-sm font-extrabold">{tx("Break schedule")}</Label>
               <p className="mt-1 text-xs text-muted-foreground">
-                Every break must stay inside the employee's scheduled shift.
+                {tx("Every break must stay inside the employee's scheduled shift.")}
               </p>
             </div>
             <Button
@@ -1108,7 +1143,7 @@ function BreakEditorDialog({
                 ])
               }
             >
-              <Plus /> Add break
+              <Plus /> {tx("Add break")}
             </Button>
           </div>
 
@@ -1120,7 +1155,7 @@ function BreakEditorDialog({
                 invalidBreakIndexes.has(index) ? "border-destructive/60 bg-destructive/5" : ""
               }`}
             >
-              <Field label="Name">
+              <Field label={tx("Name")}>
                 <Input
                   disabled={!updateBreaks}
                   value={item.name}
@@ -1133,7 +1168,7 @@ function BreakEditorDialog({
                   }
                 />
               </Field>
-              <Field label="Starts">
+              <Field label={tx("Starts")}>
                 <Input
                   type="time"
                   disabled={!updateBreaks}
@@ -1147,7 +1182,7 @@ function BreakEditorDialog({
                   }
                 />
               </Field>
-              <Field label="Ends">
+              <Field label={tx("Ends")}>
                 <Input
                   type="time"
                   disabled={!updateBreaks}
@@ -1162,7 +1197,7 @@ function BreakEditorDialog({
                 />
               </Field>
               <div className="pb-2">
-                <Label className="mb-2 block text-xs">Paid</Label>
+                <Label className="mb-2 block text-xs">{tx("Paid")}</Label>
                 <div className="flex items-center gap-2">
                   <Switch
                     disabled={!updateBreaks}
@@ -1175,14 +1210,14 @@ function BreakEditorDialog({
                       )
                     }
                   />
-                  <span className="text-xs font-bold">{item.paid ? "Yes" : "No"}</span>
+                  <span className="text-xs font-bold">{item.paid ? tx("Yes") : tx("No")}</span>
                 </div>
               </div>
               <Button
                 size="icon"
                 variant="ghost"
                 disabled={!updateBreaks}
-                aria-label={`Remove ${item.name}`}
+                aria-label={tx("Remove {0}", item.name)}
                 onClick={() => setBreaks((current) => current.filter((_, i) => i !== index))}
               >
                 <Trash2 />
@@ -1191,18 +1226,19 @@ function BreakEditorDialog({
           ))}
         </div>
 
-        <Field label="Reason">
+        <Field label={tx("Reason")}>
           <Textarea
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Why is this policy changing?"
+            placeholder={tx("Why is this policy changing?")}
           />
         </Field>
 
         <div className="flex items-start gap-2 rounded-xl border bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
           <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
-          Paid breaks remain inside the scheduled shift. A one-day exception automatically returns
-          to the employee's normal schedule on the next day.
+          {tx(
+            "Paid breaks remain inside the scheduled shift. A one-day exception automatically returns to the employee's normal schedule on the next day.",
+          )}
         </div>
 
         {validationMessages.length > 0 && (
@@ -1213,7 +1249,7 @@ function BreakEditorDialog({
           >
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <p className="font-bold">Fix this before saving:</p>
+              <p className="font-bold">{tx("Fix this before saving:")}</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
                 {validationMessages.map((message) => (
                   <li key={message}>{message}</li>
@@ -1225,7 +1261,7 @@ function BreakEditorDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tx("Cancel")}
           </Button>
           <Button
             loading={save.isPending}
@@ -1233,7 +1269,7 @@ function BreakEditorDialog({
             aria-describedby={invalid ? "schedule-policy-validation" : undefined}
             onClick={() => save.mutate()}
           >
-            {save.isPending ? "Saving…" : permanent ? "Save policy" : "Schedule change"}
+            {save.isPending ? tx("Saving…") : permanent ? tx("Save policy") : tx("Schedule change")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1257,6 +1293,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  * today, off from tomorrow; days inside an earlier on-period keep their pay.
  */
 function SavedBreakPolicyCard() {
+  const tx = useAdminText();
   const queryClient = useQueryClient();
   const policy = useQuery({
     queryKey: ["financial-policy"],
@@ -1268,8 +1305,8 @@ function SavedBreakPolicyCard() {
       queryClient.setQueryData(["financial-policy"], data);
       toast.success(
         data.enabled
-          ? "Saved breaks are on from today"
-          : "Saved breaks are off from tomorrow. Today keeps what was already saved.",
+          ? tx("Saved breaks are on from today")
+          : tx("Saved breaks are off from tomorrow. Today keeps what was already saved."),
       );
     },
     onError: showError,
@@ -1284,20 +1321,20 @@ function SavedBreakPolicyCard() {
           <PiggyBank className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <p className="font-extrabold">Saved breaks</p>
+          <p className="font-extrabold">{tx("Saved breaks")}</p>
           <p className="text-sm text-muted-foreground">
-            Minutes worked during a scheduled break are saved and automatically cover idle time
-            later that day. Paid breaks and the 15-minute paid late allowance follow the same
-            switch.
+            {tx(
+              "Minutes worked during a scheduled break are saved and automatically cover idle time later that day. Paid breaks and the 15-minute paid late allowance follow the same switch.",
+            )}
           </p>
           <p className="mt-1 text-xs font-semibold text-muted-foreground">
             {policy.isLoading
-              ? "Loading…"
+              ? tx("Loading…")
               : enabled
-                ? `On since ${formatDate(policy.data?.active_since ?? undefined)}`
+                ? tx("On since {0}", tx.time(formatDate(policy.data?.active_since ?? undefined)))
                 : lastEnded
-                  ? `Off. Last day covered: ${formatDate(lastEnded)}`
-                  : "Off"}
+                  ? tx("Off. Last day covered: {0}", tx.time(formatDate(lastEnded)))
+                  : tx("Off")}
           </p>
         </div>
       </div>
@@ -1306,9 +1343,9 @@ function SavedBreakPolicyCard() {
           checked={enabled}
           disabled={policy.isLoading || policy.isError || toggle.isPending}
           onCheckedChange={(next) => toggle.mutate(next)}
-          aria-label="Saved breaks"
+          aria-label={tx("Saved breaks")}
         />
-        {enabled ? "On" : "Off"}
+        {enabled ? tx("On") : tx("Off")}
       </label>
     </Card>
   );

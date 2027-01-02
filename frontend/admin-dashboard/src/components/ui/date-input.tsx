@@ -1,3 +1,4 @@
+import { useAdminText } from "@/i18n/admin-text";
 import * as React from "react";
 import { CalendarIcon } from "lucide-react";
 
@@ -45,6 +46,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(func
   { value, min, max, onChange, onBlur, disabled, placeholder = "dd/mm/yyyy", ...props },
   ref,
 ) {
+  const tx = useAdminText();
   const [text, setText] = React.useState(() => isoDateToDisplay(value));
   const [open, setOpen] = React.useState(false);
   const emitted = React.useRef(value ?? "");
@@ -99,7 +101,7 @@ export const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(func
           <button
             type="button"
             disabled={disabled}
-            aria-label="Open calendar"
+            aria-label={tx("Open calendar")}
             className={cn(
               "absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
               "disabled:pointer-events-none disabled:opacity-50",
