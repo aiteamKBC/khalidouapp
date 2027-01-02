@@ -1,6 +1,8 @@
 import { ManagerBrief } from "./ManagerBrief";
 import { useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
+import { HouseEmblem } from "./crests/HouseEmblem";
+import { houseIdentity } from "../model/house-identity";
 import { houseFill } from "../kit/arms";
 import { Count, Hero, HeroStats } from "../kit/hero";
 import { useText } from "../kit/i18n";
@@ -163,6 +165,7 @@ export function HouseList() {
 function HouseCard({ house, i, onEnded }: { house: House; i: number; onEnded: () => void }) {
   const { t, l, count } = useText();
   const teams = useTeamsLine(house);
+  const identity = houseIdentity(house);
   const shown = MEANINGS.filter((meaning) => house.counts[meaning] > 0);
   const total = shown.reduce((sum, meaning) => sum + house.counts[meaning], 0);
   return (
@@ -170,7 +173,11 @@ function HouseCard({ house, i, onEnded }: { house: House; i: number; onEnded: ()
       <Link to="/auction-houses/$houseId" params={{ houseId: house.id }} className="house-card">
         <span className="rail" aria-hidden="true" />
         <span className="banner-cloth cloth" style={{ background: houseFill(house) }}>
-          <Crest house={house} size={86} rim="#fff" />
+          {identity ? (
+            <HouseEmblem identity={identity} arms={house.teams[0]?.arms} />
+          ) : (
+            <Crest house={house} size={86} rim="#fff" />
+          )}
           <strong className="banner-name" dir="auto" title={l(house.name)}>
             {l(house.name)}
           </strong>
