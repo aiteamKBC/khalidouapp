@@ -186,7 +186,7 @@ export const ar: Strings = {
   pauseLimitTitle: "الأسئلة مخفية الآن",
   pauseLimitBody: (minutes: number | null) =>
     `يمكن إيقاف لقطات الشاشة ${minutes ? `مدة ${minutesAr(minutes)}` : "مدة محدودة"} إجمالاً لهذا التقييم، وقد انتهت هذه المدة.`,
-  pauseSavedPlayer: "الإجابات المحفوظة باقية.",
+  pauseSavedPlayer: "الإجابات المحفوظة باقية. اطلب من الموارد البشرية وقتاً إضافياً لإكمالها.",
 
   surveyTitle: "استبيان الموظفين الشهري",
   surveyLoading: "جارٍ تحميل الاستبيان…",

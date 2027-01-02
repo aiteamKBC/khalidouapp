@@ -178,7 +178,7 @@ Employee portal, module `assessments_open.py`, prefix
 | GET `/open` | `OpenOverview`: open-track assignments (existing `me/assignments` rows) + current survey window state `{window_id, opens_at, closes_at, answered: bool}` + check-in windows |
 | GET `/survey/current` | `SurveyForm` (items of the 7 instruments, notice text, teams he may state) or 404 when closed |
 | POST `/survey/current/responses` | body `SurveySubmit {answers, team_id?}` → `{answered: true}`; 409 `SURVEY_ALREADY_ANSWERED` |
-| POST `/capture-pause` | body `{reason: 'survey'\|'wellbeing'}` → `{paused_until}` (renew every ≤60 s while open; TTL 120 s) |
+| POST `/capture-pause` | body `{reason: 'survey'\|'wellbeing', assignment_id?}` (the check-in on screen; each has its own allowance; HR resets it with POST `/assessments/attempts/{id}/pause-time/reset`) → `{paused_until}` (renew every ≤60 s while open; TTL 120 s) |
 | DELETE `/capture-pause` | 204 |
 
 Questionnaires, conduct papers, check-ins (PSY, RCL, CPC confidential; MWB

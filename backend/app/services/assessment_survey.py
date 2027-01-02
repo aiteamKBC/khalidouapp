@@ -1112,15 +1112,25 @@ def open_checkin_ids(db: Session, employee: Employee, current: datetime | None =
     )
 
 
-def _pause_scope(db: Session, employee: Employee, reason: str, current: datetime) -> UUID:
-    """The window the cap counts in: the open survey window, or his check-in."""
+def _pause_scope(
+    db: Session,
+    employee: Employee,
+    reason: str,
+    current: datetime,
+    assignment_id: UUID | None = None,
+) -> UUID:
+    """What the cap counts in: the open survey window, or the check-in on screen."""
     if reason == "survey":
         row = open_window(db, employee.company_id, current)
         if row is not None and not _answered(db, row.id, employee):
             return row.id
     else:
         ids = open_checkin_ids(db, employee, current)
-        if ids:
+        if assignment_id is not None:
+            if assignment_id in ids:
+                return assignment_id
+        elif ids:
+            # A page loaded before check-ins were named: the first open one.
             return ids[0]
     raise ApiError(
         "CAPTURE_PAUSE_NOT_ALLOWED",
@@ -1174,7 +1184,9 @@ def _pause_view(
     }
 
 
-def start_pause(db: Session, employee: Employee, reason: str) -> dict:
+def start_pause(
+    db: Session, employee: Employee, reason: str, assignment_id: UUID | None = None
+) -> dict:
     """Pause or renew (TTL 120 s) only while his survey or check-in is really open.
 
     Pause time is capped per employee per survey window / check-in
@@ -1182,7 +1194,7 @@ def start_pause(db: Session, employee: Employee, reason: str) -> dict:
     already covered is charged; past the cap a renewal is refused.
     """
     current = now()
-    scope = _pause_scope(db, employee, reason, current)
+    scope = _pause_scope(db, employee, reason, current, assignment_id)
     usage = db.scalar(
         select(AssessmentCapturePauseUsage)
         .where(
@@ -1287,6 +1299,68 @@ def pause_status(db: Session, employee: Employee, reason: str) -> dict:
             .limit(1)
         )
     return _pause_view(db, employee, pause, usage, current)
+
+
+def pause_seconds_used(db: Session, company_id: UUID, assignment_ids) -> dict[UUID, int]:
+    """Pause time used per check-in attempt (one query; absent: none used)."""
+    ids = list(assignment_ids)
+    if not ids:
+        return {}
+    return dict(
+        db.execute(
+            select(
+                AssessmentCapturePauseUsage.scope_id,
+                AssessmentCapturePauseUsage.granted_seconds,
+            ).where(
+                AssessmentCapturePauseUsage.company_id == company_id,
+                AssessmentCapturePauseUsage.reason == "wellbeing",
+                AssessmentCapturePauseUsage.scope_id.in_(ids),
+            )
+        ).all()
+    )
+
+
+def reset_pause_time(db: Session, access: AssessmentAccess, attempt_id: UUID) -> dict:
+    """HR gives one unfinished check-in its full pause allowance again. Audited."""
+    access.require_hr()
+    company_id = access.admin.company_id
+    found = db.execute(
+        select(HciAssignment.status, HciCampaign.instrument_code, HciInstrument.assessment_kind)
+        .join(HciCampaign, HciCampaign.id == HciAssignment.campaign_id)
+        .join(HciContentVersion, HciContentVersion.id == HciCampaign.version_id)
+        .join(HciInstrument, HciInstrument.id == HciContentVersion.instrument_id)
+        .where(HciAssignment.id == attempt_id, HciAssignment.company_id == company_id)
+    ).one_or_none()
+    if found is None:
+        raise ApiError("ASSESSMENTS_NOT_FOUND", "Not found.", 404)
+    status, code, kind = found
+    if status not in {"assigned", "in_progress"} or not open_schedule.is_checkin(code, kind):
+        raise ApiError(
+            "CAPTURE_PAUSE_NOT_OPEN",
+            "Only an unfinished check-in that pauses screenshots can get more time.",
+            409,
+        )
+    usage = db.scalar(
+        select(AssessmentCapturePauseUsage)
+        .where(
+            AssessmentCapturePauseUsage.company_id == company_id,
+            AssessmentCapturePauseUsage.reason == "wellbeing",
+            AssessmentCapturePauseUsage.scope_id == attempt_id,
+        )
+        .with_for_update()
+    )
+    if usage is not None and usage.granted_seconds:
+        previous, usage.granted_seconds = usage.granted_seconds, 0
+        record_audit_log(
+            db,
+            access.admin,
+            "assessment.pause_time_reset",
+            "hci_assignment",
+            entity_id=attempt_id,
+            details={"instrument_code": code, "previous_seconds": previous},
+        )
+    commit(db)
+    return {"id": str(attempt_id), "remaining_seconds": cap_seconds()}
 
 
 def stop_pause(db: Session, employee: Employee) -> None:

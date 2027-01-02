@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { TimerReset, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/admin/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/admin/card";
@@ -17,7 +17,11 @@ import { PLAN_STATUS, formatMonth, planErrorText } from "../../model/admin-plans
 import type { PersonAssessmentRow } from "../../model/admin-types";
 import { useAssessmentAccess } from "../../queries/access";
 import { errorMessage } from "../../queries/admin-common";
-import { useDeleteAttempt, useEmployeeAssessments } from "../../queries/admin-exams";
+import {
+  useDeleteAttempt,
+  useEmployeeAssessments,
+  useResetPauseTime,
+} from "../../queries/admin-exams";
 import { Badge, Empty, QueryState } from "./AdminParts";
 import { formatDay } from "./admin-ui";
 import { PersonAssessmentsTable } from "./PersonAssessmentsTable";
@@ -124,6 +128,8 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
                             <Button size="sm" variant="ghost" onClick={() => setDeleting(row)}>
                               <Trash2 className="h-4 w-4" /> Delete answers and result
                             </Button>
+                          ) : row.attempt_id && row.pause_seconds_used ? (
+                            <PauseTimeAction row={row} used={row.pause_seconds_used} />
                           ) : canExempt(row) ? (
                             <ExitExemptionAction row={row} />
                           ) : null
@@ -179,6 +185,37 @@ export function EmployeeAssessmentsTab({ employeeId }: { employeeId: string }) {
         </div>
       )}
     </QueryState>
+  );
+}
+
+/** An unfinished check-in hides its questions once its screenshot-pause time is used. */
+function PauseTimeAction({ row, used }: { row: PersonAssessmentRow; used: number }) {
+  const reset = useResetPauseTime();
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">
+        {Math.ceil(used / 60)} min of screenshot pause used
+      </span>
+      <Button
+        size="sm"
+        variant="ghost"
+        loading={reset.isPending}
+        disabled={reset.isPending}
+        onClick={() =>
+          reset.mutate(row.attempt_id!, {
+            onSuccess: () =>
+              toast.success(`${row.person.name} can continue ${row.instrument.title}.`),
+            onError: (error) => toast.error(errorMessage(error, "Couldn't reset the time.")),
+          })
+        }
+      >
+        <TimerReset className="h-4 w-4" aria-hidden="true" /> Reset pause time
+        <span className="sr-only">
+          {" "}
+          for {row.person.name}, {row.instrument.title}
+        </span>
+      </Button>
+    </span>
   );
 }
 

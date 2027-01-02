@@ -226,6 +226,7 @@ test("plan periods read as a month", () => {
 
 // ---- spec 013 review fixes: pause gate -------------------------------------------
 import {
+  capturePauseBody as reviewPauseBody,
   capMinutes as reviewCapMinutes,
   capturePauseGate as reviewPauseGate,
   mayRenewPause as reviewMayRenew,
@@ -238,6 +239,15 @@ test("questions show only once the pause is confirmed; the cap hides them", () =
   assert.equal(reviewPauseGate("wellbeing", { confirmed: true, limit: true }), "limit");
   assert.equal(reviewCapMinutes(1800), 30);
   assert.equal(reviewCapMinutes(20), 1);
+});
+
+test("a check-in pause names the check-in on screen; the staff survey does not", () => {
+  assert.deepEqual(reviewPauseBody("wellbeing", "a-1"), {
+    reason: "wellbeing",
+    assignment_id: "a-1",
+  });
+  assert.deepEqual(reviewPauseBody("survey", "a-1"), { reason: "survey" });
+  assert.deepEqual(reviewPauseBody("wellbeing"), { reason: "wellbeing" });
 });
 
 test("the page renews the pause only while visible and focused", () => {

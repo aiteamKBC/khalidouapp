@@ -226,6 +226,14 @@ export function useDeleteAttempt() {
   });
 }
 
+export function useResetPauseTime() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (attemptId: string) => api.resetPauseTime(attemptId),
+    onSuccess: () => invalidate(keys.employee),
+  });
+}
+
 // ---- exit exemption (spec 021) --------------------------------------------------
 
 /**

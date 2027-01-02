@@ -334,6 +334,10 @@ export function pauseReason(
   return pausesCapture(kind) ?? (pausesScreenshots ? "wellbeing" : null);
 }
 
+/** The pause request: a check-in is named, the staff survey is not. */
+export const capturePauseBody = (reason: CapturePauseReason, assignmentId?: string) =>
+  reason === "wellbeing" && assignmentId ? { reason, assignment_id: assignmentId } : { reason };
+
 export const CAPTURE_PAUSE_RENEW_MS = 60_000;
 /** While questions wait for the desktop, ask the server this often. */
 export const CAPTURE_PAUSE_CONFIRM_POLL_MS = 2_000;

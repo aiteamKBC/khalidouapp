@@ -62,7 +62,9 @@ def answer_survey(payload: SurveySubmit, db: Database, employee: Person):
 
 @router.post(f"{PORTAL}/capture-pause")
 def pause_capture(payload: CapturePauseInput, db: Database, employee: Person):
-    return success_response(assessment_survey.start_pause(db, employee, payload.reason))
+    return success_response(
+        assessment_survey.start_pause(db, employee, payload.reason, payload.assignment_id)
+    )
 
 
 @router.get(f"{PORTAL}/capture-pause")
@@ -166,6 +168,15 @@ def update_survey_action(
     action_id: UUID, payload: SurveyActionUpdate, db: Database, access: Access
 ):
     return success_response(assessment_survey.update_action(db, access, action_id, payload))
+
+
+# ---- HR: more screenshot-pause time for one check-in ------------------------------
+
+
+@router.post("/assessments/attempts/{attempt_id}/pause-time/reset")
+def reset_pause_time(attempt_id: UUID, db: Database, access: Access):
+    # HR only. Gives the full allowance back; answers are not touched.
+    return success_response(assessment_survey.reset_pause_time(db, access, attempt_id))
 
 
 # ---- HR/admin: explicit deletion (no automatic purge) ----------------------------

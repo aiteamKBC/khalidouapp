@@ -257,6 +257,54 @@ def test_checkin_opens_when_it_is_sent_repeats_monthly_and_pauses_screenshots(h,
     assert overview["assignments"][0]["pauses_screenshots"] is True
 
 
+def test_each_checkin_has_its_own_pause_time_and_hr_can_reset_it(h, monkeypatch):
+    for code in ("PSY", "RCL"):
+        roll(h, source(h, code=code, module="M2", classification="restricted"))
+    opens, _closes = checkin_window()
+    clock = {"now": opens + timedelta(hours=1)}
+    monkeypatch.setattr(assessment_survey, "now", lambda: clock["now"])
+    monkeypatch.setattr(assessment_open, "now", lambda: clock["now"])
+    monkeypatch.setattr(assessment_survey, "cap_seconds", lambda: 120)
+    first, second = data(me(h, "GET", "/open"))["checkin"]["assignment_ids"]
+
+    def pause(assignment):
+        body = {"reason": "wellbeing", "assignment_id": assignment}
+        return me(h, "POST", "/capture-pause", json=body)
+
+    assert data(pause(first))["remaining_seconds"] == 0
+    clock["now"] += timedelta(seconds=121)
+    refused = pause(first)
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "CAPTURE_PAUSE_LIMIT"
+    # The other check-in is not blocked by the first one, in either order.
+    assert pause(second).status_code == 200
+    # Another person's check-in, or an unknown one, never pauses.
+    assert pause(str(uuid4())).status_code == 409
+
+    employee = h.employees["visible"].id
+    rows = data(admin(h, "GET", f"/assessments/employees/{employee}/assessments"))["assessments"]
+    used = {row["attempt_id"]: row["pause_seconds_used"] for row in rows}
+    assert used == {first: 120, second: 120}
+
+    path = f"/assessments/attempts/{first}/pause-time/reset"
+    assert admin(h, "POST", path, "lead").status_code == 403
+    assert admin(h, "POST", f"/assessments/attempts/{uuid4()}/pause-time/reset").status_code == 404
+    clock["now"] += timedelta(seconds=121)
+    assert data(admin(h, "POST", path))["remaining_seconds"] == 120
+    assert pause(first).status_code == 200
+    assert pause(second).status_code == 409
+    with h.factory() as db:
+        entry = db.scalar(select(AuditLog).where(AuditLog.action == "assessment.pause_time_reset"))
+        assert entry.entity_id == UUID(first) and entry.details["previous_seconds"] == 120
+
+
+def test_pause_time_reset_is_only_for_checkins(h):
+    roll(h, source(h, code="BFT"))
+    attempt = data(me(h, "GET", "/open"))["assignments"][0]["id"]
+    refused = admin(h, "POST", f"/assessments/attempts/{attempt}/pause-time/reset")
+    assert refused.status_code == 409
+
+
 def test_wellbeing_needs_care_details_and_stays_private_from_leaders(h):
     version = source(h, code="MWB", module="M2", classification="restricted")
     refused = roll(h, version, status=409)

@@ -149,6 +149,13 @@ export const markingOpened = (attemptId: string) =>
 export const deleteAttempt = (attemptId: string) =>
   apiFetch<DeletedAttempt>(`${base}/attempts/${attemptId}`, { method: "DELETE" });
 
+/** HR only: one unfinished check-in gets its full screenshot-pause time again. */
+export const resetPauseTime = (attemptId: string) =>
+  apiFetch<{ id: string; remaining_seconds: number }>(
+    `${base}/attempts/${attemptId}/pause-time/reset`,
+    { method: "POST" },
+  );
+
 /** One attempt question by question. Every read is audit-logged on the server. */
 export const getAnswerSheet = (attemptId: string, signal?: AbortSignal) =>
   apiFetch<AnswerSheet>(`${base}/attempts/${attemptId}/answers`, { signal });

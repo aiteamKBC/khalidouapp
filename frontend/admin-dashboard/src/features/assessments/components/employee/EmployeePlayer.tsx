@@ -60,7 +60,7 @@ const failureText = (t: Strings, error: unknown) =>
   t.lang === "ar" ? t.actionFailed : errorText(error, t.actionFailed);
 
 export default function EmployeePlayer({ token, id, assessment, pause, onClose }: Props) {
-  const capture = useCapturePause(token, pause ?? pausesCapture(assessment));
+  const capture = useCapturePause(token, pause ?? pausesCapture(assessment), id);
   const query = useOwnAssessment(token, id);
   const [reset, setReset] = useState(0);
   // The language picked on "Before you begin" switches the page before start.

@@ -654,6 +654,8 @@ export type PersonAssessmentRow = {
   forced?: boolean;
   /** Spec 021, HR: "No forced submit" is set on the not-started attempt, or on the request before open. */
   exit_exempt?: boolean;
+  /** HR profile: screenshot-pause seconds used on an unfinished check-in. */
+  pause_seconds_used?: number;
 };
 
 export type TestPeopleSummary = {
