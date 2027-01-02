@@ -1,3 +1,4 @@
+import { ManagerBrief } from "./ManagerBrief";
 import { useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import { houseFill } from "../kit/arms";
@@ -114,6 +115,9 @@ export function HouseList() {
           <LanguageButton />
         </div>
       </Hero>
+      {all.length > 0 && (
+        <ManagerBrief visible={scope === "mine" && canSplit ? list.map((h) => h.id) : undefined} />
+      )}
       {houses.data ? (
         list.length ? (
           <ul className="hall">

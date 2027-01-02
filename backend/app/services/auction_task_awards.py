@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
 from app.domain.auction_houses.board import OPEN_WORK
-from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward
+from app.models import AdminUser, AuctionHouse, Employee, Task, TaskAward, Team
 from app.schemas.auction_houses import Assignment, AssignRest
 from app.services.auction_accounts import refuse_unlinked_people
 from app.services.auction_scope import house_members
@@ -64,8 +64,10 @@ def check_house(house: AuctionHouse) -> None:
         )
 
 
-def refuse_own(admin: AdminUser, employee_id: UUID) -> None:
-    """Nobody gives work to themselves, a company admin included."""
+def refuse_own(db, admin: AdminUser, house, employee_id: UUID) -> None:
+    from app.services.work_permissions import allowed
+    if admin.employee_id == employee_id and allowed(db, admin, house, "assign_self"):
+        return
     if admin.employee_id is not None and admin.employee_id == employee_id:
         raise ApiError(
             "OWN_ASSIGNMENT",
@@ -189,7 +191,14 @@ def award(
         old.ended_by_admin_id = admin.id
     # Before the insert: one person can have only one active award on a task.
     db.flush()
+    # Single-team houses own their work. Never guess a team from a multi-team employee.
+    team_label = None
+    if task.execution_mode and not house.everyone and len(house.team_links) == 1:
+        team_label = db.scalar(select(Team.name).where(
+            Team.company_id == house.company_id, Team.id == house.team_links[0].team_id
+        ))
     row = TaskAward(
+        team_label=team_label,
         company_id=task.company_id,
         house_id=house.id,
         task_id=task.id,
@@ -203,6 +212,8 @@ def award(
         awarded_by_admin_id=admin.id,
     )
     db.add(row)
+    if task.assignee_employee_id != employee_id:
+        task.waiting_on = task.extension = task.reminded = None
     task.assignee_employee_id = employee_id
     db.flush()
     return row

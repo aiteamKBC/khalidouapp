@@ -43,6 +43,7 @@ export function EmployeeAuctions({
   dark,
   open = null,
   address = "search",
+  onInbox,
 }: {
   client: EmployeeClient;
   lang: Lang;
@@ -50,10 +51,11 @@ export function EmployeeAuctions({
   open?: OpenRequest | null;
   /** Where this window keeps the page it is on. */
   address?: AddressKind;
+  onInbox?: (area: "test" | "request") => void;
 }) {
   return (
     <AuctionRoot lang={lang} dark={dark}>
-      <Screens client={client} open={open} address={address} />
+      <Screens client={client} open={open} address={address} onInbox={onInbox} />
     </AuctionRoot>
   );
 }
@@ -74,10 +76,12 @@ function Screens({
   client: host,
   open,
   address,
+  onInbox,
 }: {
   client: EmployeeClient;
   open: OpenRequest | null;
   address: AddressKind;
+  onInbox?: (area: "test" | "request") => void;
 }) {
   const { place, go: goColumn } = useColumnAddress(address);
   const { t, l } = useText();
@@ -316,6 +320,10 @@ function Screens({
   const asked = useRef(0);
   const go = async (taskId: string | null, type?: string, title?: string) => {
     const turn = ++asked.current;
+    if (type === "house_work_check" || type === "house_work_request") {
+      onInbox?.(type === "house_work_check" ? "test" : "request");
+      return;
+    }
     if (type === "ask") {
       if (title) setAsk((now) => ({ ...now, draft: { ...now.draft, title } }));
       return showSub({ kind: "ask", taskId: null });
@@ -519,6 +527,7 @@ function Screens({
         <div data-view="sub" hidden={view !== "work"}>
           {sub.kind === "points" ? (
             <PointsPage
+              openTask={(id) => showWork(id)}
               client={client}
               mine={mine}
               standing={strikes}

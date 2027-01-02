@@ -43,13 +43,13 @@ CARD_KEYS = {
     "id", "house_id", "title", "meaning", "column_id", "position", "priority", "labels", "blocked",
     "deadline", "points", "mine", "helpers", "open_tickets", "checklist", "holder", "can_move",
     "auction", "lot", "routine", "points_hidden", "came_back",
-    "requested",
+    "requested", "deadline_time",
 }  # fmt: skip
 DETAIL_KEYS = CARD_KEYS | {
     "house", "columns", "description", "start_date", "estimated_minutes", "blocked_reason",
     "tracked_seconds", "metrics", "checklist_items", "comments", "attachments", "dependencies",
     "activity", "shares", "delivery", "parts", "can", "archive_closes", "returned",
-    "comment_private",
+    "comment_private", "seen_at", "deliverable", "extension", "blocked_at", "waiting_on", "targets",
 }  # fmt: skip
 PERSON_KEYS = {"id", "kind", "name", "avatar_url", "team_id", "arms"}
 
@@ -346,7 +346,7 @@ def test_form_lists_members_and_tasks_that_cannot_make_a_loop(h):
     form = data(dash(h, "GET", f"/{h.house}/form"))
     assert set(form) == {"house", "settings", "members", "tasks"}
     (member,) = form["members"]
-    assert set(member) == PERSON_KEYS | {"open_tasks", "at_limit", "is_you", "banned"}
+    assert set(member) == PERSON_KEYS | {"open_tasks", "workload", "away", "at_limit", "is_you", "banned"}
     assert (member["open_tasks"], member["at_limit"]) == (3, True)
     assert (member["is_you"], member["banned"]) == (False, False)
     assert [task["title"] for task in form["tasks"]] == ["A", "B", "C"]
@@ -798,7 +798,7 @@ def test_employee_task_answer_is_exactly_this(h):
         "id", "title", "completed", "position", "can_change",
     }  # fmt: skip
     assert mine["auction"] is None
-    assert set(mine["comments"][0]) == {"id", "body", "author", "created_at", "private"}
+    assert set(mine["comments"][0]) == {"id", "body", "author", "created_at", "private", "reply_to", "mention", "mine", "revision"}
     assert (mine["comment_private"], [row["private"] for row in mine["comments"]]) == (
         False, [False, False],
     )  # fmt: skip

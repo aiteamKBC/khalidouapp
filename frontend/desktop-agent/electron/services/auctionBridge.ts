@@ -10,6 +10,7 @@ export type AuctionFileSource = "task" | "auction" | "bid" | "delivery" | "revie
 export type AuctionFile = { source: AuctionFileSource; taskId: string; submissionId?: string; attachmentId: string; name: string };
 /** The body the server calls `SendBid`: one price for everything, a quantity, or parts. The rest is null. */
 export type AuctionBidFields = {
+  crew?: { lead_job: string; members: { employee_id: string; job: string; percent: number }[] };
   points: number | null;
   units: number | null;
   unit_points: number | null;
@@ -83,11 +84,17 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["GET", `/work(\\?house_id=${ID})?`],
     ["GET", `/houses/${ID}/columns/[\\w-]{1,40}(\\?(${COLUMN_PART})(&(${COLUMN_PART}))*)?`],
     ["GET", TASK],
-    ["POST", `${TASK}/(move|checklist|comments|block|unblock)`],
+    ["POST", `${TASK}/(move|checklist|comments|block|unblock|extension)`],
+    ["PATCH", `${TASK}/comments/${ID}`],
+    ["GET", `${TASK}/comments/${ID}/history`],
     ["PATCH", `${TASK}/checklist/${ID}`],
     ["DELETE", `${TASK}/checklist/${ID}`],
     ["GET", "/auctions"],
     ["GET", AUCTION],
+    ["GET", `${AUCTION}/teammates\\?search=[a-zA-Z0-9%_.!~*'()-]{0,960}`],
+    ["POST", `${AUCTION}/invitations/${ID}`],
+    ["POST", `${AUCTION}/invitations/${ID}/replace`],
+    ["POST", `/shares/${ID}/plan`],
     ["POST", `${AUCTION}/withdraw`],
     ["GET", `/place/${ID}`],
     ["GET", `/shares/${ID}`],
@@ -100,6 +107,8 @@ const ROUTES: [AuctionCall["method"], RegExp][] = (
     ["GET", "/requests/form"],
     ["GET", `/requests/${ID}`],
     ["POST", `/requests/${ID}/(withdraw|accept|refuse)`],
+    ["GET", "/task-balance"],
+    ["GET", "/task-history\\?offset=[0-9]{1,6}(?:&period=[0-9]{4}-(?:0[1-9]|1[0-2]))?"],
     ["GET", "/points"],
     ["GET", `/points/history(\\?before=${MARK})?`],
     ["GET", `/leaderboard${OVER}`],
@@ -127,9 +136,33 @@ const within = (value: unknown, low: number, high: number): value is number =>
 
 const isVersion = (value: unknown): value is number => within(value, 1, 1_000_000) && Number.isInteger(value);
 
+function cleanCrew(team: unknown): NonNullable<AuctionBidFields["crew"]> | null {
+  if (!isRecord(team) || !Array.isArray(team.members) || !team.members.length || team.members.length > 20) return null;
+  const lead = words(team.lead_job, 500);
+  if (!lead?.trim()) return null;
+  const crew: NonNullable<AuctionBidFields["crew"]> = { lead_job: lead, members: [] };
+  for (const row of team.members as unknown[]) {
+    if (!isRecord(row) || !isId(row.employee_id) || !within(row.percent, 1, 99) || !Number.isInteger(row.percent)) return null;
+    const job = words(row.job, 500);
+    if (!job?.trim()) return null;
+    crew.members.push({ employee_id: row.employee_id, percent: row.percent, job });
+  }
+  return crew;
+}
+
 type Body = Record<string, unknown>;
 /** Answers about points and acceptance are rebuilt field by field: nothing else leaves here. */
 const BODIES: [RegExp, (body: Body) => Body | null][] = [
+  [new RegExp(`^${AUCTION}/invitations/${ID}$`), ({ accept }) =>
+    typeof accept === "boolean" ? { accept } : null],
+  [new RegExp(`^${AUCTION}/invitations/${ID}/replace$`), ({ replacement }) =>
+    replacement === null || isId(replacement) ? { replacement } : null],
+  [new RegExp(`^/shares/${ID}/plan$`), ({ version, points, crew }) => {
+    if (typeof version !== "string" || !/^[0-9a-f]{64}$/.test(version) ||
+      !within(points, 1, 100) || !Number.isInteger(points)) return null;
+    const team = crew === null ? null : cleanCrew(crew);
+    return crew !== null && !team ? null : { version, points, crew: team };
+  }],
   [new RegExp(`^/shares/${ID}/offers$`), ({ offers }) => {
     if (!Array.isArray(offers) || !offers.length || offers.length > 50) return null;
     const made: Body[] = [];
@@ -273,6 +306,8 @@ function checkPrice({ points, units, unit_points, take_fewer, parts }: Record<st
 export function checkAuctionBid(input: unknown): AuctionBid | null {
   if (!isRecord(input) || !isId(input.taskId) || !isRecord(input.bid)) return null;
   const price = checkPrice(input.bid);
+  const crew = input.bid.crew === undefined ? undefined : cleanCrew(input.bid.crew);
+  if (crew === null || (crew && (!within(input.bid.points, 1, 100) || !Number.isInteger(input.bid.points)))) return null;
   const day = input.bid.proposed_deadline;
   if (!price || !isDate(day)) return null;
   const reason = words(input.bid.deadline_reason, 1000);
@@ -280,7 +315,7 @@ export function checkAuctionBid(input: unknown): AuctionBid | null {
   const link = words(input.bid.link, 1000);
   if (reason === undefined || proposal === undefined || link === undefined) return null;
   const files = checkFiles(input.files);
-  return files && { taskId: input.taskId, bid: { ...price, proposed_deadline: day, deadline_reason: reason, proposal, link }, files };
+  return files && { taskId: input.taskId, bid: { ...price, ...(crew ? { crew } : {}), proposed_deadline: day, deadline_reason: reason, proposal, link }, files };
 }
 
 const PRIORITIES = ["low", "medium", "high", "urgent"] as const;

@@ -32,6 +32,21 @@ def form(
     ).all()
     people = auction_houses.people(db, admin.company_id, employee_ids=member_ids)
     counts = open_counts(db, house.id, except_task=task_id)
+    # A shared delivery is a commitment for its helpers too. The lead-only cap stays intact.
+    from datetime import datetime
+    from app.domain.auction_houses.workday import CAIRO
+    from app.services.auction_planning import commitments, away
+
+    day = datetime.now(CAIRO).date()
+    off = set(db.scalars(select(Employee.id).where(
+        Employee.id.in_(member_ids), away(house.company_id, day, day)
+    ))) if member_ids else set()
+    load = {
+        key: {"open": n, "sized": sized, "weight": (weight or 0) / 100}
+        for key, n, sized, weight in db.execute(commitments(house, task_id))
+    }
+    from app.services.work_permissions import allowed
+    self_assignment = allowed(db, admin, house, "assign_self")
     out = banned(db, member_ids)
     limit = values["work.max_open_tasks"]
     # A task cannot depend on itself or on anything that already waits for it.
@@ -56,8 +71,11 @@ def form(
             {
                 **(person(people.get(("employee", member_id))) or {}),
                 "open_tasks": counts.get(member_id, 0),
+                "workload": load.get(member_id),
+                "away": member_id in off,
                 "at_limit": limit is not None and counts.get(member_id, 0) >= limit,
                 "is_you": member_id == admin.employee_id,
+                **({"can_assign_self": True} if self_assignment and member_id == admin.employee_id else {}),
                 "banned": member_id in out,
             }
             for member_id in member_ids

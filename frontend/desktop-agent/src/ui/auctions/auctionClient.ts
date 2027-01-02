@@ -94,6 +94,12 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     async sendBid(id, bid, files) {
       return open(await host.auctionSendBid({ taskId: id, bid, files: await readAll(files) })) as AuctionDetail;
     },
+    taskBalance:()=>call<{balance:number}>("GET","/task-balance"),
+    workHistory: (offset, period)=>call<import("../../../../admin-dashboard/src/features/auction-houses/model/plan").WorkHistory>("GET",`/task-history?offset=${offset}${period && period !== "all" ? "&period=" + encodeURIComponent(period) : ""}`),
+    teammates: (id, search) => call<{id:string; name:string}[]>("GET", `/auctions/${id}/teammates?search=${encodeURIComponent(search)}`),
+    replaceInvitation: (id, invite, replacement) =>
+      call<AuctionDetail>("POST", `/auctions/${id}/invitations/${invite}/replace`, { replacement }),
+    respondToTeam: (id, invite, accept) => call<AuctionDetail>("POST", `/auctions/${id}/invitations/${invite}`, { accept }),
     withdrawBid: (id) => call<AuctionDetail>("POST", `/auctions/${id}/withdraw`, {}),
     openAuctionFile: (id, attachmentId, name) => save("auction", id, attachmentId, name),
     openBidFile: (id, fileId, name) => save("bid", id, fileId, name),
@@ -106,13 +112,20 @@ export function createAuctionClient(host: AuctionHost): EmployeeClient {
     addItem: (id, title) => change("POST", id, "checklist", { title }),
     changeItem: (id, itemId, fields) => change("PATCH", id, `checklist/${itemId}`, fields),
     removeItem: (id, itemId) => change("DELETE", id, `checklist/${itemId}`),
-    comment: (id, body) => change("POST", id, "comments", { body }),
-    block: (id, reason) => change("POST", id, "block", { reason }),
+    comment: (id, body, _shown, reply_to, mention) =>
+      change("POST", id, "comments", { body, reply_to, mention }),
+    editComment: (id, comment, body, revision) =>
+      change("PATCH", id, `comments/${comment}`, { body, revision }),
+    revisions: (id, comment) => call("GET", `/tasks/${id}/comments/${comment}/history`),
+    extension: (id, body) => change("POST", id, "extension", { ...body }),
+    block: (id, reason, waiting_on) => change("POST", id, "block", { reason, waiting_on }),
     unblock: (id, note) => change("POST", id, "unblock", note ? { note } : {}),
     async attach(id, file) {
       return open(await host.auctionUpload({ taskId: id, ...(await bytesOf(file)) })) as TaskDetail;
     },
     openFile: (id, attachmentId, name) => save("task", id, attachmentId, name),
+    choosePlan: (id, version, points, crew) =>
+      call<ShareBoard>("POST", `/shares/${id}/plan`, { version, points, crew }),
     shareBoard: (id) => call<ShareBoard>("GET", `/shares/${id}`),
     offerShares: (id, offers) => call<ShareBoard>("POST", `/shares/${id}/offers`, { offers }),
     dropOffer: (id, employeeId) => call<ShareBoard>("DELETE", `/shares/${id}/offers/${employeeId}`),

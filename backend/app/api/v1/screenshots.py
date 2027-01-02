@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
+from app.services.workday_policy import capture_day_filter
 from app.api.v1.admin_utils import (
     apply_pagination,
     count_for,
@@ -214,11 +215,10 @@ def list_screenshots(
             current_admin.company_id,
         )
         statement = statement.where(
-            _local_day_condition(
-                day,
-                employee_rows,
-                employee_column=Screenshot.employee_id,
-                timestamp_column=Screenshot.captured_at,
+            capture_day_filter(
+                db, current_admin.company_id, day, employee_rows,
+                _local_day_condition(day, employee_rows, employee_column=Screenshot.employee_id,
+                                     timestamp_column=Screenshot.captured_at),
             )
         )
     if start_time:
@@ -287,11 +287,10 @@ def list_screenshot_previews(
         Screenshot.employee_id.in_(employee_ids),
         Screenshot.deleted_at.is_(None),
         Screenshot.status.in_(("uploaded", "completed")),
-        _local_day_condition(
-            day,
-            employee_rows,
-            employee_column=Screenshot.employee_id,
-            timestamp_column=Screenshot.captured_at,
+        capture_day_filter(
+            db, current_admin.company_id, day, employee_rows,
+            _local_day_condition(day, employee_rows, employee_column=Screenshot.employee_id,
+                                 timestamp_column=Screenshot.captured_at),
         ),
     )
     preview_statement = apply_employee_scope(
@@ -357,11 +356,10 @@ def list_screenshot_folders(
         Screenshot.company_id == current_admin.company_id,
         Screenshot.employee_id == Employee.id,
         Screenshot.deleted_at.is_(None),
-        _local_day_condition(
-            day,
-            company_employee_rows,
-            employee_column=Screenshot.employee_id,
-            timestamp_column=Screenshot.captured_at,
+        capture_day_filter(
+            db, current_admin.company_id, day, company_employee_rows,
+            _local_day_condition(day, company_employee_rows, employee_column=Screenshot.employee_id,
+                                 timestamp_column=Screenshot.captured_at),
         ),
     ]
     if team_id:
@@ -468,11 +466,10 @@ def list_screenshot_folders(
             Screenshot.company_id == current_admin.company_id,
             Screenshot.employee_id.in_(employee_ids),
             Screenshot.deleted_at.is_(None),
-            _local_day_condition(
-                day,
-                selected_employee_rows,
-                employee_column=Screenshot.employee_id,
-                timestamp_column=Screenshot.captured_at,
+            capture_day_filter(
+                db, current_admin.company_id, day, selected_employee_rows,
+                _local_day_condition(day, selected_employee_rows, employee_column=Screenshot.employee_id,
+                                     timestamp_column=Screenshot.captured_at),
             ),
         ]
         if team_id:

@@ -272,38 +272,22 @@ def _screenshot_counts_for_day(
     employees: list[Employee],
     work_date: date,
 ) -> dict[UUID, int]:
-    """Count visible screenshots on each employee's local calendar day."""
-    if not employees:
+    """Count visible screenshots per work date, grouped on the server."""
+    from sqlalchemy import func
+    from app.services.workday_policy import capture_day_filter, local_range
+
+    people = [(e.id, e.timezone) for e in employees]
+    if not people:
         return {}
-
-    employee_timezones: dict[UUID, ZoneInfo] = {}
-    for employee in employees:
-        try:
-            employee_timezones[employee.id] = ZoneInfo(employee.timezone or "UTC")
-        except ZoneInfoNotFoundError:
-            employee_timezones[employee.id] = ZoneInfo("UTC")
-
-    # One UTC envelope safely covers the requested local date for every timezone.
-    range_start = datetime.combine(work_date - timedelta(days=1), time.min, tzinfo=UTC)
-    range_end = datetime.combine(work_date + timedelta(days=2), time.min, tzinfo=UTC)
-    counts = {employee.id: 0 for employee in employees}
-    captures = db.execute(
-        select(Screenshot.employee_id, Screenshot.captured_at).where(
-            Screenshot.company_id == company_id,
-            Screenshot.employee_id.in_(counts),
-            Screenshot.captured_at >= range_start,
-            Screenshot.captured_at < range_end,
-            Screenshot.deleted_at.is_(None),
-        )
-    ).all()
-    for captured_employee_id, captured_at in captures:
-        captured_utc = (
-            captured_at.replace(tzinfo=UTC)
-            if captured_at.tzinfo is None
-            else captured_at.astimezone(UTC)
-        )
-        if captured_utc.astimezone(employee_timezones[captured_employee_id]).date() == work_date:
-            counts[captured_employee_id] += 1
+    local_day = local_range(Screenshot.captured_at, Screenshot.employee_id, people, work_date, work_date)
+    dates = capture_day_filter(db, company_id, work_date, people, local_day)
+    counts = {e.id: 0 for e in employees}
+    counts.update(db.execute(
+        select(Screenshot.employee_id, func.count()).where(
+            Screenshot.company_id == company_id, Screenshot.employee_id.in_(counts),
+            dates, Screenshot.deleted_at.is_(None)
+        ).group_by(Screenshot.employee_id)
+    ).all())
     return counts
 
 
@@ -1046,13 +1030,22 @@ def employee_attendance_range(
         time.min,
         tzinfo=timezone,
     ).astimezone(UTC)
+    from app.services.workday_policy import count_projected_captures
+    from app.services.activity_timeline import company_workday_rules
+    from app.domain.timekeeping.workday_preview import policy_for
+
+    # Include the complete following local day at the end of a month, even at DST.
+    capture_end = range_end
+    if policy_for(company_workday_rules(db, employee.company_id), end_date):
+        capture_end = datetime.combine(end_date + timedelta(days=2), time.min, tzinfo=timezone).astimezone(UTC)
+    capture_instants = []
     screenshot_days: dict[date, int] = {}
     captured_values = db.scalars(
         select(Screenshot.captured_at).where(
             Screenshot.company_id == current_admin.company_id,
             Screenshot.employee_id == employee.id,
             Screenshot.captured_at >= range_start,
-            Screenshot.captured_at < range_end,
+            Screenshot.captured_at < capture_end,
             Screenshot.deleted_at.is_(None),
         )
     ).all()
@@ -1062,6 +1055,7 @@ def employee_attendance_range(
             if captured_at.tzinfo is None
             else captured_at.astimezone(UTC)
         )
+        capture_instants.append(captured_utc)
         local_day = captured_utc.astimezone(timezone).date()
         screenshot_days[local_day] = screenshot_days.get(local_day, 0) + 1
 
@@ -1085,6 +1079,7 @@ def employee_attendance_range(
 
     schedules_by_day: dict[date, dict] = {}
     leave_by_day: dict[date, LeaveRequest] = {}
+    capture_instants.sort()
     evidence_days = set(screenshot_days)
     if ledger_end_date >= start_date:
         profile = get_or_create_work_profile(db, employee)
@@ -1218,7 +1213,10 @@ def employee_attendance_range(
                 employee_today=employee_today,
                 calculated_at=now,
             )
-        item["screenshot_count"] = screenshot_days.get(cursor, 0)
+        allocation = (attendance.calculation_sources or {}).get("workday_allocation", {}) if attendance else {}
+        item["screenshot_count"] = count_projected_captures(
+            capture_instants, screenshot_days.get(cursor, 0), allocation
+        )
         rows.append(item)
         cursor += timedelta(days=1)
     db.commit()

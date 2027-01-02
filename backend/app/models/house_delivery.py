@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy import Boolean, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -82,6 +83,7 @@ class TaskSubmission(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
     )
 
+    test_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), index=True)
     house_id: Mapped[UUID] = mapped_column(ForeignKey("auction_houses.id"), index=True)
     task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)

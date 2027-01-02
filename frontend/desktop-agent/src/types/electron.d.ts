@@ -217,6 +217,7 @@ export type AgentPeriodSummary = {
 };
 
 export type WorkdayTimeline = {
+  workday_display?: import("../../electron/services/workdayDisplay").WorkdayDisplay;
   date: string;
   timezone: string;
   first_started_at: string | null;

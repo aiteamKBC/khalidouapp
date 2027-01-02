@@ -80,6 +80,19 @@ export function portalClient(token: string): EmployeeClient {
       for (const file of files) body.append("files", file);
       return call<AuctionDetail>(auction(id, "/bid"), "POST", body, 600_000);
     },
+    taskBalance: () => call<{ balance: number }>("/task-balance"),
+    workHistory: (offset, period) =>
+      call<import("../model/plan").WorkHistory>(
+        `/task-history?offset=${offset}${period && period !== "all" ? "&period=" + encodeURIComponent(period) : ""}`,
+      ),
+    teammates: (id, search) =>
+      call<{ id: string; name: string }[]>(auction(id, "/teammates?search=" + part(search))),
+    replaceInvitation: (id, invite, replacement) =>
+      call<AuctionDetail>(auction(id, "/invitations/" + part(invite) + "/replace"), "POST", {
+        replacement,
+      }),
+    respondToTeam: (id, invite, accept) =>
+      call<AuctionDetail>(auction(id, "/invitations/" + part(invite)), "POST", { accept }),
     withdrawBid: (id) => call<AuctionDetail>(auction(id, "/withdraw"), "POST"),
     openAuctionFile: (id, attachmentId, fileName) =>
       download(auction(id, `/attachments/${part(attachmentId)}/file`), fileName),
@@ -100,7 +113,12 @@ export function portalClient(token: string): EmployeeClient {
     changeItem: (id, itemId, change) =>
       call<TaskDetail>(task(id, `/checklist/${part(itemId)}`), "PATCH", change),
     removeItem: (id, itemId) => call<TaskDetail>(task(id, `/checklist/${part(itemId)}`), "DELETE"),
-    comment: (id, body) => call<TaskDetail>(task(id, "/comments"), "POST", { body }),
+    comment: (id, body, _shown, reply_to, mention) =>
+      call<TaskDetail>(task(id, "/comments"), "POST", { body, reply_to, mention }),
+    editComment: (id, comment, body, revision) =>
+      call(task(id, "/comments/" + part(comment)), "PATCH", { body, revision }),
+    revisions: (id, comment) => call(task(id, "/comments/" + part(comment) + "/history")),
+    extension: (id, body) => call(task(id, "/extension"), "POST", body),
     attach: (id, file) => {
       const body = new FormData();
       body.append("file", file);
@@ -108,8 +126,11 @@ export function portalClient(token: string): EmployeeClient {
     },
     openFile: (id, attachmentId, fileName) =>
       download(task(id, `/attachments/${part(attachmentId)}/file`), fileName),
-    block: (id, reason) => call<TaskDetail>(task(id, "/block"), "POST", { reason }),
+    block: (id, reason, waiting_on) =>
+      call<TaskDetail>(task(id, "/block"), "POST", { reason, waiting_on }),
     unblock: (id, note) => call<TaskDetail>(task(id, "/unblock"), "POST", { note: note ?? null }),
+    choosePlan: (id, version, points, crew) =>
+      call<ShareBoard>(shares(id, "/plan"), "POST", { version, points, crew }),
     shareBoard: (id) => call<ShareBoard>(shares(id)),
     offerShares: (id, offers) => call<ShareBoard>(shares(id, "/offers"), "POST", { offers }),
     dropOffer: (id, employeeId) =>

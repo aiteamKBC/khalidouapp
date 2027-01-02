@@ -241,3 +241,5 @@ from app.models.questionnaires import (  # noqa: E402
     AssessmentPersonalAnalysis,
     AssessmentSchedule,
 )
+
+from app.models import work_flow as work_flow

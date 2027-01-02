@@ -308,7 +308,7 @@ def notices(db: Session, employee: Employee) -> dict[str, Any]:
             TaskNotification.read_at.is_(None),
             or_(
                 # About the person, with or without a task.
-                TaskNotification.notification_type.in_(STRIKE_NOTICES),
+                TaskNotification.notification_type.in_((*STRIKE_NOTICES, "house_work_request")),
                 and_(
                     Task.company_id == employee.company_id,
                     Task.house_id.is_not(None),
@@ -351,7 +351,7 @@ def _house_notices(reader: Employee | AdminUser):
         TaskNotification.notification_type.startswith("house_", autoescape=True),
         or_(
             TaskNotification.task_id.is_not(None),
-            TaskNotification.notification_type.in_(STRIKE_NOTICES),
+            TaskNotification.notification_type.in_((*STRIKE_NOTICES, "house_work_request")),
         ),
     )
 

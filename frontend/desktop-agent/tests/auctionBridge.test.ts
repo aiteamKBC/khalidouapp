@@ -38,6 +38,9 @@ test("only the contract's tracker routes are allowed", () => {
     ["PATCH", `/tasks/${task}/checklist/${item}`, { done: true }],
     ["DELETE", `/tasks/${task}/checklist/${item}`],
     ["POST", `/tasks/${task}/comments`, { body: "Hello" }],
+    ["GET", `/tasks/${task}/comments/${item}/history`],
+    ["PATCH", `/tasks/${task}/comments/${item}`, { body: "Update", revision: 0 }],
+    ["POST", `/tasks/${task}/extension`, { date_requested: "2027-02-02", reason: "Waiting" }],
     ["POST", `/tasks/${task}/block`, { reason: "Waiting" }],
     ["POST", `/tasks/${task}/unblock`, {}],
     ["GET", "/auctions"],
@@ -47,6 +50,10 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", `/shares/${task}`],
     ["POST", `/shares/${task}/offers`, { offers: [{ employee_id: item, percent: 30, job: "Photos" }, { employee_id: task, percent: 0, job: null }] }],
     ["DELETE", `/shares/${task}/offers/${item}`],
+    ["POST", `/shares/${task}/plan`, { version: "a".repeat(64), points: 50, crew: null }],
+    ["POST", `/shares/${task}/plan`, { version: "a".repeat(64), points: 50, crew: { lead_job: "Build", members: [{ employee_id: item, job: "Test", percent: 40 }] } }],
+    ["POST", `/auctions/${task}/invitations/${item}/replace`, { replacement: null }],
+    ["POST", `/auctions/${task}/invitations/${item}/replace`, { replacement: task }],
     ["GET", "/offers"],
     ["POST", `/offers/${task}/accept`, { share_id: item, points: 16.5 }],
     ["POST", `/offers/${task}/decline`, { share_id: item, reason: null }],
@@ -103,6 +110,9 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", "https://example.com/status"],
     ["GET", "/status", { a: 1 }],
     ["POST", `/tasks/${task}/comments`],
+    ["DELETE", `/tasks/${task}/comments/${item}`],
+    ["GET", `/tasks/${task}/comments/other/history`],
+    ["POST", `/tasks/${task}/extension/approve`, { approve:true }],
     // A column's page: its own words only.
     ["GET", `/houses/${item}/columns/../x`],
     ["GET", `/houses/x/columns/c2`],
@@ -145,6 +155,10 @@ test("only the contract's tracker routes are allowed", () => {
     ["GET", "/notices/list?before=../x"],
     ["GET", "/reviews?all=1"],
     // Bodies that are not what the contract says.
+    ["POST", `/shares/${task}/plan`, { version: "", points: 50, crew: null }],
+    ["POST", `/shares/${task}/plan`, { version: "0".repeat(64), points: 101, crew: null }],
+    ["POST", `/shares/${task}/plan`, { version: "0".repeat(64), points: 50, crew: {} }],
+    ["POST", `/auctions/${task}/invitations/${item}/replace`, { replacement: "" }],
     ["POST", `/shares/${task}/offers`, { offers: [] }],
     ["POST", `/shares/${task}/offers`, { offers: [{ employee_id: item, percent: 100, job: null }] }],
     ["POST", `/shares/${task}/offers`, { offers: [{ employee_id: item, percent: 12.5, job: null }] }],
@@ -235,6 +249,17 @@ test("a bid is rebuilt from its own fields and its files are bounded", () => {
   const bid = { points: 12.5, units: null, unit_points: null, take_fewer: null, parts: null, proposed_deadline: "2027-01-05", deadline_reason: "Exams", proposal: "I did two of these", link: null };
   const file = { name: "..\\..\\work.pdf", type: "application/pdf", bytes: new Uint8Array([1]) };
   const input = { taskId: task, bid, files: [file] };
+  const member = { employee_id: item, percent: 25, job: "Testing" };
+  const crew = { lead_job: "Design", members: [{...member, state: "accepted"}] };
+  assert.equal(checkAuctionBid({...input,bid:{...bid,crew}}),null);
+  assert.deepEqual(checkAuctionBid({...input, bid: {...bid,points:12,crew}})?.bid.crew, {lead_job:"Design", members:[member]});
+  assert.equal(checkAuctionBid({...input,bid:{...bid,points:12,crew:{...crew,members:[{...member,percent:120}]}}}),null);
+  assert.equal(checkAuctionCall({method:"GET",path:"/task-history?offset=0&employee_id="+item}),null);
+  assert.ok(checkAuctionCall({method:"GET",path:"/task-history?offset=25"}));
+  assert.ok(checkAuctionCall({method:"GET",path:"/task-history?offset=25&period=2026-12"}));
+  for (const period of ["2026-13", "2026-01&employee_id="+item, "2026", "all&house=1"]) {
+    assert.equal(checkAuctionCall({method:"GET",path:"/task-history?offset=0&period="+period}),null);
+  }
   assert.deepEqual(checkAuctionBid({ ...input, bid: { ...bid, employee_id: item } }), { taskId: task, bid, files: [{ ...file, name: "work.pdf" }] });
   assert.deepEqual(checkAuctionBid({ ...input, files: [] })?.files, []);
   assert.equal(checkAuctionBid({ ...input, files: Array(MAX_BID_FILES).fill(file) })?.files.length, MAX_BID_FILES);

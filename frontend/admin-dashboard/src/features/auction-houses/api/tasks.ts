@@ -106,8 +106,17 @@ export const sharedCalls: SharedTaskCalls = {
   addItem: (id, title) => send("POST", at(id, "/checklist"), { title }),
   changeItem: (id, itemId, change) => send("PATCH", at(id, `/checklist/${part(itemId)}`), change),
   removeItem: (id, itemId) => send("DELETE", at(id, `/checklist/${part(itemId)}`)),
-  comment: (id, body, forWorker) =>
-    send("POST", at(id, "/comments"), { body, ...(forWorker && { for_worker: true }) }),
+  comment: (id, body, forWorker, reply_to, mention) =>
+    send("POST", at(id, "/comments"), {
+      body,
+      reply_to,
+      mention,
+      ...(forWorker && { for_worker: true }),
+    }),
+  editComment: (id, comment, body, revision) =>
+    send("PATCH", at(id, "/comments/" + part(comment)), { body, revision }),
+  revisions: (id, comment) => get(at(id, "/comments/" + part(comment) + "/history")),
+  extension: (id, body) => send("POST", at(id, "/extension"), body),
   attach: (id, file) => {
     const body = new FormData();
     body.append("file", file);
@@ -121,6 +130,47 @@ export const sharedCalls: SharedTaskCalls = {
           fileName,
         )),
     ),
-  block: (id, reason) => send("POST", at(id, "/block"), { reason }),
+  block: (id, reason, waiting_on) => send("POST", at(id, "/block"), { reason, waiting_on }),
   unblock: (id, note) => send("POST", at(id, "/unblock"), note ? { note } : {}),
 };
+
+export const suggestTask = (houseId: string, text: string, request_id: string) =>
+  send<import("../model/plan").Preview>("POST", `/${part(houseId)}/task-draft`, {
+    text,
+    request_id,
+  });
+
+export const readTaskHistory = (
+  filters: import("../model/plan").HistoryFilter,
+  signal: AbortSignal,
+) => get<import("../model/plan").WorkHistory>(withQuery("/task-history", filters), signal);
+export const readTaskBalance = (employeeId: string, signal: AbortSignal) =>
+  get<{ balance: number }>(`/task-balance/${part(employeeId)}`, signal);
+
+export const readBrief = (offset: number, signal: AbortSignal) =>
+  get<import("../model/plan").Brief>(withQuery("/task-brief", { offset }), signal);
+export const suggestBatch = (houseId: string, text: string, request_id: string) =>
+  send<import("../model/plan").BatchSuggestion>("POST", `/${part(houseId)}/task-draft`, {
+    text,
+    request_id,
+    batch: true,
+  });
+export const publishBatch = (houseId: string, tasks: CreateTaskBody[]) =>
+  send<{ ids: string[] }>("POST", `/${part(houseId)}/task-batch`, { tasks });
+
+export const readWorkday = (
+  id: string,
+  view: import("../model/workday").View,
+  offset: number,
+  signal?: AbortSignal,
+) =>
+  get<import("../model/workday").Workday>(
+    withQuery("/" + part(id) + "/workday", { view, offset }),
+    signal,
+  );
+export const askWorkday = (id: string, text: string) =>
+  send<{ view: import("../model/workday").View | "unknown" }>(
+    "POST",
+    "/" + part(id) + "/work-question",
+    { request_id: crypto.randomUUID(), text },
+  );

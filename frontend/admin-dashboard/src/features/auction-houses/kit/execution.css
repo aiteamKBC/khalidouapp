@@ -1,0 +1,246 @@
+.ah .crew-editor,
+.ah .execution-plan {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-block: 12px;
+  padding: 14px;
+  background: var(--ah-bg-2);
+  border: 1px solid var(--ah-line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ah-ink);
+}
+.ah .crew-editor .input,
+.ah .execution-plan .input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.ah .crew-editor small,
+.ah .execution-plan small {
+  color: var(--ah-muted);
+  font-size: 12px;
+}
+.ah .crew-head,
+.ah .execution-modes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ah .crew-head .input {
+  width: auto;
+  max-width: 100%;
+  flex: 1;
+}
+.ah .crew-head select.input {
+  flex: 0 1 auto;
+}
+.ah .execution-modes {
+  justify-content: flex-start;
+}
+.ah .execution-modes button {
+  flex: auto;
+  font-weight: 600;
+  padding: 9px 12px;
+  color: var(--ah-ink);
+  background: var(--ah-surface);
+  border: 1px solid var(--ah-line-2);
+  border-radius: 9px;
+}
+.ah .execution-modes button[aria-pressed="true"] {
+  background: var(--ah-solid);
+  color: var(--ah-solid-ink);
+  border-color: var(--ah-solid);
+}
+.ah .crew-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(66px, 28%) auto;
+  gap: 8px;
+  align-items: start;
+  border-block-start: 1px solid var(--ah-line);
+  padding-block-start: 12px;
+}
+.ah .crew-person > input:last-child {
+  grid-column: 1/-1;
+}
+.ah .crew-person label {
+  min-width: 0;
+}
+.ah .crew-bad {
+  color: var(--ah-bad);
+}
+.ah .crew-head output {
+  color: var(--ah-good);
+  font-weight: 700;
+}
+.ah .crew-head .crew-bad {
+  color: var(--ah-bad);
+}
+
+.task-journal {
+  margin-block: 18px;
+  font-size: 14px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+}
+.task-journal h3 {
+  font-weight: 700;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.task-journal small {
+  display: block;
+  opacity: 0.8;
+  font-size: 12px;
+}
+.task-journal .journal-counts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.journal-counts span,
+.journal-counts button {
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+.task-journal .journal-table {
+  overflow: auto;
+  max-width: 100%;
+  margin-top: 10px;
+}
+.task-journal table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 540px;
+  font-variant-numeric: tabular-nums;
+}
+.task-journal td,
+.task-journal th {
+  padding: 12px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  text-align: start;
+  white-space: nowrap;
+}
+.task-journal td:first-child {
+  white-space: normal;
+  min-width: 180px;
+  max-width: 340px;
+  overflow-wrap: anywhere;
+}
+.task-journal a,
+.task-journal td button {
+  text-align: start;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.task-journal button:disabled {
+  opacity: 0.55;
+}
+
+.brief-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 16px 0;
+  margin: 14px 0;
+  padding-block: 16px;
+  border-block: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.brief-metrics > div {
+  padding-inline: 12px;
+}
+.brief-metrics dt {
+  font-size: 13px;
+  font-weight: 500;
+}
+.brief-metrics dd {
+  margin: 3px 0;
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.brief-filter,
+.ah .delivery-stars {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.brief-filter input,
+.brief-filter button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.brief-filter [aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 700;
+}
+.ah .delivery-stars button {
+  font-size: 27px;
+  line-height: 38px;
+  min-width: 38px;
+  color: var(--ah-muted);
+  border-radius: 8px;
+}
+.ah .delivery-stars button[data-filled="true"] {
+  color: var(--ah-solid);
+  background: var(--ah-hover);
+}
+.ah .delivery-stars button:last-child {
+  font-size: 14px;
+  padding-inline: 10px;
+}
+
+.ah .batch-review {
+  min-width: 0;
+}
+.ah .brief-item {
+  display: grid;
+  gap: 10px;
+  background: var(--ah-surface);
+  border: 1px solid var(--ah-line);
+  padding: 16px;
+  border-radius: 12px;
+}
+.ah .brief-item label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  min-width: 0;
+}
+.ah .brief-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.ah .brief-item textarea.input {
+  min-height: 68px;
+  height: auto;
+  resize: vertical;
+}
+
+.ah .execution-plan.lead-plan {
+  width: min(100%, 680px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: clamp(12px, 3vw, 24px);
+}
+.ah .execution-modes button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

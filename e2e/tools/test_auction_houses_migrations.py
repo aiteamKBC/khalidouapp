@@ -62,6 +62,15 @@ REVISIONS = [
     "20270102_000100",  # managers
     "20270103_000101",  # own sign-in
     "20270104_000102",  # requests for work
+    "20270105_000103",  # agreed team execution
+    "20270106_000104",  # estimates, quality and weekly brief
+    "20270107_000105",  # workday and comment revisions
+    "20270108_000106",  # terminal failover
+    "20270109_000107",  # prospective workday rules
+    "20270110_000108",  # per-employee capture decisions
+    "20270111_000109",  # task intake and restricted review
+    "20270112_000110",  # limited task admin roles
+    "20270113_000111",  # assignee plans and replacement invitations
 ]
 HEAD = REVISIONS[-1]
 
@@ -301,7 +310,7 @@ def test_auction_migrations_go_down_step_by_step_and_up_again(base):
 
 @pytest.mark.parametrize("table", ["tasks", "admin_users"])
 def test_auction_migrations_give_up_soon_when_a_table_is_in_use(base, table):
-    """The first of the nine and the last but one: an open transaction elsewhere, even one that only reads."""
+    """An open transaction on an early or later migration must block the whole upgrade."""
     columns, before = contents(base.engine)
     with base.engine.connect() as other:
         other.execute(text(f"SELECT count(*) FROM {table}"))
@@ -311,7 +320,7 @@ def test_auction_migrations_give_up_soon_when_a_table_is_in_use(base, table):
     assert done.returncode != 0
     assert "lock timeout" in done.stderr, done.stderr[-3000:]
     assert waited < 60
-    # One transaction for all nine: not even the first of them is left behind.
+    # One transaction for every revision: not even the first of them is left behind.
     assert version(base) == BEFORE
     assert contents(base.engine)[1] == before
     move(base, "upgrade", HEAD)

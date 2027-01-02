@@ -11,6 +11,7 @@ class ScreenshotCaptureOwner(BaseModel):
 
 
 class ScreenshotInitiateRequest(BaseModel):
+    capture_revision: UUID | None = None
     capture_owner: ScreenshotCaptureOwner | None = None
     screenshot_id: UUID
     session_id: UUID | None = None

@@ -225,6 +225,12 @@ REVIEWS = [
 # "own" and "others" files are both tried. Withdrawing changes the answers, so it comes last.
 PORTAL_ONLY, AGENT_ONLY = "portal", "agent"
 WALK = [
+    ("GET", "/work/houses", None, PORTAL_ONLY),
+    ("GET", "/work/requests", None, PORTAL_ONLY),
+    ("POST", "/work/requests", {"json": {}}, PORTAL_ONLY),
+    ("GET", "/work/tests", None, PORTAL_ONLY),
+    ("GET", "/work/tests/{submission_id}/files/{file_id}", None, PORTAL_ONLY),
+    ("POST", "/work/tests/{submission_id}", {"json": {"result":"pass","note":"Check"}}, PORTAL_ONLY),
     ("GET", "/status", None, None),
     ("GET", "/work", None, None),
     ("GET", "/houses/{house_id}/columns/{column_id}", None, None),
@@ -232,8 +238,14 @@ WALK = [
     ("PUT", "/focus", {"json": {"task_id": None}}, PORTAL_ONLY),
     ("GET", "/notices", None, AGENT_ONLY),
     ("GET", "/place/{task_id}", None, None),
+    ("GET", "/task-balance", None, None),
+    ("GET", "/task-history", None, None),
     ("GET", "/auctions", None, None),
     ("GET", "/auctions/{task_id}", None, None),
+    ("GET", "/auctions/{task_id}/teammates", None, None),
+    ("POST", "/auctions/{task_id}/invitations/{invitation_id}/replace",
+     {"json": {"replacement": None}}, None),
+    ("POST", "/auctions/{task_id}/invitations/{invitation_id}", {"json":{"accept":True}}, None),
     ("GET", "/auctions/{task_id}/attachments/{attachment_id}/file", None, None),
     ("GET", "/auctions/{task_id}/bid/files/{file_id}", None, None),
     ("GET", "/tasks/{task_id}", None, None),
@@ -243,6 +255,9 @@ WALK = [
     ("PATCH", "/tasks/{task_id}/checklist/{item_id}", {"json": {"completed": True}}, None),
     ("DELETE", "/tasks/{task_id}/checklist/{item_id}", None, None),
     ("POST", "/tasks/{task_id}/comments", {"json": {"body": "Invented"}}, None),
+    ("GET", "/tasks/{task_id}/comments/{item_id}/history", None, None),
+    ("PATCH", "/tasks/{task_id}/comments/{item_id}", {"json": {"body": "Edit", "revision": 0}}, None),
+    ("POST", "/tasks/{task_id}/extension", {"json": {"date_requested": "2029-01-01", "reason": "test"}}, None),
     ("POST", "/tasks/{task_id}/attachments", {"files": NOTE}, None),
     ("POST", "/tasks/{task_id}/block", {"json": {"reason": "Invented"}}, None),
     ("POST", "/tasks/{task_id}/unblock", {"json": {}}, None),
@@ -250,6 +265,8 @@ WALK = [
     ("POST", "/auctions/{task_id}/bid", {"files": bid_parts(1)}, None),
     # Shares, delivery, reviews and points (M3). Nobody bids through these, and refusals talk too.
     ("GET", "/shares/{task_id}", None, None),
+    ("POST", "/shares/{task_id}/plan",
+     {"json": {"version": "0" * 64, "points": 40, "crew": None}}, None),
     ("POST", "/shares/{task_id}/offers", {"json": {"offers": [SHARE]}}, None),
     ("DELETE", "/shares/{task_id}/offers/{employee_id}", None, None),
     ("GET", "/offers", None, None),
@@ -315,7 +332,7 @@ def addresses(world, path):
         yield path.format(
             task_id=world.task_id, item_id=world.item_id, attachment_id=world.brief_id,
             file_id=file_id, employee_id=SOME_ID, ticket_id=SOME_ID, submission_id=SOME_ID,
-            shot_id=SOME_ID, house_id=world.h.house, column_id="c2",
+            shot_id=SOME_ID, invitation_id=SOME_ID, house_id=world.h.house, column_id="c2",
         )  # fmt: skip
 
 
@@ -509,6 +526,9 @@ MANAGED = [
     ("PATCH", "/tasks/{task_id}/checklist/{item_id}", {"json": {"completed": True}}),
     ("DELETE", "/tasks/{task_id}/checklist/{item_id}", None),
     ("POST", "/tasks/{task_id}/comments", {"json": {"body": "Taken"}}),
+    ("GET", "/tasks/{task_id}/comments/{item_id}/history", None),
+    ("PATCH", "/tasks/{task_id}/comments/{item_id}", {"json": {"body": "Edit", "revision": 0}}),
+    ("POST", "/tasks/{task_id}/extension", {"json": {"request_id": nobody(), "approve": True}}),
     ("POST", "/tasks/{task_id}/attachments", {"files": NOTE}),
     ("GET", "/tasks/{task_id}/attachments/{attachment_id}/file", None),
     ("POST", "/tasks/{task_id}/block", {"json": {"reason": "Taken"}}),
@@ -552,6 +572,16 @@ REQUESTS = [
 ]
 # The other dashboard routes. Their own scope is tested with houses, settings and boards.
 DASHBOARD = [
+    ("GET", "/work/houses", None),
+    ("GET", "/work/options/{house_id}", None),
+    ("GET", "/work/requests", None),
+    ("POST", "/work/requests/{account_id}/publish", None),
+    ("POST", "/work/requests/{account_id}/reject", None),
+    ("GET", "/work/submissions", None),
+    ("POST", "/work/testers", None),
+    ("GET", "/task-balance/{employee_id}", None),
+    ("GET", "/task-history", None),
+    ("GET", "/task-brief", None),
     ("GET", "/status", None),
     ("GET", "", None),
     ("POST", "", None),
@@ -571,6 +601,10 @@ DASHBOARD = [
     ("GET", "/{house_id}/board", None),
     ("GET", "/{house_id}/columns/{column_id}", None),
     ("GET", "/{house_id}/form", None),
+    ("GET", "/{house_id}/workday", None),
+    ("POST", "/{house_id}/work-question", None),
+    ("POST", "/{house_id}/task-draft", None),
+    ("POST", "/{house_id}/task-batch", None),
     ("POST", "/{house_id}/tasks", None),
     ("GET", "/{house_id}/routines", None),
     ("GET", "/routines/{routine_id}", None),

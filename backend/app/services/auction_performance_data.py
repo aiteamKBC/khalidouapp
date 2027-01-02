@@ -405,10 +405,13 @@ def _accepted(
         .group_by(TaskSubmission.award_id)
         .subquery()
     )
-    for person_id, deadline, submitted_at, bucket, asked_for in db.execute(
+    from app.domain.auction_houses.workday import on_time
+
+    for person_id, deadline, clock, submitted_at, bucket, asked_for in db.execute(
         select(
             TaskAward.employee_id,
             Task.deadline,
+            Task.deadline_time,
             first.c.submitted_at,
             months.bucket(TaskAward.posted_at),
             won_by_request(),
@@ -427,6 +430,8 @@ def _accepted(
         late = performance.late_days(
             [Piece(DONE, True, False, deadline=deadline, handed_in=handed_in)]
         )
+        if deadline and submitted_at and clock and not on_time(submitted_at, deadline, clock, months.calendar):
+            late = max(1, late or 0)
         own = counted.at(person_id, bucket)
         own.done += 1
         own.requested += bool(asked_for)

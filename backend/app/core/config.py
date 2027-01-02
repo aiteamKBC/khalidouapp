@@ -64,6 +64,8 @@ class Settings(BaseSettings):
         default=30, ge=1, le=240, alias="ASSESSMENT_CAPTURE_PAUSE_CAP_MINUTES"
     )
     # Backend-only. Never a VITE_* variable, never logged or returned.
+    work_support_targets: dict[str, SecretStr] = Field(default_factory=dict, alias="KHALIDUO_WORK_SUPPORT_TARGETS")
+    task_draft_key: SecretStr = Field(default=SecretStr(""), alias="KHALIDUO_TASK_DRAFT_KEY")
     openai_api_key: SecretStr = Field(default=SecretStr(""), alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")
     # Empty model = plan generation reports "not configured" (owner decision pending).

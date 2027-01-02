@@ -2,6 +2,34 @@
 import { HouseError, type Name } from "./types.ts";
 
 const SAY: Record<string, Name> = {
+  STALE_TASK: {
+    en: "The task changed. Reopen it to review the changes.",
+    ar: "تم تعديل المهمة. افتحها من جديد لمراجعة التعديلات.",
+  },
+  LINK_REQUIRED: {
+    en: "Include a link in your delivery note.",
+    ar: "أضف رابط التسليم في الملاحظة.",
+  },
+  FILE_REQUIRED: { en: "Attach a file to your delivery.", ar: "أرفق ملف التسليم." },
+  CHECKLIST_INCOMPLETE: {
+    en: "Complete the checklist before delivery.",
+    ar: "أكمل قائمة التحقق قبل التسليم.",
+  },
+  CHECKLIST_REQUIRED: {
+    en: "Add at least one required checklist item.",
+    ar: "أضف بندا لقائمة التحقق.",
+  },
+  DOCUMENTATION_OFF: { en: "Turn on delivery documentation first.", ar: "فعل توثيق التسليم أولا." },
+  EXTENSION_STALE: { en: "Refresh to see the latest request.", ar: "حدث لعرض آخر طلب." },
+  LATER_REQUIRED: { en: "Choose a later deadline.", ar: "اختر موعدا بعد الموعد الحالي." },
+  INVALID_END: {
+    en: "End after at least one repeat, within a year.",
+    ar: "اختر نهاية تشمل تكرارا واحدا على الأقل خلال سنة.",
+  },
+  MANUAL_ONLY: {
+    en: "Use manual publishing with dependencies, split lots or changed house defaults.",
+    ar: "استخدم النشر اليدوي مع الاعتماد على مهام أخرى أو الأجزاء أو تغيير إعدادات الفريق.",
+  },
   ONLY_HOLDER_MOVES: {
     en: "Only the person doing the work can move it.",
     ar: "لا ينقل البطاقة إلا من ينفّذ المهمة.",

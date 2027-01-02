@@ -214,7 +214,7 @@ function AttendanceCorrectionCard({
             </p>
             {attendance.actualLastActivityAt && (
               <p className="text-xs text-muted-foreground">
-                Last activity: {formatClock(attendance.actualLastActivityAt, attendance.timezone)}
+                Last activity: {formatClock(attendance.actualLastActivityAt, attendance.timezone, attendance.date)}
               </p>
             )}
           </div>

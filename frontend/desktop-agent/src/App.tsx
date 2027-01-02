@@ -1,3 +1,5 @@
+import { TaskBadge } from "./ui/auctions/TaskBadge";
+import { visibleWorkday } from "../electron/services/workdayDisplay";
 import { trackingNowMs, trackingNowDate } from "../electron/services/trackingClock";
 import { observeServerTime } from "../electron/services/trackingClock";
 import {
@@ -770,8 +772,13 @@ function App() {
     [status.tasks],
   );
 
+  const dayView = visibleWorkday(
+    status.todayTimeline?.workday_display,
+    localDateAt(new Date(trackingNowMs()).toISOString(), status.todayTimeline?.timezone || "UTC"),
+    trackingNowMs(), status.sessionStartedAt, status.activeSeconds,
+  );
   const manualApprovedTodaySeconds =
-    status.timeSummary?.today.manual_approved_seconds ?? 0;
+    dayView?.manual ?? status.timeSummary?.today.manual_approved_seconds ?? 0;
   const displayNowMs = trackingNowMs();
   const workdayTimezone = status.todayTimeline?.timezone || status.requestPolicy?.timezone || "UTC";
   const summaryIsCurrent = status.todayTimeline?.date ===
@@ -805,26 +812,26 @@ function App() {
       ? Math.max(0, (authoritativePaidRestSeconds ?? 0) - timelinePaidRestSeconds)
       : 0,
   });
-  const trackedTodaySeconds = Math.min(maximumElapsedSeconds ?? Infinity, Math.max(
+  const trackedTodaySeconds = dayView?.worked ?? Math.min(maximumElapsedSeconds ?? Infinity, Math.max(
     status.timeSummary?.today.active_seconds ?? 0,
     (status.timeSummary?.today.tracked_active_seconds ?? 0) +
       manualApprovedTodaySeconds,
     status.normalSeconds + status.extraSeconds + manualApprovedTodaySeconds,
     status.workedTodaySeconds + manualApprovedTodaySeconds,
   ));
-  const normalSeconds = status.enrolled
+  const normalSeconds = dayView?.normal ?? (status.enrolled
     ? reconciledNormalTodaySeconds({
         normalSeconds: status.normalSeconds,
         extraSeconds: status.extraSeconds,
         manualApprovedSeconds: manualApprovedTodaySeconds,
         trackedTodaySeconds,
       })
-    : status.normalSeconds;
-  const extraSeconds = status.extraSeconds;
+    : status.normalSeconds);
+  const extraSeconds = dayView?.extra ?? status.extraSeconds;
 
   const timeBreakdown = useMemo(() => {
     const period = status.timeSummary?.today;
-    const visibleIdleSeconds = Math.max(
+    const visibleIdleSeconds = dayView?.idle ?? Math.max(
       period?.idle_seconds ?? 0,
       status.todayTimeline?.idle_seconds ?? 0,
       status.eligibleIdleSeconds,
@@ -838,7 +845,7 @@ function App() {
       },
       {
         label: "Extra recorded",
-        seconds: status.extraSeconds,
+        seconds: extraSeconds,
         className: "overtime",
         counted: false,
       },
@@ -850,7 +857,7 @@ function App() {
       },
       {
         label: "Manual approved",
-        seconds: period?.manual_approved_seconds ?? 0,
+        seconds: manualApprovedTodaySeconds,
         className: "approved",
         counted: true,
       },
@@ -881,7 +888,9 @@ function App() {
       ),
     };
   }, [
-    status.extraSeconds,
+    dayView?.idle,
+    extraSeconds,
+    manualApprovedTodaySeconds,
     status.eligibleIdleSeconds,
     status.todayTimeline?.idle_seconds,
     status.timeSummary,
@@ -1709,6 +1718,10 @@ function App() {
         mode={theme}
         onSkin={changeSkin}
         onMode={changeTheme}
+        taskBadge={auctionHouses && spec022Identity ? <TaskBadge key={spec022Identity} open={()=>{
+          setOpenTask({taskId:null,at:Date.now(),type:"my_task_points"});
+          setActiveView("work");
+        }}/> : undefined}
         employeeName={status.employeeName}
         employeeAvatarUrl={status.employeeAvatarUrl}
         employeeInitials={initials(status.employeeName)}
@@ -1979,6 +1992,7 @@ function App() {
               }
             : null
         }
+        workDate={dayView?.continuing ? dayView.date : undefined}
         workedTodayLabel={formatDuration(trackedTodaySeconds)}
         activityPercent={status.activityPercent}
         agentVersion={status.agentVersion}

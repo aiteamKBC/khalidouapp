@@ -39,7 +39,7 @@ from app.models import (
     Team,
 )
 from app.schemas.auction_houses import AuctionTerms, AwardBid
-from app.services import auction_bans, auction_settings
+from app.services import auction_bans, auction_plans, auction_settings
 from app.services.auction_accounts import refuse_unlinked_people, unlinked_managers
 from app.services.auction_lot_terms import limits, offer_units, offered, write_terms
 from app.services.auction_lots import ancestors, was_cut
@@ -173,6 +173,11 @@ def open_round(
     units, least and most of a lot cut from it, whose lot row is already written. ``lots``: how
     many the notice speaks for.
     """
+    if task.execution_mode:
+        if bulk or terms.parts or terms.bulk:
+            raise ApiError("SINGLE_TASK_REQUIRED", "A shared outcome needs a single task.", 422)
+        auction_plans.weight(terms.min_points)
+        auction_plans.weight(terms.max_points)
     if after is not None:
         chosen, negotiable = after.audience, after.negotiable
     else:
@@ -329,10 +334,12 @@ def tell_closed(
     values: Mapping[str, Any],
 ) -> None:
     house_en, house_ar = named(house)
+    any_bid = db.scalar(select(HouseBid.id).where(
+        HouseBid.auction_id == round_.id, HouseBid.state == "sent").limit(1))
     tell_round(
         db, task, house, round_, actor, values["notifications.auction_closed"],
         kind="house_auction_closed",
-        title=("Auction closed", "أُغلق المزاد"),
+        title=("Auction closed", "أُغلق المزاد") if any_bid else ("No bids received", "انتهى المزاد بدون عروض"),
         to_bidders=None,
         to_managers=(
             f"Bidding on “{task.name}” in {house_en} has closed. Open it to decide.",
@@ -556,6 +563,17 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
     aside = auction_bans.set_aside(db, standing, values)
     if bid.id in aside:
         raise refuse_banned()
+    if task.execution_mode in ("team", "either"):
+        from app.models.house_auction import BidParticipant
+
+        pending = set(db.scalars(select(BidParticipant.bid_id).where(
+            BidParticipant.bid_id.in_([one.id for one in standing]),
+            BidParticipant.released_at.is_(None),
+            BidParticipant.state != "accepted",
+        )))
+        if bid.id in pending:
+            raise ApiError("TEAM_UNCONFIRMED", "All teammates must accept before award.", 409)
+        aside = aside.union(pending)
     lower_exists = _lower_exists(
         db, round_, bid, [one for one in standing if one.id not in aside]
     )
@@ -566,7 +584,8 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         )
     refuse_unlinked_people(db, house, [winner.id])
     choice_reason, limit_reason = _reasons(db, house, task, bid, lower_exists, body, values)
-    others = [one.employee_id for one in standing if one.id != bid.id]
+    losing = [one for one in standing if one.id != bid.id]
+    others = {one.employee_id for one in losing} | auction_plans.concluded_members(db, losing)
     db.execute(
         update(HouseBid)
         .where(HouseBid.auction_id == round_.id, HouseBid.state == SENT, HouseBid.id != bid.id)
@@ -576,7 +595,7 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
     end_round(db, admin, round_, now)
     if bid.proposed_deadline is not None:
         task.deadline = bid.proposed_deadline
-    give(
+    agreed = give(
         db, admin, task, house,
         employee_id=winner.id,
         points=bid.points,
@@ -584,6 +603,8 @@ def award(db: Session, admin: AdminUser, task_id: UUID, body: AwardBid) -> None:
         bid_id=bid.id,
         choice_reason=choice_reason,
     )
+    if task.execution_mode:
+        auction_plans.award_team(db, admin, house, task, round_, bid, agreed, values)
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(
         db, admin, task, "awarded",

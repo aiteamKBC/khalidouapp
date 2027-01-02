@@ -7,7 +7,8 @@ export type Assignment = {
   employee_id: string;
   number: string;
 };
-export type PairCommand = { device_number: string } | { connection_id: string };
+export type PairCommand =
+  { device_number: string; backup_for?: string } | { connection_id: string };
 export type Note =
   | {
       action: "label";
@@ -21,6 +22,9 @@ export type Review = {
   alerts: number;
   connection: {
     id: string;
+    failover_ready?: boolean;
+    reader?: string | null;
+    backups?: { id: string }[];
     last_seen: string | null;
     last_delivery_at?: string | null;
     last_device_at?: string | null;

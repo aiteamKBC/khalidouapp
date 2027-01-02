@@ -479,6 +479,22 @@ function Work({
           </p>
         )}
       </header>
+      {work.test_result && (
+        <Part title={t("Testing passed", "تم اجتياز الاختبار")}>
+          <strong dir="auto">{work.test_result.reviewer}</strong>
+          <p dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {work.test_result.note}
+          </p>
+        </Part>
+      )}
+      {work.awaiting_test && (
+        <p className="review-changed" role="status">
+          {t(
+            "Waiting for testing. Select testers in Requests → Testing.",
+            "بانتظار الاختبار. اختر المختبر من الطلبات ثم الاختبار.",
+          )}
+        </p>
+      )}
       {work.points === null && <Veil />}
       <Chain steps={work.chain} />
       <Part title={t("What was handed in", "ما تم تسليمه")}>
@@ -607,6 +623,37 @@ function Work({
                   : t("Open a ticket", "افتح تذكرة")}
               </Button>
             ))}
+        </Part>
+      )}
+      {last && work.can.accept && (
+        <Part title={t("Delivery quality · optional", "جودة التسليم · اختياري")}>
+          <div
+            className="delivery-stars"
+            role="group"
+            aria-label={t("Delivery quality", "جودة التسليم")}
+          >
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                type="button"
+                key={n}
+                aria-label={t(`${n} out of 5`, `${n} من ٥`)}
+                aria-pressed={verdict.quality === n}
+                data-filled={n <= (verdict.quality ?? 0)}
+                onClick={() => set({ quality: n })}
+              >
+                {n <= (verdict.quality ?? 0) ? "★" : "☆"}
+              </button>
+            ))}
+            <button type="button" onClick={() => set({ quality: 0 })}>
+              {t("Clear", "مسح")}
+            </button>
+          </div>
+          <small>
+            {t(
+              "One rating for the delivery. No impact on points.",
+              "تقييم واحد للتسليم كله، لا يغير النقاط.",
+            )}
+          </small>
         </Part>
       )}
       {last && work.can.accept && (work.bonus || work.creativity !== "off") && (

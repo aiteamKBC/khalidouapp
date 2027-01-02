@@ -20,9 +20,19 @@ Database = Annotated[Session, Depends(get_db)]
 
 
 @router.get("")
-def get_cycle(admin: Admin, db: Database, start: date, end: date, after: UUID | None = None):
+def get_cycle(
+    admin: Admin,
+    db: Database,
+    start: date,
+    end: date,
+    after: UUID | None = None,
+    arrivals: bool = False,
+    response: Response = None,
+):
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     require_capability(admin, "payroll.view")
-    return success_response(data=cycle_page(db, admin, start, end, after=after))
+    return success_response(data=cycle_page(db, admin, start, end, after=after, arrivals=arrivals))
 
 
 class CycleExport(BaseModel):

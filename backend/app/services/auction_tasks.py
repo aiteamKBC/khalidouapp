@@ -35,10 +35,13 @@ from app.models import (
 from app.schemas.auction_houses import (
     Assignment,
     HouseTaskCreate,
+    TaskBatchCreate,
     HouseTaskUpdate,
     MetricScore,
 )
 from app.services import (
+    auction_deadlines,
+    auction_plans,
     auction_columns,
     auction_bids,
     auction_delivery,
@@ -386,6 +389,7 @@ def _give(
     house: AuctionHouse,
     body: Assignment,
     values: Mapping[str, Any],
+    plan: HouseTaskCreate,
 ) -> None:
     """The first person to hold a new task."""
     check_points(body.points, values)
@@ -393,10 +397,13 @@ def _give(
     award = award_work(
         db, admin, task, house, employee_id=employee.id, points=body.points, reason=reason
     )
+    if plan.crew:
+        auction_plans.attach(db, admin, house, task, award, plan.crew)
     place(db, task, column_for(values["board.columns"], HELD, None))
     log(
         db, admin, task, "assigned",
-        {"employee_id": str(employee.id), "points": number(body.points)},
+        {"employee_id": str(employee.id), "points": number(body.points),
+         **({"self_assigned":True} if admin.employee_id==employee.id else {})},
     )
     tell_assigned(db, admin, task, house, award, employee, values)
 
@@ -430,6 +437,10 @@ def create(
     if house is None:
         raise ApiError("HOUSE_NOT_FOUND", "This house was not found.", 404)
     check_house(house)
+    if body.creation_token and db.scalar(select(Task.id).where(
+        Task.house_id == house.id, Task.creation_token == body.creation_token
+    )):
+        raise ApiError("TASK_ALREADY_CREATED", "This task was already saved. Refresh the board.", 409)
     if body.house_settings:
         auction_settings.save(
             db, admin, level="house", owner_id=house.id, set_values=body.house_settings, clear=[]
@@ -438,11 +449,16 @@ def create(
         company_id=house.company_id,
         house_id=house.id,
         name=body.title,
+        execution_mode=body.execution_mode,
+        estimated_points=body.estimated_points,
+        creation_token=body.creation_token,
         description=body.description or None,
         status="active",
         stage=HELD if body.assignment else AUCTION,
         start_date=body.start_date,
         deadline=body.deadline,
+        deadline_time=body.deadline_time,
+        deliverable=body.deliverable,
         estimated_minutes=body.estimated_minutes,
         labels=body.labels,
         priority=body.priority or "",
@@ -455,9 +471,11 @@ def create(
             db, admin, level="task", owner_id=task.id, set_values=body.task_settings, clear=[]
         )
     values = task_values(db, task)
+    auction_deadlines.check_rule(task, values, body.checklist)
+    auction_plans.check_create(body, values)
     version = auction_routines.begin(db, admin, task, house, body, values)
     if body.assignment is not None:
-        refuse_own(admin, body.assignment.employee_id)
+        refuse_own(db, admin, house, body.assignment.employee_id)
         check_direct(values)
     check_form(body, values, creating=True)
     check_new_files(values, len(uploads) + kept_files)
@@ -470,7 +488,7 @@ def create(
         link_dependencies(db, task, house, needed_ids)
     log(db, admin, task, "created", {"version": version.number} if version else None)
     if body.assignment is not None:
-        _give(db, admin, task, house, body.assignment, values)
+        _give(db, admin, task, house, body.assignment, values, body)
     elif body.auction is not None:
         auction_rounds.open_round(db, admin, task, house, body.auction, values)
     if version is not None:
@@ -480,6 +498,12 @@ def create(
         auction_routines.copy_files(db, task, version, body.next_version)
     # Last, so a refusal above costs no writing.
     attach_files(db, admin, task, uploads, written)
+    if body.repeat:
+        from datetime import datetime
+        from app.domain.auction_houses.workday import CAIRO
+        from app.services.auction_scheduled_work import schedule
+
+        schedule(db, admin, body, version, datetime.now(CAIRO).date())
     db.flush()
     return task.id
 
@@ -495,7 +519,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
             "or for how many points.",
             403,
         )
-    refuse_own(admin, body.employee_id)
+    refuse_own(db, admin, house, body.employee_id)
     auction_viewers.refuse_bidder(db, admin, task)
     auction_viewers.refuse_veiled(db, admin, task)
     require_unfinished(task)
@@ -518,6 +542,12 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: Assignment) -> No
         )
     values = task_values(db, task)
     check_direct(values)
+    if task.execution_mode:
+        auction_plans.weight(body.points)
+        if (current and current.lead_job and (current.agreed_points != body.points or current.employee_id != body.employee_id)) or (
+            task.execution_mode == "team" and (not current or current.employee_id != body.employee_id)
+        ):
+            raise ApiError("REPLAN_REQUIRED", "Create a new team agreement before changing the lead or points.", 409)
     check_points(body.points, values)
     details = {"employee_id": str(body.employee_id), "points": number(body.points)}
     if current is not None and current.employee_id == body.employee_id:
@@ -585,6 +615,9 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
     require_unfinished(task)
     auction_lots.refuse_settled(db, task)
     values = task_values(db, task)
+    if body.seen_at is not None and body.seen_at != auction_deadlines.stamp(task):
+        raise ApiError("STALE_TASK", "Someone edited this task. Refresh before saving.", 409)
+    before = auction_deadlines.due_label(task)
     sent = body.model_fields_set
     if "title" in sent and not body.title:
         raise ApiError("FIELD_REQUIRED", "Write a title.", 422, {"field": "title"})
@@ -594,6 +627,7 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
         "description": ("description", body.description or None),
         "start_date": ("start_date", body.start_date),
         "deadline": ("deadline", body.deadline),
+        "deadline_time": ("deadline_time", body.deadline_time),
         "estimated_minutes": ("estimated_minutes", body.estimated_minutes),
         "labels": ("labels", body.labels),
         "priority": ("priority", body.priority or ""),
@@ -604,15 +638,36 @@ def update(db: Session, admin: AdminUser, task_id: UUID, body: HouseTaskUpdate) 
             setattr(task, column, value)
             changed.append(field)
     check_dates(task)
-    if "deadline" in changed:
+    if not task.deadline:
+        task.deadline_time = None
+    auction_deadlines.check_clock(task.deadline, task.deadline_time)
+    if "deadline" in changed or "deadline_time" in changed:
         auction_rounds.follow_deadline(db, admin, task)
     if "metrics" in sent and save_metrics(db, task, body.metrics, values):
         changed.append("metrics")
-    if not {"deadline", "metrics"}.isdisjoint(changed):
+    if not {"deadline", "deadline_time", "metrics"}.isdisjoint(changed):
         auction_shares.refuse_own_terms(db, admin, task)
         auction_shares.check_terms_reason(db, task, body.reason)
     if changed:
         why = {"reason": body.reason.strip()} if body.reason and body.reason.strip() else {}
+        if "deadline_time" in changed and values["task_form.deadline"] == "off":
+            raise ApiError("DEADLINE_OFF", "Deadlines are disabled.", 409)
+        if before != auction_deadlines.due_label(task):
+            task.reminded = None
+            task.extension = None
+            why.update({"previous_due": before, "due": auction_deadlines.due_label(task)})
+        if task.assignee_employee_id and set(changed).intersection(
+            ("deadline", "deadline_time", "title", "description")
+        ):
+            from uuid import uuid4
+            from app.services.auction_task_notices import tell_many
+
+            current = active_award(db, task.id)
+            if current:
+                tell_many(db, task, kind="house_terms", key=str(uuid4()),
+                          title=("Task updated", "تغيرت تفاصيل المهمة"),
+                          message=(task.name, task.name),
+                          employee_ids=auction_delivery.crew(db, current))
         log(db, admin, task, "updated", {"fields": changed, **why})
     db.flush()
 
@@ -694,3 +749,17 @@ def start_if_held(db: Session, employee: Employee, task: Task) -> bool:
         return False
     _move(db, employee, task, column_for(values["board.columns"], WORKING, None))
     return True
+
+
+def create_batch(db: Session, admin: AdminUser, house_id: UUID, body: TaskBatchCreate) -> dict:
+    """One house, one transaction, including the notifications. No uploads or changed rules."""
+    created = []
+    for position, item in enumerate(body.tasks, 1):
+        try:
+            created.append(str(create(db, admin, house_id, item, [], [])))
+        except ApiError as error:
+            db.rollback()
+            raise ApiError(error.code, error.message, error.status_code,
+                           {**error.details, "position": position}) from None
+    db.commit()
+    return {"ids": created}

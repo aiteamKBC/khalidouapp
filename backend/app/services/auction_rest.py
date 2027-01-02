@@ -151,7 +151,7 @@ def assign(db: Session, admin: AdminUser, task_id: UUID, body: AssignRest) -> No
     """Straight to a person. The range and quantities of the auction do not bind a manager."""
     rest = _rest(db, admin, task_id, body)
     task, house, values = rest.task, rest.house, rest.values
-    refuse_own(admin, body.employee_id)
+    refuse_own(db, admin, house, body.employee_id)
     check_direct(values)
     if rest.part is not None:
         points = body.points

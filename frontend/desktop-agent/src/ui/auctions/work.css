@@ -44,10 +44,28 @@
 /* The managers' screens fill the view and scroll by themselves. */
 .work-view.is-managing { overflow: hidden; }
 .work-view > .ah { flex: 1; min-width: 0; min-height: 0; display: grid; }
-.manage-houses { position: relative; display: grid; min-height: 0; height: 100%; }
-.manage-houses webview { display: flex; width: 100%; height: 100%; min-height: 0; }
+/* Give the host controls their own row. They must not cover the native guest's input area. */
+.manage-houses {
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+}
+.manage-houses webview { grid-row: 2; display: flex; width: 100%; height: 100%; min-height: 0; }
 .manage-houses[data-state="opening"] webview { visibility: hidden; }
-.manage-refused { position: absolute; inset-block-start: 12px; inset-inline: 0; z-index: 2; margin-inline: auto; width: fit-content; max-width: min(680px, calc(100% - 32px)); display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 12px; background: var(--k-card); color: var(--k-ink); box-shadow: 0 8px 28px rgb(20 12 50 / 0.32); }
+.manage-refused {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--k-card);
+  color: var(--k-ink);
+  overflow-wrap: anywhere;
+}
+.manage-refused .btn { flex: none; }
 .manage-note { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
 .work-view .toasts { inset-block-end: 44px; }
 

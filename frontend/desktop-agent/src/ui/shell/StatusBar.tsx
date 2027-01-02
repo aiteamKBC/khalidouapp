@@ -14,6 +14,7 @@ type Props = {
   onSync: () => void;
   /** null when screenshot monitoring is off for this employee. */
   capture: { state: CaptureState; label: string; title: string } | null;
+  workDate?: string;
   workedTodayLabel: string;
   activityPercent: number;
   agentVersion: string;
@@ -34,6 +35,7 @@ export function StatusBar({
   syncTitle,
   onSync,
   capture,
+  workDate,
   workedTodayLabel,
   activityPercent,
   agentVersion,
@@ -69,7 +71,7 @@ export function StatusBar({
 
         <div className="flex min-w-0 items-center gap-5">
           <span className="app-statusbar-worked whitespace-nowrap">
-            Worked today <span className="app-num text-ink-2">{workedTodayLabel}</span>
+            {workDate ? "Work day " + workDate : "Worked today"} <span className="app-num text-ink-2">{workedTodayLabel}</span>
           </span>
           <span className="app-statusbar-activity whitespace-nowrap">
             Activity <span className="app-num text-ink-2">{activityPercent}%</span>

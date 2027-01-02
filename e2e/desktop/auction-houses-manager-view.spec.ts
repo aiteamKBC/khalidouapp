@@ -113,6 +113,7 @@ test("manage houses: a page that crashes says so, opens again, and time goes on"
   await working("laila");
   await enter();
   const before = await desktop!.status();
+  await desktop!.stopFilming();
   await desktop!.app.evaluate(({ webContents }) =>
     webContents.getAllWebContents().find((one: any) => one.getType() === "webview")!.forcefullyCrashRenderer());
   await expect(work().getByText("The managers' screens did not open.")).toBeVisible();
@@ -290,6 +291,7 @@ test("manage houses: a tracker window that crashes with it open comes back by it
     ]);
   }) as Promise<any>;
   const before = await read();
+  await desktop!.stopFilming();
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.forcefullyCrashRenderer());
   const after = await poll("the window is back", read, (one) => one !== null && one.workedTodaySeconds > before.workedTodaySeconds);
   expect([after.trackingStatus, after.sessionStartedAt]).toEqual(["active", before.sessionStartedAt]);
@@ -318,8 +320,39 @@ test("manage houses: only the houses open in there, no window, no file, and the 
   });
   const told = work().getByText("Links and files open only in the browser.");
   await expect(told).toBeVisible();
-  await work().locator(".manage-refused").getByRole("button", { name: "Close" }).click();
+  const dismiss = work().locator(".manage-refused").getByRole("button", { name: "Close" });
+  // Electron's guest has a separate input surface. A visible host button must also be outside it.
+  await expect.poll(() => dismiss.evaluate((button) => {
+    const view = button.closest(".manage-houses")!.querySelector("webview")!;
+    return button.getBoundingClientRect().bottom <= view.getBoundingClientRect().top;
+  })).toBe(true);
+  // CDP mouse dispatch can stall when focus crosses from an Electron guest after a denied popup.
+  // On the dedicated foreground VM send a real down/up to the host at the verified screen position.
+  // Never activate the developer's machine when running this test in the background.
+  if (process.env.E2E_FOREGROUND === "1") {
+    await desktop!.showWindow();
+    await expect(dismiss).toBeEnabled();
+    const point = await dismiss.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const x = Math.round(box.left + box.width / 2);
+      const y = Math.round(box.top + box.height / 2);
+      if (!button.contains(document.elementFromPoint(x, y))) throw new Error("Close button covered");
+      return { x, y };
+    });
+    await desktop!.app.evaluate(({ BrowserWindow }, center) => {
+      const host = BrowserWindow.getAllWindows()[0]!.webContents;
+      host.focus();
+      const zoom = host.getZoomFactor();
+      const x = Math.round(center.x * zoom), y = Math.round(center.y * zoom);
+      host.sendInputEvent({ type: "mouseMove", x, y });
+      host.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
+      host.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
+    }, point);
+  } else {
+    await dismiss.click();
+  }
   await expect(told).toHaveCount(0);
+  await expect(screens().locator("webview")).toBeVisible();
   await page.evaluate(() => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob(["invented"]));

@@ -18,6 +18,7 @@ import { Route as EmployeeRouteImport } from './routes/employee'
 import { Route as ExamRouteImport } from './routes/exam'
 import { Route as ExamStationRouteImport } from './routes/exam-station'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as TaskAdminRouteImport } from './routes/task-admin'
 import { Route as AppArchivedEmployeesRouteImport } from './routes/_app.archived-employees'
 import { Route as AppAssessmentsRouteImport } from './routes/_app.assessments'
 import { Route as AppAttendanceRouteImport } from './routes/_app.attendance'
@@ -153,6 +154,11 @@ const ExamStationRoute = ExamStationRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TaskAdminRoute = TaskAdminRouteImport.update({
+  id: '/task-admin',
+  path: '/task-admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppArchivedEmployeesRoute = AppArchivedEmployeesRouteImport.update({
@@ -658,6 +664,7 @@ export interface FileRoutesByFullPath {
   '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
+  '/task-admin': typeof TaskAdminRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
   '/assessments': typeof AppAssessmentsRouteWithChildren
   '/attendance': typeof AppAttendanceRoute
@@ -760,6 +767,7 @@ export interface FileRoutesByTo {
   '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
+  '/task-admin': typeof TaskAdminRoute
   '/archived-employees': typeof AppArchivedEmployeesRoute
   '/attendance': typeof AppAttendanceRoute
   '/audit-log': typeof AppAuditLogRoute
@@ -860,6 +868,7 @@ export interface FileRoutesById {
   '/exam': typeof ExamRoute
   '/exam-station': typeof ExamStationRoute
   '/login': typeof LoginRoute
+  '/task-admin': typeof TaskAdminRoute
   '/_app/archived-employees': typeof AppArchivedEmployeesRoute
   '/_app/assessments': typeof AppAssessmentsRouteWithChildren
   '/_app/attendance': typeof AppAttendanceRoute
@@ -964,6 +973,7 @@ export interface FileRouteTypes {
     | '/exam'
     | '/exam-station'
     | '/login'
+    | '/task-admin'
     | '/archived-employees'
     | '/assessments'
     | '/attendance'
@@ -1066,6 +1076,7 @@ export interface FileRouteTypes {
     | '/exam'
     | '/exam-station'
     | '/login'
+    | '/task-admin'
     | '/archived-employees'
     | '/attendance'
     | '/audit-log'
@@ -1165,6 +1176,7 @@ export interface FileRouteTypes {
     | '/exam'
     | '/exam-station'
     | '/login'
+    | '/task-admin'
     | '/_app/archived-employees'
     | '/_app/assessments'
     | '/_app/attendance'
@@ -1270,6 +1282,7 @@ export interface RootRouteChildren {
   ExamRoute: typeof ExamRoute
   ExamStationRoute: typeof ExamStationRoute
   LoginRoute: typeof LoginRoute
+  TaskAdminRoute: typeof TaskAdminRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
@@ -1336,6 +1349,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/task-admin': {
+      id: '/task-admin'
+      path: '/task-admin'
+      fullPath: '/task-admin'
+      preLoaderRoute: typeof TaskAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/archived-employees': {
@@ -2290,6 +2310,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExamRoute: ExamRoute,
   ExamStationRoute: ExamStationRoute,
   LoginRoute: LoginRoute,
+  TaskAdminRoute: TaskAdminRoute,
   AppIndexRoute: AppIndexRoute,
 }
 export const routeTree = rootRouteImport

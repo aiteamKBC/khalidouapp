@@ -32,6 +32,7 @@ from app.models import (
     TaskMetricScore,
 )
 from app.services import (
+    auction_lead_choice,
     auction_delivery,
     auction_failure,
     auction_houses,
@@ -42,6 +43,8 @@ from app.services import (
     auction_strikes,
     auction_viewers,
 )
+from app.services.auction_deadlines import stamp
+from app.services.auction_conversation import own, targets
 from app.services.auction_comments import (
     MAX_ENTRIES,
     comment_line,
@@ -76,7 +79,11 @@ EMPLOYEE_ACTIVITY: dict[str, tuple[str, ...]] = {
     "request_accepted": (),
     "request_agreed": (),
     "assigned": (),
-    "updated": ("fields",),
+    "updated": ("fields", "previous_due", "due"),
+    "extension_requested": ("date", "time"),
+    "extension_approved": (),
+    "extension_declined": (),
+    "comment_edited": (),
     "moved": ("from", "to"),
     "checklist_added": ("title",),
     "checklist_changed": ("title", "change"),
@@ -169,6 +176,7 @@ def card_rows(db: Session, *scope: ColumnElement[bool]) -> Sequence[Any]:
             Task.labels,
             Task.blocked_reason,
             Task.deadline,
+            Task.deadline_time,
             Task.assignee_employee_id,
             TaskAward.id.label("award_id"),
             TaskAward.agreed_points,
@@ -232,6 +240,7 @@ def card(
         "labels": task.labels or [],
         "blocked": task.blocked_reason is not None,
         "deadline": task.deadline.isoformat() if task.deadline else None,
+        "deadline_time": getattr(task, "deadline_time", None),
         "points": None if veiled else number(points),
         "mine": None if veiled else parts["mine"],
         "helpers": parts["helpers"],
@@ -406,6 +415,13 @@ def _shared_parts(
         "start_date": task.start_date.isoformat() if task.start_date else None,
         "estimated_minutes": task.estimated_minutes,
         "blocked_reason": task.blocked_reason,
+        "blocked_at": task.blocked_at.isoformat() if task.blocked_at and task.blocked_reason else None,
+        "waiting_on": task.waiting_on if task.blocked_reason else None,
+        "seen_at": stamp(task).isoformat(),
+        "deliverable": task.deliverable,
+        "extension": task.extension if task.assignee_employee_id and task.extension and
+        task.extension.get("owner") == str(task.assignee_employee_id) and (viewer is None or
+        viewer.id == task.assignee_employee_id) and task.stage in ("held", "working") else None,
         "metrics": metric_scores(db, task, values),
         "checklist_items": [
             {
@@ -485,11 +501,12 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
     award = active_award(db, task.id)
     values = task_values(db, task)
     waiting = is_waiting(db, task, values)
-    can = permissions(
-        employee, task, values,
-        waiting=waiting,
-        handed_in=award is not None and auction_shares.handed_in(db, award.id),
-    )
+    fixed = award is not None and auction_shares.handed_in(db, award.id)
+    can = permissions(employee, task, values, waiting=waiting, handed_in=fixed)
+    if auction_lead_choice.available(task, award, employee, fixed):
+        can["share"] = True
+        can["choose_plan"] = True
+        can["plan_confirmed"] = award.lead_confirmed
     shares = auction_share_views.shares(db, task, award, viewer=employee, values=values)
     known = {employee.id, *_colleagues(db, task, award, shares)}
     since = _since(db, employee, task, award)
@@ -530,6 +547,8 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
             return people.get(("admin", row.admin_user_id))
         return people.get(("employee", row.employee_id)) if row.employee_id in known else None
 
+    recipients = targets(db, task, employee, known=known)
+    visible_keys = {entry["key"] for entry in recipients} | {"e:" + str(employee.id)}
     return {
         **_shared_parts(
             db, task, house, award, values,
@@ -543,7 +562,11 @@ def employee_detail(db: Session, employee: Employee, task_id: UUID) -> dict[str,
         "tracked_seconds": tracked_seconds(
             db, task.company_id, [task.id], employee_id=employee.id
         )[task.id],
-        "comments": [comment_line(row, private, signed(row)) for row, private in comments],
+        "targets": recipients,
+        "waiting_on": task.waiting_on if task.blocked_reason and task.waiting_on in visible_keys else None,
+        "comments": [{**comment_line(row, private, signed(row)), "mine": own(row, employee),
+                      "mention": row.mention if row.mention in visible_keys else None}
+                     for row, private in comments],
         "comment_private": False,
         "activity": [
             {
@@ -666,7 +689,9 @@ def manager_detail(db: Session, admin: AdminUser, task_id: UUID) -> dict[str, An
         else None,
         "archive_closes": archive_closes(db, task) if can["archive"] else None,
         "tracked_seconds": tracked_seconds(db, task.company_id, [task.id])[task.id],
-        "comments": [comment_line(row, private, author(row)) for row, private in comments],
+        "targets": targets(db, task, admin),
+        "comments": [{**comment_line(row, private, author(row)), "mine": own(row, admin)}
+                     for row, private in comments],
         # What a manager writes now stays among managers, unless they say otherwise.
         "comment_private": failed is not None or auction is not None,
         "activity": [

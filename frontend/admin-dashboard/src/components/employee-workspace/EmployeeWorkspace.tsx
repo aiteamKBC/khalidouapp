@@ -147,7 +147,15 @@ export default function EmployeeWorkspace({
     entryView === "request-task"
       ? { taskId: null, type: "ask" }
       : entryView === "house-work" || (!entryView && (entryTask || entry.has("column")))
-        ? { taskId: entryTask, type: undefined }
+        ? {
+            taskId: entryTask,
+            type:
+              entry.get("inbox") === "test"
+                ? "house_work_check"
+                : entry.get("inbox") === "request"
+                  ? "house_work_request"
+                  : undefined,
+          }
         : null,
   );
   useEffect(() => {
@@ -254,23 +262,15 @@ export default function EmployeeWorkspace({
     }
   };
 
-  const sessionExpired = [me.error, summaryQuery.error].some(
-    (error) => error instanceof ApiClientError && (error.status === 401 || error.status === 403),
-  );
-  if (sessionExpired)
-    return (
-      <div className="employee-workspace grid place-items-center p-8">
-        <div className="k-card p-8 text-center">
-          <h1 className="text-xl font-semibold">Your session expired</h1>
-          <button
-            className="mt-4 rounded-lg bg-ew-solid px-4 py-2 text-white"
-            onClick={handleLogout}
-          >
-            Sign in again
-          </button>
-        </div>
-      </div>
-    );
+  const sessionExpired =
+    [me.error, summaryQuery.error].some(
+      (error) => error instanceof ApiClientError && error.status === 401,
+    ) ||
+    (me.error instanceof ApiClientError && me.error.status === 403);
+  useEffect(() => {
+    if (sessionExpired) onLogout();
+  }, [sessionExpired, onLogout]);
+  if (sessionExpired) return null;
   if (!me.data || !summaryQuery.data)
     return (
       <div className="employee-workspace grid place-items-center p-8">
@@ -484,9 +484,12 @@ export default function EmployeeWorkspace({
                     <span className="h-1.5 w-1.5 rounded-full bg-ew-ok" aria-hidden="true" />
                     {attendance.status === "active" ? "Shift active" : "No active shift"}
                   </span>
-                  <span className="hidden items-center gap-1 rounded-full border border-ew-line bg-ew-card px-2 py-[3px] text-[11px] text-ew-muted sm:inline-flex">
-                    {attendance.lateMinutes} min late after {attendance.graceMinutes} min grace
-                  </span>
+                  {tab !== "fingerprints" && Number.isFinite(attendance.lateMinutes) && (
+                    <span className="hidden items-center gap-1 rounded-full border border-ew-line bg-ew-card px-2 py-[3px] text-[11px] text-ew-muted sm:inline-flex">
+                      Tracker · {attendance.lateMinutes} min late after {attendance.graceMinutes}{" "}
+                      min grace
+                    </span>
+                  )}
                 </div>
               </div>
 

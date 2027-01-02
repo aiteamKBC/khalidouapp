@@ -20,6 +20,8 @@ import type {
 import { emptyHandIn, type HandIn } from "../model/handing-in";
 import { countsAfter, type ColumnPlace } from "../model/column-page";
 import { cardFrom, columnOf, groupByHouse, isOwnMove, replaceCard } from "../model/work";
+import { cairoMinute } from "../model/workday";
+import "../kit/workday.css";
 import { ColumnScreen } from "./ColumnScreen";
 import { HouseBoard, TaskCard } from "./HouseBoard";
 import { TaskBody } from "./TaskBody";
@@ -95,21 +97,6 @@ export function MyWork({
   const [written, setWritten] = useState<Record<string, HandIn>>({});
 
   const every = views[ALL];
-  // The page of a column starts at its top, and leaving it leads back to the button that opened it.
-  const at = place && `${place.houseId}/${place.columnId}`;
-  const wasAt = useRef<string | null>(null);
-  useEffect(() => {
-    const before = wasAt.current;
-    wasAt.current = at;
-    if (at === before) return;
-    if (at) {
-      if ((page.current?.getBoundingClientRect().top ?? 0) < 0) page.current?.scrollIntoView();
-      page.current?.focus({ preventScroll: true });
-    } else if (before) {
-      const column = before.slice(before.indexOf("/") + 1);
-      page.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(column)}"]`)?.focus();
-    }
-  }, [at]);
   // The page of a column leads back to its own house's board.
   const placeHouse = place?.houseId;
   useEffect(() => {
@@ -119,6 +106,33 @@ export function MyWork({
   const houseId = every?.houses.some((one) => one.id === chosen) ? chosen : ALL;
   const view = views[houseId];
   const openId = open?.id ?? null;
+
+  // A deep link loads its column independently of the board. Keep the return
+  // target until the right board mounts, even if Back beats the work queries.
+  const at = place && `${place.houseId}/${place.columnId}`;
+  const wasAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (at === wasAt.current) return;
+    if (at) {
+      wasAt.current = at;
+      if ((page.current?.getBoundingClientRect().top ?? 0) < 0) page.current?.scrollIntoView();
+      page.current?.focus({ preventScroll: true });
+      return;
+    }
+    const before = wasAt.current;
+    if (!before) return;
+    const fromHouse = before.slice(0, before.indexOf("/"));
+    if (!active || openId || chosen !== fromHouse || (every && houseId !== fromHouse)) {
+      wasAt.current = null;
+      return;
+    }
+    if (!view) return;
+    wasAt.current = null;
+    // A user who has already picked another control keeps keyboard focus.
+    if (document.activeElement !== document.body && document.activeElement !== page.current) return;
+    const column = before.slice(before.indexOf("/") + 1);
+    page.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(column)}"]`)?.focus();
+  }, [at, active, openId, chosen, every, houseId, view]);
 
   /* ---------- reading ---------- */
   // Only the newest answer for each view counts, and a change made here cancels the reads before it.
@@ -537,6 +551,7 @@ export function MyWork({
             {tabs}
           </Bar>
           {above}
+          {every && <MineToday cards={every.cards} houseId={houseId} open={show} />}
           {every && (every.houses.length + every.cards.length > 0 || every.focus.last_task) && (
             <Now
               work={every}
@@ -921,5 +936,54 @@ function PanelLoading() {
       <Skeleton style={{ height: 40 }} />
       <Skeleton style={{ height: 40 }} />
     </div>
+  );
+}
+
+function MineToday({
+  cards,
+  houseId,
+  open,
+}: {
+  cards: Card[];
+  houseId: string;
+  open: (x: Card) => void;
+}) {
+  const { t } = useText();
+  const now = cairoMinute(new Date());
+  const day = now.slice(0, 10);
+  const due = cards.filter(
+    (c) =>
+      (!houseId || houseId === c.house_id) &&
+      isOwnMove(c.meaning) &&
+      (c.blocked || c.open_tickets > 0 || (c.deadline && c.deadline <= day)),
+  );
+  if (!due.length) return null;
+  return (
+    <details className="kh-agenda">
+      <summary className="kh-head">
+        <strong>
+          {t("My day", "مطلوب مني اليوم")} · {due.length}
+        </strong>
+        <span>{t("Deadlines, blockers and tickets", "مواعيد التسليم والعوائق والملاحظات")}</span>
+        <b>⌄</b>
+      </summary>
+      <div className="kh-body">
+        {due.map((c) => {
+          const late = Boolean(c.deadline && c.deadline + "T" + (c.deadline_time || "23:59") < now);
+          return (
+            <button type="button" key={c.id} className="kh-line" onClick={() => open(c)}>
+              <b dir="auto">{c.title}</b>
+              <span>
+                {c.blocked ? t("Blocked", "متوقفة") : c.open_tickets ? t("Ticket", "ملاحظة") : ""}
+              </span>
+              <span dir="ltr">
+                {c.deadline} {c.deadline_time}
+              </span>
+              <span data-late={late}>{late ? t("Overdue", "متأخرة") : t("Open", "فتح")} ↗</span>
+            </button>
+          );
+        })}
+      </div>
+    </details>
   );
 }

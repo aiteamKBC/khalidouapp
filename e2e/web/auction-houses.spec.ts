@@ -36,6 +36,11 @@ test("houses: a published task takes one sealed bid each, and a dearer bid wins 
   await mona.page.getByRole("textbox", { name: "Title (required)" }).fill(title);
   await mona.page.getByRole("textbox", { name: "Minimum points (required)" }).fill("10");
   await mona.page.getByRole("textbox", { name: "Maximum points (required)" }).fill("50");
+  await expect(mona.page.getByRole("region", { name: "Execution plan" })).toBeVisible();
+  await mona.page.getByRole("textbox", { name: "Maximum points (required)" }).fill("101");
+  await mona.page.getByRole("button", {name: "Publish", exact: true}).click();
+  await expect(mona.page.getByRole("region", { name: "Execution plan" })).toContainText("Use whole points from 1 to 100.");
+  await mona.page.getByRole("textbox", { name: "Maximum points (required)" }).fill("50");
   const sent = mona.page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(`${houses().design.id}/tasks`));
   await mona.page.getByRole("button", { name: "Publish", exact: true }).click();
   const taskId = (await (await sent).json()).data.id as string;

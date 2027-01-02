@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import Boolean, Date, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -31,5 +31,7 @@ class OvertimeRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     work_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     overtime_enabled_snapshot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     recorded_extra_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # A physical session may straddle two earning dates / payroll periods.
+    date_decisions: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     approved_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="recorded", index=True)

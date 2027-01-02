@@ -107,6 +107,7 @@ class HouseBid(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A sealed bid. Only its owner and the house's managers and admins may ever read it."""
 
     __tablename__ = "house_bids"
+    lead_job: Mapped[str | None] = mapped_column(String(500), nullable=True)
     __table_args__ = (
         # One bid, final: a withdrawn bid keeps its row and so its place.
         UniqueConstraint("auction_id", "employee_id", name="uq_house_bid_person"),
@@ -154,3 +155,53 @@ class HouseBidFile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     content_type: Mapped[str | None] = mapped_column(String(150), nullable=True)
     size_bytes: Mapped[int] = mapped_column(Integer)
     storage_path: Mapped[str] = mapped_column(String(1000))
+
+
+class BidParticipant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """The immutable share a bidder proposed. A reply is scoped to this bid only."""
+
+    __tablename__ = "house_bid_participants"
+    __table_args__ = (
+        UniqueConstraint("bid_id", "employee_id", name="uq_bid_participant"),
+        CheckConstraint("percent BETWEEN 1 AND 99", name="ck_bid_participant_share"),
+        CheckConstraint("state IN ('waiting','accepted','declined')", name="ck_bid_answer"),
+        Index("ix_bid_participant_inbox", "employee_id", "state", "bid_id"),
+    )
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    bid_id: Mapped[UUID] = mapped_column(ForeignKey("house_bids.id", ondelete="CASCADE"))
+    employee_id: Mapped[UUID] = mapped_column(ForeignKey("employees.id"))
+    percent: Mapped[int] = mapped_column(Integer)
+    job: Mapped[str] = mapped_column(String(500))
+    state: Mapped[str] = mapped_column(String(10), default="waiting")
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TaskDraftSlot(Base):
+    """One paid request reservation, no dictation, roster or provider response."""
+    __tablename__ = "task_draft_slots"
+    __table_args__ = (
+        UniqueConstraint("month", "slot", name="uq_task_draft_month_slot"),
+        CheckConstraint("slot BETWEEN 1 AND 800", name="ck_task_draft_slot"),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(primary_key=True)
+    month: Mapped[str] = mapped_column(String(7))
+    slot: Mapped[int] = mapped_column(Integer)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cost_micros: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class TaskWeeklyBrief(Base):
+    """One frozen house snapshot per closed Cairo week. No personal data."""
+    __tablename__ = "task_weekly_briefs"
+
+    house_id: Mapped[UUID] = mapped_column(
+        ForeignKey("auction_houses.id", ondelete="CASCADE"), primary_key=True
+    )
+    week_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"))
+    completed: Mapped[int] = mapped_column(Integer)
+    changes: Mapped[int] = mapped_column(Integer)
+    handed_in: Mapped[int] = mapped_column(Integer)
+    advice: Mapped[str | None] = mapped_column(String(20), nullable=True)

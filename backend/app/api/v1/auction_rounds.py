@@ -21,7 +21,11 @@ from app.api.multipart import read_json, uploads
 from app.api.v1.auction_tasks import ENABLED, device_employee
 from app.core.responses import success_response
 from app.models import AdminUser, Employee
+from fastapi import Query
+
 from app.schemas.auction_houses import (
+    InvitationReply,
+    ReplaceInvitation,
     AuctionTerms,
     AwardBid,
     CancelAuction,
@@ -130,6 +134,30 @@ def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
     def auction(
         task_id: UUID, db: Database, employee: Annotated[Employee, Depends(dependency)]
     ):
+        return success_response(auction_bids.detail(db, employee, task_id))
+
+    @routes.get("/auctions/{task_id}/teammates")
+    def teammates(task_id: UUID, db: Database, employee: Annotated[Employee, Depends(dependency)],
+                  search: Annotated[str, Query(max_length=80)] = ""):
+        return success_response(auction_bids.invitees(db, employee, task_id, search))
+
+    @routes.post("/auctions/{task_id}/invitations/{invitation_id}/replace")
+    def replace(
+        task_id: UUID,
+        invitation_id: UUID,
+        body: ReplaceInvitation,
+        db: Database,
+        employee: Annotated[Employee, Depends(dependency)],
+    ):
+        auction_bids.replace_invitation(db, employee, task_id, invitation_id, body.replacement)
+        db.commit()
+        return success_response(auction_bids.detail(db, employee, task_id))
+
+    @routes.post("/auctions/{task_id}/invitations/{invitation_id}")
+    def reply(task_id: UUID, invitation_id: UUID, body: InvitationReply, db: Database,
+              employee: Annotated[Employee, Depends(dependency)]):
+        auction_bids.respond(db, employee, task_id, invitation_id, body.accept)
+        db.commit()
         return success_response(auction_bids.detail(db, employee, task_id))
 
     @routes.post("/auctions/{task_id}/bid")

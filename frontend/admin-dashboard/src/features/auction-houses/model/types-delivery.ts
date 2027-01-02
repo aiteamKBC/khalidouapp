@@ -23,13 +23,14 @@ export type ShareLine<P extends MaybeHidden = number> = {
 /** `points` everywhere is exact to the cent and is what would be posted without a bonus. */
 export type Shares<P extends MaybeHidden = number> = {
   total: P;
-  owner: { person: Person; percent: number; points: P } | null;
+  owner: { job?: string; person: Person; percent: number; points: P } | null;
   /** For a helper in a house that hides the others: only their own line, and `hidden` is true. */
   helpers: ShareLine<P>[];
   hidden: boolean;
 };
 /** The winner's screen. */
 export type ShareBoard = {
+  choice?: { version: string; confirmed: boolean; team: boolean };
   task: { id: string; title: string; deadline: string | null };
   house: HouseBadge;
   shares: Shares;
@@ -141,6 +142,8 @@ export type ReviewItem = {
 /** Work whose turn is this reader's, oldest first; `returned` work after it. */
 export type ReviewQueue = { waiting: number; points_pending: MaybeHidden; items: ReviewItem[] };
 export type ReviewDetail = ReviewItem & {
+  awaiting_test?: boolean;
+  test_result?: { reviewer: string; note: string };
   description: string | null;
   deadline: string | null;
   metrics: { id: string; name: Name; score: number }[];
@@ -163,6 +166,7 @@ export type ReviewShot = { id: string; person: Person; captured_at: string };
 export type ReviewShots = { items: ReviewShot[]; next: string | null };
 /** `step_id` is the `now` step of `chain`. */
 export type AcceptDraft = {
+  quality_stars?: number;
   submission_id: string;
   step_id: string;
   bonus_percent: number;

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -17,6 +17,8 @@ class TrackingSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id"), nullable=False, index=True)
+    # Dated by the day whose evening can continue into the following morning.
+    workday_rules: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     screenshot_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     screenshot_interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     screenshots_per_interval: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

@@ -59,6 +59,7 @@ TEXT = "text/plain"
 
 # Every GET route of the managers. With an id: of one house, so another house's is not found.
 SCOPED = [
+    "/work/options/{house_id}",
     "/{house_id}/board",
     "/{house_id}/columns/c2",
     "/{house_id}/form",
@@ -76,6 +77,8 @@ SCOPED = [
     "/statistics/{employee_id}?house_id={house_id}",
     "/routines/{routine_id}",
     "/routines/{routine_id}/next",
+    "/{house_id}/workday",
+    "/tasks/{task_id}/comments/{comment_id}/history",
     "/tasks/{task_id}",
     "/tasks/{task_id}/bids",
     "/tasks/{task_id}/bids/{bid_id}/files/{bid_file}",
@@ -89,8 +92,10 @@ SCOPED = [
     "/reviews/{task_id}/screenshots/{shot_id}/file",
 ]
 LISTS = [
+    "/work/houses", "/work/requests", "/work/submissions",
     "/status", "", "/directory", "/notices", "/requests", "/settings/catalogue", "/reviews", "/strikes",
     "/leaderboard", "/statistics", "/statistics/{employee_id}",
+    "/task-brief", "/task-history", "/task-balance/{employee_id}",
 ]  # fmt: skip
 ADMINS_ONLY = ["/accounts", "/settings?level=company", "/settings/history?level=company"]
 
@@ -108,6 +113,8 @@ def fill(h, house, runs, title):
     bid_id = bid_of(view, task_id, "visible")["id"]
     close(view, task_id)
     data(award(view, task_id, "visible"))
+    thread = data(portal(view, "POST", f"/tasks/{task_id}/comments", json={"body":"Invented"}))
+    comment_id = thread["comments"][-1]["id"]
     data(hand_in(view, task_id, files=[("result.txt", b"invented", TEXT)]))
     submission_id = latest_id(view, task_id)
     (brief,) = rows(h, TaskAttachment, TaskAttachment.task_id == UUID(task_id))
@@ -117,7 +124,7 @@ def fill(h, house, runs, title):
     request_id = wish(h, title=f"{title}: asked", house=house, files=[("photo.txt", b"invented", TEXT)])
     (photo,) = request_of(h, request_id, "visible")["files"]
     return {
-        "house_id": str(house), "task_id": task_id, "routine_id": routine_id, "bid_id": bid_id,
+        "comment_id": comment_id, "house_id": str(house), "task_id": task_id, "routine_id": routine_id, "bid_id": bid_id,
         "bid_file": sent["bid"]["files"][0]["id"], "brief": str(brief.id),
         "request_id": request_id, "request_file": photo["id"],
         "submission_id": submission_id, "delivered": str(result.id),

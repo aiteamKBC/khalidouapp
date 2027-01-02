@@ -337,11 +337,20 @@ def calculate_employee_metrics(
     # or salary for the period.
     period_last = last
     last = cap_to_employment_end(employee, last)
+    from app.domain.timekeeping.workday_preview import policy_for
+    from app.services.activity_timeline import company_workday_rules
+
+    workday_versions = company_workday_rules(db, company_id)
+    adjacent = bool(policy_for(workday_versions, last))
+    neighbour_updates = {}
     if sessions is None:
         local_start = datetime.combine(first, time.min, tzinfo=zone).astimezone(UTC)
         local_end = datetime.combine(last + timedelta(days=1), time.min, tzinfo=zone).astimezone(
             UTC
         )
+        if adjacent:
+            local_start -= timedelta(hours=26)
+            local_end += timedelta(hours=26)
         sessions = db.scalars(
             select(WorkSession).where(
                 WorkSession.company_id == company_id,
@@ -385,7 +394,14 @@ def calculate_employee_metrics(
     sessions_by_day: dict[date, list[WorkSession]] = defaultdict(list)
     month_sessions: list[WorkSession] = []
     for session in sessions:
-        local_day = session.started_at.astimezone(zone).date()
+        local_day = _as_utc(session.started_at).astimezone(zone).date()
+        if adjacent:
+            # A late sync on the 26th can invalidate the end of the previous
+            # cycle. Use the already batched sources and never pay them twice.
+            for target in (local_day - timedelta(days=1), local_day + timedelta(days=1)):
+                if first <= target <= last and policy_for(workday_versions, min(local_day, target)):
+                    stamp = _as_utc(session.updated_at)
+                    neighbour_updates[target] = max(stamp, neighbour_updates.get(target, stamp))
         if first <= local_day <= last:
             sessions_by_day[local_day].append(session)
             month_sessions.append(session)
@@ -544,6 +560,8 @@ def calculate_employee_metrics(
         if item.employee_id in {None, employee.id}
     }
     source_updates: dict[date, datetime] = defaultdict(lambda: _as_utc(profile.updated_at))
+    for day, stamp in neighbour_updates.items():
+        source_updates[day] = max(source_updates[day], stamp)
     for day, items in sessions_by_day.items():
         source_updates[day] = max(
             source_updates[day], *(_as_utc(item.updated_at) for item in items)
@@ -587,7 +605,11 @@ def calculate_employee_metrics(
             and work_date < employee_today
             and unfinished_tracking_snapshot(stored)
         )
-        stale = stored is None or source_changed or today_expired or unfinished
+        missing_allocation = bool(
+            stored and policy_for(workday_versions, work_date)
+            and "workday_allocation" not in (stored.calculation_sources or {})
+        )
+        stale = stored is None or source_changed or today_expired or unfinished or missing_allocation
         if stale and collect_stale_days is not None:
             collect_stale_days.add(work_date)
             continue
@@ -618,10 +640,15 @@ def calculate_employee_metrics(
         early_leave_minutes = sum(item.early_leave_seconds for item in attendance_rows) // 60
         recorded_overtime = sum(item.recorded_overtime_seconds for item in attendance_rows)
         approved_overtime = sum(item.approved_overtime_seconds for item in attendance_rows)
-        rejected_overtime = sum(
+        allocated = {
+            item.work_date: item.calculation_sources["workday_allocation"]["rejected"]
+            for item in attendance_rows
+            if "rejected" in (item.calculation_sources or {}).get("workday_allocation", {})
+        }
+        rejected_overtime = sum(allocated.values()) + sum(
             max(0, item.recorded_extra_seconds)
             for item in overtime_records
-            if item.status == "rejected"
+            if item.status == "rejected" and item.work_date not in allocated
         )
         canonical_regular_seconds = sum(
             max(0, item.total_payable_seconds - item.approved_overtime_seconds)

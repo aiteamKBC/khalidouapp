@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { setTaskSession } from "@/lib/workspace-session";
+import { clearEmployeeToken } from "@/api/employee-portal";
 import type { User, Role } from "@/types";
 import {
   changePassword as apiChangePassword,
@@ -45,7 +47,7 @@ interface AuthState {
   loading: boolean;
   restoreStatus: RestoreStatus;
   retryRestore: () => void;
-  login: (email: string, password: string, remember?: boolean) => Promise<User>;
+  login: (email: string, password: string, remember?: boolean) => Promise<User | null>;
   logout: () => Promise<void>;
   hasRole: (role: Role) => boolean;
   can: (permission: string) => boolean;
@@ -70,7 +72,11 @@ function persistUser(user: User, accessToken: string, refreshToken: string): Per
   const raw = storage.getItem(STORAGE_KEY);
   if (!raw) return null;
   let current: Persisted;
-  try { current = JSON.parse(raw) as Persisted; } catch { return null; }
+  try {
+    current = JSON.parse(raw) as Persisted;
+  } catch {
+    return null;
+  }
   if (current.user?.id && current.user.id !== user.id) return null;
   // A delayed same-account profile response must keep the latest token pair.
   if (current.accessToken && current.refreshToken) {
@@ -306,12 +312,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string, remember = true) => {
+      const generation = currentAuthGeneration();
       const res = await apiLogin(email, password);
+      if (isAuthGenerationStale(generation))
+        throw new Error("The session changed. Please sign in again.");
       // Establishing a new session (including an account switch A→B) invalidates
       // any in-flight refresh/restore started under the previous identity, so a
       // late A callback cannot overwrite or delete B's credentials (W6).
       advanceAuthGeneration();
       queryClient.getQueryCache().clear();
+      setTaskSession();
+      if ("workspace_token" in res) {
+        clearEmployeeToken();
+        forgetAuthTokens();
+        for (const storage of [sessionStorage, localStorage]) {
+          storage.removeItem(STORAGE_KEY);
+          storage.removeItem(AUTH_REFRESH_ATTEMPT_KEY);
+        }
+        setState({ user: null, accessToken: null, refreshToken: null });
+        setRestoreStatus("ready");
+        setTaskSession(res.workspace_token);
+        return null;
+      }
       const payload: Persisted = {
         user: res.user,
         accessToken: res.accessToken,

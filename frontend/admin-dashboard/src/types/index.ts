@@ -157,6 +157,7 @@ export type WorkdayIntervalType =
   "worked" | "idle" | "locked" | "sleeping" | "untracked" | "break" | "manual";
 
 export interface WorkdayInterval {
+  source?: string;
   type: WorkdayIntervalType;
   startedAt: string;
   endedAt?: string;
@@ -259,6 +260,8 @@ export interface Timesheet {
 }
 
 export interface TrackingSettings {
+  workdayRule?: { effective_from: string; cutoff: string; gap_minutes: number };
+  pendingRule?: TrackingSettings["workdayRule"];
   screenshotsEnabled: boolean;
   screenshotIntervalMinutes: 5 | 10 | 15 | 20 | 30;
   screenshotsPerInterval: number;

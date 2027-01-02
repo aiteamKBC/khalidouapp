@@ -27,8 +27,8 @@ export const noticeOpens = (type: string): "bids" | "request" | "review" | "stri
     ? "strikes"
     : REQUESTS.has(type)
       ? "request"
-      : type === "house_auction_closed"
+      : type === "house_auction_closed" || type === "house_bid_received"
         ? "bids"
-        : type === "house_review_waiting"
+        : type === "house_review_waiting" || type === "house_work_passed"
           ? "review"
           : "task";

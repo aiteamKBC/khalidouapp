@@ -1,3 +1,4 @@
+import type { Crew, Execution, Invite, Option, TeamView } from "./plan";
 /** Response shapes for auction houses, M1 to M7. The same file serves the dashboard, the portal and the
  *  desktop app, and mirrors specs/023-auction-houses/contract-m1.md to
  *  contract-m7.md. Four parts have their own files; everything is imported from here. */
@@ -119,6 +120,7 @@ export type Card = {
   labels: string[];
   blocked: boolean;
   deadline: string | null; // yyyy-mm-dd
+  deadline_time?: string | null;
   /** Agreed for the whole task. */
   points: number | null;
   /** The reader's own work: whether they hold it or help, and exactly what they would receive now.
@@ -157,6 +159,8 @@ export type Can = {
    *  `delivery.waiting_for` says what. */
   hand_in: boolean;
   share: boolean;
+  choose_plan?: boolean;
+  plan_confirmed?: boolean;
   /** Managers and admins only, from here on. Setting shares needs a reason. */
   edit_shares: boolean;
   /** Pass over the named person whose turn it is. */
@@ -181,6 +185,18 @@ export type Can = {
   strike: boolean;
 };
 export type TaskDetail = Card & {
+  deliverable?: "file" | "link" | "checklist" | null;
+  seen_at?: string;
+  waiting_on?: string | null;
+  blocked_at?: string | null;
+  targets?: { key: string; name: string }[];
+  extension?: {
+    id: string;
+    state: "pending" | "approved" | "declined";
+    date: string;
+    time: string | null;
+    reason: string;
+  } | null;
   returned: Returned | null;
   /** Managers: what archiving also closes. Null when nothing. The server then asks for `confirm_closes`. */
   archive_closes: {
@@ -205,6 +221,10 @@ export type TaskDetail = Card & {
   }[];
   /** `private`: only managers see it. */
   comments: {
+    revision?: number;
+    reply_to?: string | null;
+    mention?: string | null;
+    mine?: boolean;
     id: string;
     body: string;
     author: Person | null;
@@ -271,15 +291,30 @@ export type SharedTaskCalls = {
     change: { title?: string; completed?: boolean; position?: number },
   ): Promise<TaskDetail>;
   removeItem(id: string, itemId: string): Promise<TaskDetail>;
-  comment(id: string, body: string, forWorker?: boolean): Promise<TaskDetail>;
+  comment(
+    id: string,
+    body: string,
+    forWorker?: boolean,
+    reply_to?: string,
+    mention?: string,
+  ): Promise<TaskDetail>;
+  editComment(id: string, comment: string, body: string, revision: number): Promise<TaskDetail>;
+  revisions(id: string, comment: string): Promise<{ body: string; edited_at: string }[]>;
+  extension(
+    id: string,
+    body:
+      | { date_requested: string; time_requested?: string; reason: string }
+      | { request_id: string; approve: boolean },
+  ): Promise<TaskDetail>;
   attach(id: string, file: File): Promise<TaskDetail>;
   /** Saves or opens the file, whichever the host does. */
   openFile(id: string, attachmentId: string, fileName: string): Promise<void>;
-  block(id: string, reason: string): Promise<TaskDetail>;
+  block(id: string, reason: string, waiting_on?: string): Promise<TaskDetail>;
   unblock(id: string, note?: string): Promise<TaskDetail>;
 };
 /** One price: `points` (single or whole task), `units` with `unit_points`, or `parts`. The rest null. */
 export type BidDraft = {
+  crew?: Crew;
   points: number | null;
   units: number | null;
   unit_points: number | null;
@@ -299,11 +334,26 @@ export type EmployeeClient = SharedTaskCalls &
     auction(taskId: string): Promise<AuctionDetail>;
     /** Final once sent. The files travel with the bid, so a bid is never half sent. */
     sendBid(taskId: string, bid: BidDraft, files: File[]): Promise<AuctionDetail>;
+    taskBalance(): Promise<{ balance: number }>;
+    workHistory(offset: number, period?: string): Promise<import("./plan").WorkHistory>;
+    teammates(taskId: string, search: string): Promise<Option[]>;
+    replaceInvitation(
+      taskId: string,
+      inviteId: string,
+      replacement: string | null,
+    ): Promise<AuctionDetail>;
+    respondToTeam(taskId: string, inviteId: string, accept: boolean): Promise<AuctionDetail>;
     withdrawBid(taskId: string): Promise<AuctionDetail>;
     /** A file on the task, for someone who may bid on it. */
     openAuctionFile(taskId: string, attachmentId: string, fileName: string): Promise<void>;
     /** A file of the reader's own bid. */
     openBidFile(taskId: string, fileId: string, fileName: string): Promise<void>;
+    choosePlan(
+      taskId: string,
+      version: string,
+      points: number,
+      crew: Crew | null,
+    ): Promise<ShareBoard>;
     shareBoard(taskId: string): Promise<ShareBoard>;
     offerShares(taskId: string, offers: ShareOfferDraft[]): Promise<ShareBoard>;
     /** Take back an offer, or drop a declined one. A share in force stays. */
@@ -424,6 +474,8 @@ export type AuctionLot = {
   min_points: number | null;
   max_points: number | null;
   deadline: string | null;
+  deadline_time?: string;
+  deliverable?: "link" | "file" | "checklist";
   negotiable: boolean;
   /** Null when the house hides it. */
   bidder_count: number | null;
@@ -440,40 +492,50 @@ export type Auctions = {
   server_time: string;
 };
 export type FieldRule = "off" | "shown" | "required";
-export type AuctionDetail = AuctionLot & {
-  /** Only when the task is a version of a routine. */
-  my_versions: OwnVersion[];
-  description: string | null;
-  start_date: string | null;
-  estimated_minutes: number | null;
-  metrics: { id: string; name: Name; score: number }[];
-  checklist: string[];
-  /** Split only. `deadline` is the part's own or the task's. */
-  parts: OpenPart[];
-  attachments: { id: string; file_name: string; content_type: string | null; size_bytes: number }[];
-  form: {
-    /** 0.01 for the points of one unit. */
-    points_step: 1 | 0.5 | 0.01;
-    /** Bulk only: ask whether they would take fewer at the same price. */
-    ask_fewer: boolean;
-    /** Split only: one total for every part is accepted. */
-    whole_bids: boolean;
-    deadline: FieldRule;
-    text: FieldRule;
-    link: FieldRule;
-    files: FieldRule;
-    max_files: number;
-    max_file_mb: number;
+export type AuctionDetail = AuctionLot &
+  TeamView & {
+    execution_mode?: Execution;
+    keep_percent?: number;
+    max_people?: number;
+    invitations?: Invite[];
+    /** Only when the task is a version of a routine. */
+    my_versions: OwnVersion[];
+    description: string | null;
+    start_date: string | null;
+    estimated_minutes: number | null;
+    metrics: { id: string; name: Name; score: number }[];
+    checklist: string[];
+    /** Split only. `deadline` is the part's own or the task's. */
+    parts: OpenPart[];
+    attachments: {
+      id: string;
+      file_name: string;
+      content_type: string | null;
+      size_bytes: number;
+    }[];
+    form: {
+      /** 0.01 for the points of one unit. */
+      points_step: 1 | 0.5 | 0.01;
+      /** Bulk only: ask whether they would take fewer at the same price. */
+      ask_fewer: boolean;
+      /** Split only: one total for every part is accepted. */
+      whole_bids: boolean;
+      deadline: FieldRule;
+      text: FieldRule;
+      link: FieldRule;
+      files: FieldRule;
+      max_files: number;
+      max_file_mb: number;
+    };
+    /** The reader's own bid in full. */
+    bid: OwnBid | null;
+    can_withdraw: boolean;
+    /** They withdrew from an earlier round of this task, so they cannot bid on it again. */
+    withdrew_before: boolean;
+    /** The reader, so a half-written bid is kept for them alone on a shared computer. */
+    me: Person;
+    server_time: string;
   };
-  /** The reader's own bid in full. */
-  bid: OwnBid | null;
-  can_withdraw: boolean;
-  /** They withdrew from an earlier round of this task, so they cannot bid on it again. */
-  withdrew_before: boolean;
-  /** The reader, so a half-written bid is kept for them alone on a shared computer. */
-  me: Person;
-  server_time: string;
-};
 export type BidFile = {
   id: string;
   file_name: string;
@@ -660,27 +722,28 @@ export type ManagedLot = {
     assign: boolean;
   };
 };
-export type ManagedBid = Omit<OwnBid, "state"> & {
-  id: string;
-  state: BidState;
-  person: Person;
-  /** Among the bids that still stand. Ties are all lowest. By the price of one unit in a bulk task;
-   *  in a split one, among the bids on the whole task. */
-  lowest: boolean;
-  /** More pieces this person may be given before the open-task limit. Null: no limit. */
-  room: number | null;
-  /** Null when the house does not show it. */
-  open_tasks: number | null;
-  at_limit: boolean;
-  /** False when they left the house or the company. */
-  still_member: boolean;
-  /** Banned from bidding now. `set_aside`: the bid cannot be chosen until the ban is lifted. */
-  banned: boolean;
-  set_aside: boolean;
-  /** Written by the manager with the award. */
-  choice_reason: string | null;
-  over_limit_reason: string | null;
-};
+export type ManagedBid = Omit<OwnBid, "state"> &
+  TeamView & {
+    id: string;
+    state: BidState;
+    person: Person;
+    /** Among the bids that still stand. Ties are all lowest. By the price of one unit in a bulk task;
+     *  in a split one, among the bids on the whole task. */
+    lowest: boolean;
+    /** More pieces this person may be given before the open-task limit. Null: no limit. */
+    room: number | null;
+    /** Null when the house does not show it. */
+    open_tasks: number | null;
+    at_limit: boolean;
+    /** False when they left the house or the company. */
+    still_member: boolean;
+    /** Banned from bidding now. `set_aside`: the bid cannot be chosen until the ban is lifted. */
+    banned: boolean;
+    set_aside: boolean;
+    /** Written by the manager with the award. */
+    choice_reason: string | null;
+    over_limit_reason: string | null;
+  };
 export type AwardUnitsDraft = {
   picks: { bid_id: string; units: number }[];
   choice_reason: string | null;
@@ -772,9 +835,12 @@ export type Board = {
 };
 /** `is_you`: nobody gives work to themselves. `banned`: cannot bid, but may be given work. */
 export type Member = Person & {
+  away?: boolean;
+  workload?: { open: number; weight: number; sized: number } | null;
   open_tasks: number;
   at_limit: boolean;
   is_you: boolean;
+  can_assign_self?: boolean;
   banned: boolean;
 };
 export type TaskForm = {

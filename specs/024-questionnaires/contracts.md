@@ -257,4 +257,4 @@ New web files live in `features/assessments/components/questionnaires/`; transla
   then the small ones under a labelled line.
 - **Pause.** `QUESTIONNAIRE_MONTHS_ENABLED=false` pauses the worker's snapshots, backfill and freezing only.
 - **Migrations** set `lock_timeout = 5s`; all four run in one transaction, so a blocked upgrade changes nothing.
-- **After 023**: main is merged here, and `20261230_000110` follows `20270104_000102`.
+- **After 023**: main is merged here, and `20261230_000110` follows `20270113_000111`.

@@ -101,7 +101,7 @@ export function LotCard({
           <>
             <CalendarDays size={15} />
             {t("Due ", "التسليم ")}
-            {date(lot.deadline)}
+            {date(lot.deadline)} {lot.deadline_time}
             {lot.negotiable && t(", negotiable", "، قابل للتفاوض")}
           </>
         ) : (

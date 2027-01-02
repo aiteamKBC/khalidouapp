@@ -66,8 +66,15 @@ export type NewTaskBody = TaskFieldsBody & {
   next_version?: { routine_id: string; number: number; file_ids: string[] };
 };
 /** Exactly one of the two: given to a person, or published. */
-export type CreateTaskBody = NewTaskBody &
-  ({ assignment: AssignBody } | { auction: AuctionTermsBody });
+export type CreateTaskBody = NewTaskBody & {
+  deadline_time?: string;
+  deliverable?: "link" | "file" | "checklist";
+  repeat?: { frequency: "daily" | "weekly" | "monthly"; until: string };
+  creation_token?: string;
+  estimated_points?: number;
+  execution_mode?: import("./plan").Execution;
+  crew?: import("./plan").Crew;
+} & ({ assignment: AssignBody } | { auction: AuctionTermsBody });
 export type MakeRoutineBody = { name: Name };
 /** Only what changes. `active` false: no new versions. */
 export type RoutineUpdateBody = { name?: Name; active?: boolean };
@@ -87,6 +94,8 @@ export type CancelStrikeBody = { reason: string };
 export type LiftBanBody = { note: string | null };
 /** Only what changes. */
 export type UpdateTaskBody = TaskFieldsBody & {
+  deadline_time?: string | null;
+  seen_at?: string;
   title?: string;
   /** Why the deadline or the metrics of work somebody holds change. */ reason?: string;
 };

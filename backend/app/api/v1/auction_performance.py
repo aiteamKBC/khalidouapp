@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.assessment_deps import Database
 from app.api.auction_deps import LinkedAdmin
@@ -16,11 +16,29 @@ from app.api.deps import get_current_employee
 from app.api.v1.auction_tasks import ENABLED, device_employee
 from app.core.responses import success_response
 from app.models import Employee
-from app.services import auction_leaderboard, auction_statistics
+from app.services import auction_brief, auction_leaderboard, auction_statistics, auction_work_history
 
 # ---- dashboard -----------------------------------------------------------------------
 
 router = APIRouter(prefix="/auction-houses", tags=["auction-houses"], dependencies=ENABLED)
+
+
+@router.get("/task-balance/{employee_id}")
+def task_balance(employee_id: UUID, db: Database, admin: LinkedAdmin):
+    return success_response(auction_work_history.balance(db, admin, employee_id))
+
+
+@router.get("/task-brief")
+def brief(db: Database, admin: LinkedAdmin, offset: Annotated[int, Query(ge=0, le=100000)] = 0):
+    return success_response(auction_brief.read(db, admin, offset))
+
+
+@router.get("/task-history")
+def tasks(db: Database, admin: LinkedAdmin, offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+          employee_id: UUID | None = None, house_id: UUID | None = None, period: str = "all",
+          team: Annotated[str | None, Query(max_length=255)] = None):
+    return success_response(auction_work_history.page(db, admin, offset, employee_id=employee_id,
+                            house_id=house_id, period=period, team=team))
 
 
 @router.get("/leaderboard")
@@ -57,6 +75,15 @@ def person_statistics(
 
 def employee_routes(dependency: Callable[..., Any]) -> APIRouter:
     routes = APIRouter(dependencies=ENABLED)
+
+    @routes.get("/task-balance")
+    def own_balance(db: Database, employee: Annotated[Employee, Depends(dependency)]):
+        return success_response(auction_work_history.balance(db, employee, employee.id))
+
+    @routes.get("/task-history")
+    def own_history(db: Database, employee: Annotated[Employee, Depends(dependency)],
+                    offset: Annotated[int, Query(ge=0, le=100000)] = 0, period: str = "all"):
+        return success_response(auction_work_history.page(db, employee, offset, period=period))
 
     @routes.get("/leaderboard")
     def leaderboard(

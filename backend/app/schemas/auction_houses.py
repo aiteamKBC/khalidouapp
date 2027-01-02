@@ -217,10 +217,44 @@ class BidPart(Strict):
     proposed_deadline: date | None = None
 
 
+class Participant(Strict):
+    employee_id: UUID
+    percent: int = Field(strict=True, ge=1, le=99)
+    job: str = Field(min_length=1, max_length=500)
+
+
+class Crew(Strict):
+    lead_job: str = Field(min_length=1, max_length=500)
+    members: list[Participant] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def unique_shares(self):
+        if len({p.employee_id for p in self.members}) != len(self.members):
+            raise ValueError("Choose each teammate once.")
+        if sum(p.percent for p in self.members) >= 100:
+            raise ValueError("Leave a share for the lead.")
+        return self
+
+
+class LeadChoice(Strict):
+    version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    points: int = Field(strict=True, ge=1, le=100)
+    crew: Crew | None
+
+
+class ReplaceInvitation(Strict):
+    replacement: UUID | None
+
+
+class InvitationReply(Strict):
+    accept: bool = Field(strict=True)
+
+
 class SendBid(Strict):
     """Exactly one price: ``points`` for a single or a whole task, ``units`` with ``unit_points``
     for a quantity, or ``parts``, each with its own points and date. The server adds up the total."""
 
+    crew: Crew | None = None
     points: Points | None = None
     units: Units | None = None
     unit_points: Points | None = None
@@ -378,10 +412,42 @@ class RoutineUpdate(Strict):
     active: bool | None = None
 
 
+Clock = Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]
+Target = Annotated[str, Field(pattern=r"^[ae]:[0-9a-f-]{36}$")]
+
+
+class Recurrence(Strict):
+    frequency: Literal["daily", "weekly", "monthly"]
+    until: date
+
+
+class AskExtension(Strict):
+    date_requested: date
+    time_requested: Clock | None = None
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class ResolveExtension(Strict):
+    request_id: UUID
+    approve: bool
+
+
+class CommentEdit(Strict):
+    body: str = Field(min_length=1, max_length=4000)
+    revision: int = Field(ge=0)
+
+
 class HouseTaskCreate(TaskFields):
     """Exactly one of ``assignment`` and ``auction``: given to a person, or published."""
 
     title: str = Field(min_length=1, max_length=255)
+    creation_token: UUID | None = None
+    deadline_time: Clock | None = None
+    deliverable: Literal["file", "link", "checklist"] | None = None
+    repeat: Recurrence | None = None
+    estimated_points: int | None = Field(default=None, ge=1, le=100, strict=True)
+    execution_mode: Literal["solo", "team", "either"] | None = None
+    crew: Crew | None = None
     assignment: Assignment | None = None
     auction: AuctionTerms | None = None
     checklist: list[str] = Field(default_factory=list, max_length=100)
@@ -465,6 +531,8 @@ class HouseTaskUpdate(TaskFields):
     """Send only what changes."""
 
     title: str | None = Field(default=None, min_length=1, max_length=255)
+    deadline_time: Clock | None = None
+    seen_at: AwareDatetime | None = None
     # Why the deadline or the metrics of work somebody holds change.
     reason: str | None = Field(default=None, max_length=1000)
 
@@ -497,6 +565,7 @@ class MoveTask(Strict):
 
 
 class BlockTask(Strict):
+    waiting_on: Target | None = None
     reason: str = Field(min_length=1, max_length=1000)
 
 
@@ -521,6 +590,8 @@ class ChecklistChange(Strict):
 
 
 class CommentAdd(Strict):
+    reply_to: UUID | None = None
+    mention: Target | None = None
     body: str = Field(min_length=1, max_length=4000)
     # A manager's note while nobody has the work: show it to whoever gets the work next.
     for_worker: bool = False
@@ -600,6 +671,7 @@ class AcceptWork(Strict):
     # The turn on the reader's screen: a repeated press never accepts the next step as well.
     step_id: UUID
     # Read only on the last step.
+    quality_stars: int | None = Field(default=None, ge=1, le=5, strict=True)
     bonus_percent: int = Field(default=0, ge=0, le=100)
     bonus_reason: str | None = Field(default=None, max_length=1000)
     creative: bool = False
@@ -640,4 +712,63 @@ class NoticesSeen(Strict):
     def one_target(self):
         if sum((self.notice_id is not None, self.task_id is not None, self.all)) != 1:
             raise ValueError("Say which notices were read.")
+        return self
+
+
+class WorkQuestion(Strict):
+    request_id: UUID
+    text: str = Field(min_length=2, max_length=500)
+
+
+class WorkIntent(Strict):
+    view: Literal["today", "blocked", "late", "capacity", "decide", "review", "week", "unknown"]
+
+
+class TaskDictation(Strict):
+    batch: bool = False
+    request_id: UUID
+    text: str = Field(min_length=5, max_length=2000)
+
+
+class SuggestedRole(Strict):
+    name: str = Field(min_length=1, max_length=120)
+    job: str = Field(max_length=500)
+    percent: int | None = Field(default=None, strict=True, ge=1, le=99)
+
+
+class TaskSuggestion(Strict):
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(max_length=1000)
+    checklist: list[Annotated[str, Field(min_length=1, max_length=180)]] = Field(max_length=12)
+    deadline: date | None = None
+    points: int = Field(ge=1, le=100, strict=True)
+    reason: str = Field(min_length=1, max_length=300)
+    method: Literal["direct", "auction", "unspecified"]
+    execution: Literal["solo", "team", "either", "unspecified"]
+    audience: str = Field(default="", max_length=180)
+    reviewer: str = Field(default="", max_length=120)
+    lead: str = Field(default="", max_length=120)
+    lead_job: str = Field(default="", max_length=500)
+    participants: list[SuggestedRole] = Field(default_factory=list, max_length=20)
+    clarify: str = Field(default="", max_length=360)
+
+
+class TaskBatchSuggestion(Strict):
+    drafts: list[TaskSuggestion] = Field(min_length=1, max_length=5)
+
+
+class TaskBatchCreate(Strict):
+    tasks: list[HouseTaskCreate] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def reviewed(self):
+        tokens = {task.creation_token for task in self.tasks}
+        if None in tokens or len(tokens) != len(self.tasks):
+            raise ValueError("Each task needs a different creation token.")
+        for task in self.tasks:
+            if (not task.execution_mode or not task.estimated_points or task.house_settings
+                    or task.task_settings or task.depends_on or task.new_routine or task.next_version):
+                raise ValueError("Use the individual form for routines, dependencies and rule changes.")
+            if task.auction and (not task.auction.audience or task.auction.parts or task.auction.bulk):
+                raise ValueError("Confirm an audience for every simple auction.")
         return self
