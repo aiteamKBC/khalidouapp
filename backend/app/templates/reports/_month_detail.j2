@@ -1,0 +1,74 @@
+{% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}{% macro n(text) %}<bdi dir="ltr">{{ text }}</bdi>{% endmacro %}
+{% if team_reading %}
+<section class="part">
+  <h2 class="part-title">{{ labels.team_reading }}</h2>
+  <p class="scale-note">{{ labels.team_reading_note }}</p>
+  <table class="mt txt">
+    <thead><tr><th>{{ labels.team }}</th><th>{{ labels.team_best }}</th><th>{{ labels.team_worst }}</th><th>{{ labels.team_gap }}</th></tr></thead>
+    <tbody>{% for row in team_reading %}<tr><td class="m">{{ t(row.name) }}</td><td>{{ t(row.best) }}</td><td>{{ t(row.worst) }}</td><td>{% if row.gap %}{{ t(row.gap) }}{% else %}–{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% for text in team_texts %}<h3 class="sub">{{ t(text.name) }}</h3><p class="lead">{{ t(text.result.summary) }}{% if text.stale %} <small>{{ labels.ai_stale }}</small>{% endif %}</p>{% if loop.last %}<p class="scale-note">{{ labels.ai_note }}</p>{% endif %}{% endfor %}
+</section>
+{% endif %}
+
+<section class="part">
+  <h2 class="part-title">{{ labels.figures }}</h2>
+  <p class="scale-note">{{ labels.figures_note }}</p>
+  {% for test in figures %}
+  <table class="mt one">
+    <colgroup><col style="width: 62mm">{% for _ in range(7 if named else 5) %}<col>{% endfor %}</colgroup>
+    <thead><tr><th class="l"><h3 class="test">{{ t(test.title) }}<small>{{ test.group }}</small></h3></th><th>{{ labels.answers }}</th><th>{{ labels.average }}</th><th>{{ labels.median }}</th>{% if named %}<th>{{ labels.lowest }}</th><th>{{ labels.highest }}</th>{% endif %}<th>{{ labels.low_n }}</th><th>{{ labels.high_n }}</th></tr></thead>
+    <tbody>{% for row in test.rows %}
+    <tr><td class="l">{{ t(row.name) }}</td><td class="mut">{{ n(row.count) }}</td>{% if row.hidden %}{% for _ in range(4) %}<td><span class="few">{{ labels.hidden_mark }}</span></td>{% endfor %}{% else %}<td class="m">{{ n(row.mean) }}</td><td>{{ n(row.median) }}</td>{% if named %}<td>{{ n(row.lowest) }}</td><td>{{ n(row.highest) }}</td>{% endif %}<td>{{ n(row.low) }}</td><td>{{ n(row.high) }}</td>{% endif %}</tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="empty">{{ labels.no_results }}</p>{% endfor %}
+</section>
+
+{% if questions %}
+<section class="part">
+  <h2 class="part-title">{{ labels.questions }}</h2>
+  <p class="scale-note">{{ labels.questions_note }}</p>
+  {% for test in questions %}
+  <table class="mt one">
+    <colgroup><col><col style="width: 42mm"><col style="width: 17mm"><col style="width: 17mm"></colgroup>
+    <thead><tr><th class="l"><h3 class="test">{{ t(test.title) }}</h3></th><th class="l">{{ labels.topic }}</th><th>{{ labels.average }}</th><th>{{ labels.answers }}</th></tr></thead>
+    {% for key, rows in test.parts %}
+    <tbody class="{{ 'keep' if rows | length < 7 }}">
+    <tr class="g"><td colspan="4">{{ labels[key] }}</td></tr>
+    {% for row in rows %}<tr><td class="l">{{ t(row.text) }}{{ ' ↺' if row.turned }}</td><td class="l mut">{{ t(row.topic) }}</td><td class="m">{{ n(row.mean) }}</td><td class="mut">{{ n(row.count) }}</td></tr>{% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="part">
+  <h2 class="part-title">{{ labels.related }}</h2>
+  {% if related %}
+  <p class="scale-note">{{ related_note }}</p>
+  <table class="mt txt">
+    <colgroup><col><col><col style="width: 20mm"><col style="width: 17mm"><col style="width: 17mm"></colgroup>
+    <thead><tr><th colspan="2">{{ labels.topic }}</th><th></th><th class="num">{{ labels.strength }}</th><th class="num">{{ labels.people_n }}</th></tr></thead>
+    <tbody>{% for row in related %}<tr><td>{{ t(row.one) }}</td><td>{{ t(row.other) }}</td><td>{{ row.way }}</td><td class="num m">{{ n(row.value) }}</td><td class="num mut">{{ n(row.people) }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="empty">{{ labels.no_related }}</p>{% endif %}
+</section>
+
+<section class="part">
+  <h2 class="part-title">{{ labels.quality }}</h2>
+  <ul class="plain">{% for text in trust %}<li>{{ text }}</li>{% endfor %}</ul>
+  {% if clean %}
+  <h3 class="sub">{{ labels.q_clean }}</h3><p class="scale-note">{{ labels.q_clean_note }}</p>
+  <table class="mt"><colgroup><col><col style="width: 28mm"><col style="width: 28mm"></colgroup>
+    <thead><tr><th class="l">{{ labels.topic }}</th><th>{{ labels.q_with }}</th><th>{{ labels.q_without }}</th></tr></thead>
+    <tbody>{% for row in clean %}<tr><td class="l">{{ t(row.topic) }}</td><td>{{ n(row.all) }}</td><td class="m">{{ n(row.clean) }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <h3 class="sub">{{ labels.method }}</h3><p class="scale-note">{{ method_note }}</p>
+  <table class="mt txt"><colgroup><col><col><col style="width: 17mm"></colgroup>
+    <thead><tr><th>{{ labels.test }}</th><th>{{ labels.direction }}</th><th class="num">{{ labels.line }}</th></tr></thead>
+    <tbody>{% for row in method %}<tr><td>{{ t(row.title) }}</td><td>{{ row.text }}</td><td class="num">{{ n(row.line) if row.line else '–' }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>

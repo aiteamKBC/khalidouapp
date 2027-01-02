@@ -6,6 +6,7 @@ import { Button } from "@/components/admin/button";
 import { Card } from "@/components/admin/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import { ReportSettingsFields, editedReport, readReport } from "./ReportSettingsFields";
 import { adminAreaProps } from "../../../i18n/admin";
 import {
   familyBody,
@@ -32,8 +33,14 @@ export function FamilyCard({
   const save = useSaveFamily(instrumentId);
   const [choice, setChoice] = useState(() => familyChoice(settings));
   const [aiExcluded, setAiExcluded] = useState(settings.ai_excluded);
+  const [report, setReport] = useState(() => editedReport(settings.report));
   const locked = settings.ai_excluded_locked;
-  const changed = choice !== familyChoice(settings) || aiExcluded !== settings.ai_excluded;
+  const reportChanged =
+    settings.report !== undefined &&
+    JSON.stringify(report) !== JSON.stringify(editedReport(settings.report));
+  const typedReport = readReport(report);
+  const changed =
+    reportChanged || choice !== familyChoice(settings) || aiExcluded !== settings.ai_excluded;
   return (
     <Card className="mt-3 p-5" {...adminAreaProps(language)}>
       <h2 className="text-sm font-semibold">{f.title}</h2>
@@ -72,15 +79,33 @@ export function FamilyCard({
           </span>
         </span>
       </label>
+      {settings.report && choice !== "none" ? (
+        <ReportSettingsFields
+          t={t}
+          saved={settings.report}
+          value={report}
+          onChange={setReport}
+          invalid={typedReport === null}
+        />
+      ) : null}
       <div className="mt-4">
         <Button
-          disabled={!changed || save.isPending}
+          disabled={!changed || (reportChanged && typedReport === null) || save.isPending}
           loading={save.isPending}
           onClick={() =>
-            save.mutate(familyBody(choice, aiExcluded || locked, revision), {
-              onSuccess: () => toast.success(f.saved),
-              onError: (error) => toast.error(failureText(t, error, f.failed)),
-            })
+            save.mutate(
+              familyBody(
+                choice,
+                aiExcluded || locked,
+                revision,
+                // An untouched default stays a default, so it still follows the family.
+                reportChanged ? (typedReport ?? undefined) : undefined,
+              ),
+              {
+                onSuccess: () => toast.success(f.saved),
+                onError: (error) => toast.error(failureText(t, error, f.failed)),
+              },
+            )
           }
         >
           {f.save}

@@ -38,9 +38,36 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
 .move .d { flex: 0 0 11mm; font-weight: 700; color: var(--ink); }
 .move p { margin: 0; }
 .move .meta { font-size: 7.5pt; color: var(--muted); }
+table.mt.txt td { text-align: {{ start }}; vertical-align: top; padding: 1.3mm 2mm 1.3mm 0; }
+table.mt.txt th { text-align: {{ start }}; }
+table.mt.txt td.num, table.mt.txt th.num { text-align: {{ end }}; }
+.mr h3.sub { font-size: 9.5pt; margin: 3mm 0 1mm; color: var(--ink); break-after: avoid; page-break-after: avoid; }
+.mr .point .t small { font-weight: 400; color: var(--muted); font-size: 8pt; margin-{{ start }}: 1.5mm; }
+.mr .few { font-weight: 400; font-size: 7.5pt; color: var(--muted); }
+.mr ul.plain { list-style: disc; margin: 0 0 3mm; padding-{{ start }}: 5mm; font-size: 9pt; }
+.mr ul.plain li { margin-bottom: 1mm; break-inside: avoid; }
+.mr .lead { font-size: 9.5pt; margin: 0 0 2mm; }
+.mr .sig { display: inline-block; margin-{{ end }}: 3mm; }
+.mr .sig.s { font-weight: 700; color: var(--ink); }
+.mr .names-start { break-before: page; page-break-before: always; }
 </style>
 {% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}
 {% macro n(text) %}<bdi dir="ltr">{{ text }}</bdi>{% endmacro %}
+{% macro team_table(tables) %}{% for table in tables %}
+  {% if table.caption %}<p class="scale-note">{{ table.caption }}</p>{% endif %}
+  <table class="mt">
+    <colgroup><col style="width: 48mm"><col style="width: 17mm">{% for team in table.teams %}<col>{% endfor %}</colgroup>
+    <thead><tr><th class="l">{{ labels.topic }}</th><th>{{ labels.company }}</th>{% for team in table.teams %}<th>{{ t(team) }}</th>{% endfor %}</tr></thead>
+    {% for group in table.groups %}
+    <tbody class="keep">
+    <tr class="g"><td colspan="{{ table.teams | length + 2 }}">{{ t(group.title) }}</td></tr>
+    {% for row in group.rows %}
+    <tr><td class="l">{{ t(row.name) }}</td><td class="mut">{{ n(row.company) }}</td>{% for cell in row.cells %}<td>{% if cell and cell.hidden %}<span class="few">{{ labels.hidden_mark }}</span>{% elif cell %}{{ n(cell.mean ~ ('*' if cell.small else '')) }}{% else %}–{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+{% endfor %}{% endmacro %}
 <main class="mr">
 <article class="cover" data-head="{{ title }}">
   <header class="band">
@@ -49,7 +76,7 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
       <p class="org"><b>Kent Business College</b>Khaliduo</p>
     </div>
     <div class="doc">
-      <h1>{{ labels.title }}</h1>
+      <h1>{{ heading }}</h1>
       <span class="conf">{{ labels.confidential }}</span>
     </div>
   </header>
@@ -80,8 +107,11 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
       <span class="val">{{ labels.count_of.format(n=row.submitted, total=row.assigned) }}</span>
     </div>
     {% endfor %}
+    {% include "_month_people_counts.j2" %}
   </section>
 </article>
+
+{% include "_month_summary.j2" %}
 
 <section class="part">
   <h2 class="part-title">{{ labels.company_results }}</h2>
@@ -98,7 +128,7 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
     <tr>
       <td class="l">{{ t(row.name) }}</td>
       <td><span class="track">{% if row.width %}<span class="fill" style="width: {{ row.width }}%"></span>{% endif %}{% if row.previous is not none %}<span class="was" style="{{ start }}: {{ row.previous }}%"></span>{% endif %}</span></td>
-      <td class="m">{{ n(row.mean) }}{{ '*' if row.small }}</td>
+      <td class="m">{% if row.hidden %}<span class="few">{{ labels.hidden_mark }}</span>{% else %}{{ n(row.mean) }}{{ '*' if row.small }}{% endif %}</td>
       {% if before %}<td>{{ n(row.change) if row.change else '–' }}</td>
       <td>{% if row.same %}{{ n(row.same) }} <small>({{ n(row.same_count) }})</small>{% else %}–{% endif %}</td>{% endif %}
       <td class="mut">{{ n(row.count) }}</td>
@@ -113,24 +143,10 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
 
 <section class="part">
   <h2 class="part-title">{{ labels.team_results }}</h2>
-  <p class="scale-note">{{ labels.team_note }}{% if any_small %} {{ small_note }}{% endif %}</p>
-  {% for table in team_tables %}
-  {% if table.caption %}<p class="scale-note">{{ table.caption }}</p>{% endif %}
-  <table class="mt">
-    <colgroup><col style="width: 48mm"><col style="width: 17mm">{% for team in table.teams %}<col>{% endfor %}</colgroup>
-    <thead><tr><th class="l">{{ labels.topic }}</th><th>{{ labels.company }}</th>{% for team in table.teams %}<th>{{ t(team) }}</th>{% endfor %}</tr></thead>
-    {% for group in table.groups %}
-    <tbody class="keep">
-    <tr class="g"><td colspan="{{ table.teams | length + 2 }}">{{ t(group.title) }}</td></tr>
-    {% for row in group.rows %}
-    <tr><td class="l">{{ t(row.name) }}</td><td class="mut">{{ n(row.company) }}</td>{% for cell in row.cells %}<td>{% if cell %}{{ n(cell.mean ~ ('*' if cell.small else '')) }}{% else %}–{% endif %}</td>{% endfor %}</tr>
-    {% endfor %}
-    </tbody>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p class="empty">{{ labels.no_teams }}</p>
-  {% endfor %}
+  <p class="scale-note">{{ labels.team_note }}{% if any_small %} {{ small_note }}{% endif %}{% if any_hidden %} {{ labels.hidden_note }}{% endif %}</p>
+  {{ team_table(team_tables) }}
+  {% if not team_tables %}<p class="empty">{{ labels.no_teams }}</p>{% endif %}
+  {% if person_tables %}<h3 class="sub">{{ labels.person_teams }}</h3>{{ team_table(person_tables) }}{% endif %}
 </section>
 
 <section class="part">
@@ -168,5 +184,8 @@ table.mt tr.g + tr { break-before: avoid; page-break-before: avoid; }
   <p class="empty">{{ labels.no_actions }}</p>
   {% endfor %}
 </section>
+
+{% include "_month_detail.j2" %}
+{% if named %}{% include "_month_names.j2" %}{% endif %}
 </main>
 {% endblock %}

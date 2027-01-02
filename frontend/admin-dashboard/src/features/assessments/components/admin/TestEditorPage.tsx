@@ -402,6 +402,7 @@ function Editor({
                 family_group: detail.family_group ?? null,
                 ai_excluded: detail.ai_excluded ?? false,
                 ai_excluded_locked: detail.ai_excluded_locked ?? false,
+                report: detail.report,
               }}
             />
           ) : null}

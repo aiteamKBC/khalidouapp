@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ApiError
-from app.domain.assessments import families
-from app.models.hci_content import HciInstrument
+from app.domain.assessments import families, report_figures
+from app.models.hci_content import HciContentVersion, HciInstrument
 from app.schemas.questionnaires import TestFamily
 from app.services.assessment_access import AssessmentAccess
 from app.services.audit import record_audit_log
@@ -44,7 +44,25 @@ def family_data(db: Session, instrument: HciInstrument) -> dict:
         "family_group": instrument.family_group,
         "ai_excluded": bool(instrument.ai_excluded),
         "ai_excluded_locked": ai_lock(db, instrument),
+        "report": {
+            **report_figures.report_settings(instrument.report_settings, instrument.family_group),
+            "topic_names": topic_names(db, instrument),
+        },
     }
+
+
+def topic_names(db: Session, instrument: HciInstrument) -> list[str]:
+    """The topics of the newest version, in the test's own order."""
+    items = db.scalar(
+        select(HciContentVersion.items)
+        .where(
+            HciContentVersion.company_id == instrument.company_id,
+            HciContentVersion.instrument_id == instrument.id,
+        )
+        .order_by(HciContentVersion.sequence.desc())
+        .limit(1)
+    )
+    return list(dict.fromkeys(item["section"] for item in items or [] if item.get("section")))
 
 
 def update(db: Session, access: AssessmentAccess, instrument_id: UUID, payload: TestFamily) -> dict:
@@ -66,6 +84,8 @@ def update(db: Session, access: AssessmentAccess, instrument_id: UUID, payload: 
     instrument.family_group = payload.family_group
     if payload.ai_excluded is not None:
         instrument.ai_excluded = payload.ai_excluded
+    if payload.report is not None:
+        instrument.report_settings = payload.report.model_dump()
     instrument.revision += 1
     result = family_data(db, instrument)
     record_audit_log(
@@ -75,7 +95,7 @@ def update(db: Session, access: AssessmentAccess, instrument_id: UUID, payload: 
         "hci_instrument",
         entity_id=instrument.id,
         entity_name=instrument.code,
-        details={key: result[key] for key in ("family", "family_group", "ai_excluded")},
+        details={key: result[key] for key in ("family", "family_group", "ai_excluded", "report")},
     )
     commit(db)
     return {**result, "revision": instrument.revision}

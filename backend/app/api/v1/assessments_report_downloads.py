@@ -134,3 +134,17 @@ def month_report_download(
         db, access, assessment_company_insights.parse_period(period), language
     )
     return _file(content, name, "pdf")
+
+
+@router.get("/assessments/company-insights/report-with-names.pdf")
+def month_names_report_download(
+    db: Database,
+    access: Access,
+    period: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    language: Literal["en", "ar"] = Query("en"),
+):
+    """The same month with the people: HR and General Admin only, logged on its own."""
+    content, name = assessment_month_report.download(
+        db, access, assessment_company_insights.parse_period(period), language, named=True
+    )
+    return _file(content, name, "pdf")

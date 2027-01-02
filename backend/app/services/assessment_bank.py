@@ -836,6 +836,7 @@ def new_instrument(
         instrument.family = copied_from.family
         instrument.family_group = copied_from.family_group
         instrument.ai_excluded = instrument.ai_excluded or bool(copied_from.ai_excluded)
+        instrument.report_settings = copied_from.report_settings
         instrument.copied_from_instrument_id = copied_from.id
         instrument.subject_id = copied_from.subject_id
         instrument.level = copied_from.level

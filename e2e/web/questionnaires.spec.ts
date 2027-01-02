@@ -270,7 +270,7 @@ test("phase 6: the month report is one PDF without any person", async ({ page })
   await page.goto("/assessments/insights");
   const waiting = page.waitForEvent("download", { timeout: 60_000 });
   await page.getByRole("button", { name: "Download month report (PDF)" }).click();
-  await page.getByRole("menuitem", { name: "In English" }).click();
+  await page.getByRole("menuitem", { name: "In English", exact: true }).click();
   const file = path.join(RUNTIME_DIR, "month-report.pdf");
   await (await waiting).saveAs(file);
   expect(fs.readFileSync(file).subarray(0, 5).toString()).toBe("%PDF-");

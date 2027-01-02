@@ -98,6 +98,9 @@ class HciInstrument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     family_group: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # Never sent to the AI or commented on (well-being, turnover intention).
     ai_excluded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # {direction, line, topics}: what a high score means in the monthly report
+    # (app.domain.assessments.report_figures). NULL = the defaults of its family.
+    report_settings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class HciContentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -187,7 +187,9 @@ Side = {key, name, people, profiled, too_small,
 ## 6. Monthly report (HR)
 
 `GET /assessments/company-insights/report.pdf?period=&language=en|ar` -> PDF
-`khaliduo-questionnaires-YYYY-MM.pdf`. Same figures as section 3; no individual named.
+`khaliduo-questionnaires-YYYY-MM.pdf`. Every questionnaire of the month; no individual named.
+`GET /assessments/company-insights/report-with-names.pdf` -> the same month with the people,
+`...-with-names.pdf`. See "Detailed report (phase 8)".
 
 ## 7. AI features (HR)
 
@@ -258,3 +260,28 @@ New web files live in `features/assessments/components/questionnaires/`; transla
 - **Pause.** `QUESTIONNAIRE_MONTHS_ENABLED=false` pauses the worker's snapshots, backfill and freezing only.
 - **Migrations** set `lock_timeout = 5s`; all four run in one transaction, so a blocked upgrade changes nothing.
 - **After 023**: main is merged here, and `20261230_000110` follows `20270113_000111`.
+
+## Detailed report (phase 8, January 2027)
+
+Services `assessment_report_detail` (figures), `assessment_report_detail_view` (what is printed),
+rules `domain/assessments/report_figures.py`. Migration `20261230_000114`.
+
+- **Any set of questionnaires.** A test is in the report when HR gave it a family. No rule looks at a
+  code. The number of tests, topics, questions, teams and the scale are read from the data.
+- **`hci_instruments.report_settings`** `{direction: higher|lower|neutral, line: 2-9, topics: {name: direction}}`.
+  `PATCH .../family` takes it as `report` (left out = unchanged). The test detail and the answer carry
+  `report: {direction, line, topics, chosen, topic_names}`; `chosen: false` = the default (profile tests
+  neutral, others higher, line 5.5), which the report also says. A copy of a test keeps the settings.
+- **Signals.** The score on a 1 to 10 footing where 10 is good, at or under the line = concern, 2 points
+  further = strong. Neutral topics never give one. Priority counts tests, not topics: first = 2 strong, or
+  1 strong with 3 tests; second = 1 strong or 2 tests; light = 1 test.
+- **Report without names.** A team's figure on fewer than 3 answers is not printed. When the hidden answers
+  are together fewer than 3, the smallest shown team is hidden too, so nothing can be subtracted. Also left
+  out: lowest and highest score, changes resting on a small group now or before, averages without flagged
+  answers when fewer than 3 are flagged, how far people of each team got.
+- **Report with names** (`require_hr`, audit `assessment_month_names_report_downloaded`): small teams are
+  marked, plus who may need attention, people at the line per topic, answers to check, unfinished.
+- **Well-being** is printed only when the viewer has the well-being grant; otherwise the report says so.
+- **Together/opposite**: Spearman, 10 or more people with both scores, 0.5 or more, 10 pairs at most.
+- **AI.** Printing never calls the model. The newest finished reading in the report's language that compares
+  with the same month is printed and marked when figures changed since. What the AI receives is unchanged.

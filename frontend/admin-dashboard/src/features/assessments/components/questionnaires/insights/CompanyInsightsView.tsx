@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/admin/dropdown-menu";
 import type { InsightsStrings } from "../../../i18n/questionnaires-insights-en";
@@ -146,9 +147,9 @@ function Filters({
 
 function ReportButton({ t, period }: { t: InsightsStrings; period: string }) {
   const report = useMonthReport();
-  const start = (language: Lang) =>
+  const start = (language: Lang, named = false) =>
     report.mutate(
-      { period, language },
+      { period, language, named },
       {
         onSuccess: (name) => toast.success(t.report.done(name)),
         onError: () => toast.error(t.report.failed),
@@ -167,6 +168,14 @@ function ReportButton({ t, period }: { t: InsightsStrings; period: string }) {
         <DropdownMenuLabel className="text-xs font-normal">{t.report.note}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => start("en")}>{t.report.english}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => start("ar")}>{t.report.arabic}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-normal">{t.report.namedNote}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => start("en", true)}>
+          {t.report.namedEnglish}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => start("ar", true)}>
+          {t.report.namedArabic}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

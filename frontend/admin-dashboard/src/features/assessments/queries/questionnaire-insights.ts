@@ -91,8 +91,8 @@ export function useRequestMonthReading() {
 
 export function useMonthReport() {
   return useMutation({
-    mutationFn: (input: { period: Period; language: Lang }) =>
-      api.downloadMonthReport(input.period, input.language),
+    mutationFn: (input: { period: Period; language: Lang; named: boolean }) =>
+      api.downloadMonthReport(input.period, input.language, input.named),
   });
 }
 

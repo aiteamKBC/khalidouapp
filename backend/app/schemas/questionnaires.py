@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import Field, StrictBool, StringConstraints, field_validator, model_validator
 
+from app.domain.assessments.report_figures import LINE_MAX, LINE_MIN
 from app.schemas.assessments import Revisioned
 from app.schemas.hci_foundation import HciInput
 
@@ -94,9 +95,23 @@ class CareSettings(HciInput):
     care_protocol: CareText = ""
 
 
+Direction = Literal["higher", "lower", "neutral"]
+
+
+class TestReportSettings(HciInput):
+    __test__ = False  # not a pytest class
+
+    direction: Direction
+    line: float = Field(ge=LINE_MIN, le=LINE_MAX, allow_inf_nan=False)
+    topics: dict[Annotated[str, Field(min_length=1, max_length=160)], Direction] = Field(
+        default_factory=dict, max_length=60
+    )
+
+
 class TestFamily(Revisioned):
     __test__ = False  # not a pytest class
 
     family: Literal["company", "person"] | None = None
     family_group: Literal["profile", "checkin"] | None = None
     ai_excluded: StrictBool | None = None
+    report: TestReportSettings | None = None

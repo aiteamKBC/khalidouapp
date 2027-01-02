@@ -53,10 +53,12 @@ def test_report_shows_the_months_figures_and_names_nobody(world, printed):
     assert "Fixture team 3 of 3" in text and "Solo 1 of 1" in text
     # Company: Pay 6.5, -0.5; Ana +2, Ben 0, Dia -5 among the same three people: -1.0.
     assert "Pay 6.5 \u22120.5 \u22121.0 ( 3 ) 4" in text
-    # Teams: company, Fixture team, Solo (one answer, marked).
-    assert "Pay 6.5 7.0 5.0*" in text and "Fewer than 3 answers" in text
-    assert "+1.0 Job satisfaction: Pay Fixture team" in text
-    assert "\u22125.0 Job satisfaction: Pay Solo , now 5.0, 1 answer" in text
+    # Solo is one person. With Fixture team shown, 4 x 6.5 - 3 x 7.0 would be that
+    # person's 5.0, so neither team is printed, also not among the changes.
+    assert "Pay 6.5 few few" in text and "could point to one person" in text
+    assert "+1.0 Job satisfaction: Pay" not in text and "\u22125.0" not in text
+    # Sorted 5, 6, 6, 9: median 6.0; one at 5 or under, one at 8 or over. No ends.
+    assert "Pay 4 6.5 6.0 1 1" in text and "Lowest" not in text
     assert "Review the pay bands Open" in text
     for name in ("Zzperson", "Zzowner", "Zzsecret", "@example"):
         assert name not in printed[0]
@@ -106,4 +108,4 @@ def test_a_real_pdf_is_made(world):
     for language in ("en", "ar"):
         response = world.h.api("GET", f"{URL}?language={language}")
         assert response.status_code == 200 and response.content.startswith(b"%PDF-")
-        assert 1 <= len(_pdf_pages(response.content)) <= 3
+        assert 1 <= len(_pdf_pages(response.content)) <= 6

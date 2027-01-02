@@ -9,6 +9,8 @@ import { schedulesEn } from "./i18n/questionnaires-schedules-en.ts";
 import { settingsAr } from "./i18n/questionnaires-settings-ar.ts";
 import { settingsEn } from "./i18n/questionnaires-settings-en.ts";
 import {
+  attentionLine,
+  differingTopics,
   familyBody,
   familyChoice,
   newestFirst,
@@ -35,6 +37,23 @@ test("family: one choice on screen for the two stored values", () => {
       expected_revision: 4,
     });
   }
+});
+
+test("report settings: sent only when edited, and only topics that differ", () => {
+  assert.equal("report" in familyBody("company", false, 1), false);
+  const report = { direction: "lower", line: 6, topics: {} } as const;
+  assert.deepEqual(familyBody("company", false, 1, report).report, report);
+  assert.deepEqual(differingTopics("lower", { Calm: "higher", Leaving: "lower" }), {
+    Calm: "higher",
+  });
+});
+
+test("the attention line: 2 to 9 with one decimal at most", () => {
+  assert.equal(attentionLine(" 5.5 "), 5.5);
+  assert.equal(attentionLine("2"), 2);
+  assert.equal(attentionLine("9.0"), 9);
+  for (const bad of ["", "1.9", "9.1", "10", "5.55", "-3", "5,5"])
+    assert.equal(attentionLine(bad), null);
 });
 
 test("seconds per question: whole, 0 to 60", () => {

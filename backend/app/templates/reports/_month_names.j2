@@ -1,0 +1,45 @@
+{% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}{% macro n(text) %}<bdi dir="ltr">{{ text }}</bdi>{% endmacro %}
+{% macro person(row) %}<p class="t">{{ t(row.name) }}{% if row.about %} <small>{{ t(row.about) }}</small>{% endif %}</p>{% endmacro %}
+<section class="part names-start">
+  <h2 class="part-title">{{ labels.attention }}</h2>
+  <p class="scale-note">{{ labels.attention_note }}</p>
+  {% for level in named.attention %}
+  <h3 class="sub">{{ level.heading }} ({{ n(level.rows | length) }})</h3>
+  {% for row in level.rows %}
+  <div class="point">{{ person(row) }}
+    <p>{% for one in row.signals %}<span class="sig{{ ' s' if one.strong }}">{{ t(one.text) }}{% if one.strong %} ({{ labels.strong }}){% endif %}</span> {% endfor %}{{ row.more }}</p>
+    {% if row.check_first %}<p class="meta">{{ labels.check_first }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% else %}<p class="empty">{{ labels.no_attention }}</p>{% endfor %}
+</section>
+
+{% if named.by_test %}
+<section class="part">
+  <h2 class="part-title">{{ labels.by_test }}</h2>
+  <table class="mt txt"><colgroup><col style="width: 58mm"><col style="width: 15mm"><col></colgroup>
+    <thead><tr><th>{{ labels.topic }}</th><th class="num">{{ labels.people_n }}</th><th></th></tr></thead>
+    <tbody>{% for row in named.by_test %}<tr><td>{{ t(row.topic) }}</td><td class="num">{{ n(row.total) }}</td><td>{% for one in row.names %}<span class="sig">{{ t(one.name) }} {{ n(one.score) }}</span> {% endfor %}{{ row.more }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="part">
+  <h2 class="part-title">{{ labels.checking }}</h2>
+  {% for row in named.flagged %}
+  <div class="point">{{ person(row) }}<p class="meta">{% for one in row.tests %}{{ t(one.title) }}: {{ one.why }}{{ '. ' if not loop.last }}{% endfor %}</p></div>
+  {% else %}<p class="empty">{{ labels.no_checking }}</p>{% endfor %}
+</section>
+
+<section class="part">
+  <h2 class="part-title">{{ labels.unfinished }}</h2>
+  {% for heading, rows in named.lists %}
+  <h3 class="sub">{{ heading }} ({{ n(rows | length) }})</h3>
+  {% if loop.last or loop.index == 3 %}
+  <p class="lead">{% for row in rows %}{{ t(row.name) }}{{ labels.sep if not loop.last }}{% else %}{{ labels.nobody }}{% endfor %}</p>
+  {% else %}
+  {% for row in rows %}<div class="point">{{ person(row) }}<p class="meta">{{ row.count }}{% if row.left %}. {{ row.left }}{% endif %}{% if row.opened %}. {{ row.opened }}{% endif %}</p></div>
+  {% else %}<p class="empty">{{ labels.nobody }}</p>{% endfor %}
+  {% endif %}
+  {% endfor %}
+</section>

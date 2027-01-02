@@ -32,10 +32,14 @@ export const insightsEn = {
   answers,
 
   report: {
-    note: "Every report uses all answers and compares with the month before that has data.",
+    note: "Every questionnaire of the month, without names. Figures on very few answers are left out.",
     button: "Download month report (PDF)",
     english: "In English",
     arabic: "In Arabic",
+    namedNote:
+      "With names: who may need attention, whose answers need checking and who has not finished. For HR and General Admin only. Each download is logged.",
+    namedEnglish: "With names, in English",
+    namedArabic: "With names, in Arabic",
     done: (name: string) => `Downloaded ${name}`,
     failed: "The report was not downloaded. Try again.",
   },

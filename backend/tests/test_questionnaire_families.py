@@ -42,6 +42,13 @@ def test_hr_sets_the_family_and_leaders_cannot(h):
         "family_group": "profile",
         "ai_excluded": False,
         "ai_excluded_locked": False,
+        "report": {
+            "direction": "neutral",  # a profile is neither good nor bad until HR says so
+            "line": 5.5,
+            "topics": {},
+            "chosen": False,
+            "topic_names": ["Topic"],
+        },
         "revision": detail["revision"] + 1,
     }
     rows = data(h.api("GET", "/assessments/bank"))

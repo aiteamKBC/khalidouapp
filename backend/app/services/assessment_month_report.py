@@ -1,12 +1,15 @@
-"""Spec 024 phase 6: the monthly questionnaire report as one PDF (HR only).
+"""Spec 024 phases 6 and 8: the monthly questionnaire report as a PDF (HR only).
 
-Built from the same figures as the company insights page
-(``assessment_company_insights.build`` and ``actions``) with the print stack of
-the other assessment reports: participation, company results, team results,
-changes and actions.
+Built from the figures of the company insights page
+(``assessment_company_insights.build`` and ``actions``) and from every other
+questionnaire of the month (``assessment_report_detail``), with the print stack
+of the other assessment reports. Two files:
 
-No individual is named: the figures hold no person, an action's owner and its
-free description stay out, and a team with fewer than 3 answers is marked.
+- the report: nobody is named, an action's owner and its free description stay
+  out, and a figure that could point to one person is taken out (``shareable``);
+- the report with names, for HR and General Admin only: small teams are marked,
+  and it lists who may need attention, whose answers need checking and who has
+  not finished. Each download is written to the audit log on its own.
 """
 
 from __future__ import annotations
@@ -22,9 +25,16 @@ from app.core.exceptions import ApiError
 from app.domain.assessments.period_figures import SMALL_GROUP_BELOW
 from app.models.hci_content import HciContentVersion
 from app.services import assessment_company_insights as insights
+from app.services import (
+    assessment_period_reading,
+    assessment_report_detail,
+    assessment_report_detail_view as detail_view,
+)
 from app.services import assessment_report_render as render
 from app.services.assessment_access import AssessmentAccess
 from app.services.assessment_export_pdf import text_dir
+from app.services.assessment_open import can_view_wellbeing
+from app.services.assessment_report_detail_labels import DETAIL_LABELS
 from app.services.audit import record_audit_log
 from app.services.hci_foundation import commit
 from app.services.report_assets import font_face_css, logo_data_uri
@@ -162,6 +172,8 @@ LABELS = {
         "of": "من",
     },
 }
+for _language, _words in DETAIL_LABELS.items():
+    LABELS[_language].update(_words)
 
 
 def month_text(period: str | None, language: str) -> str:
@@ -174,8 +186,8 @@ def month_text(period: str | None, language: str) -> str:
     return f"{render.MONTHS['ar'][int(month) - 1]} {year}"
 
 
-def file_name(period: str) -> str:
-    return f"khaliduo-questionnaires-{period}.pdf"
+def file_name(period: str, named: bool = False) -> str:
+    return f"khaliduo-questionnaires-{period}{'-with-names' if named else ''}.pdf"
 
 
 def _mean(value) -> str:
@@ -196,8 +208,8 @@ def _place(value, low: float, high: float) -> float:
     return round(100 * max(0.0, min(1.0, (value - low) / (high - low))), 1)
 
 
-def _participation(data: dict, name) -> dict:
-    month = next((row for row in data["participation"] if row["period"] == data["period"]), None)
+def _participation(detail: dict, name) -> dict:
+    """Every questionnaire of the month, also the check-ins and profiles."""
     rows = [
         {
             "name": name(row["team_key"]),
@@ -206,7 +218,8 @@ def _participation(data: dict, name) -> dict:
             "submitted": row["submitted"],
             "width": round(100 * row["submitted"] / row["assigned"], 1) if row["assigned"] else 0,
         }
-        for row in (month or {}).get("rows", [])
+        for row in detail["participation"]["rows"]
+        if row["assigned"] or row["team_key"] == COMPANY
     ]
     whole = next((row for row in rows if row["company"]), None)
     return {"rows": rows, "total": whole}
@@ -235,6 +248,7 @@ def _company_tests(data: dict, topic) -> list[dict]:
                     "same_count": cell["matched_count"],
                     "count": cell["count"],
                     "small": cell["small"],
+                    "hidden": cell.get("hidden", False),
                 }
             )
         if rows:
@@ -275,7 +289,13 @@ def _team_tables(data: dict, topic, name, labels: dict) -> list[dict]:
                         "name": topic(item),
                         "company": _mean(company["mean"]),
                         "cells": [
-                            {"mean": _mean(cell["mean"]), "small": cell["small"]} if cell else None
+                            {
+                                "mean": _mean(cell["mean"]),
+                                "small": cell["small"],
+                                "hidden": cell.get("hidden", False),
+                            }
+                            if cell
+                            else None
                             for cell in cells
                         ],
                     }
@@ -340,14 +360,37 @@ def _actions(rows: list[dict], topics: dict, name, labels: dict, language: str) 
     return shown
 
 
+def _marks(tables: list[dict], tests: list[dict], kind: str) -> bool:
+    cells = [
+        cell for t in tables for g in t["groups"] for row in g["rows"] for cell in row["cells"]
+    ]
+    return any(cell and cell[kind] for cell in [*cells, *(row for t in tests for row in t["rows"])])
+
+
 def report_context(
-    data: dict, actions: list[dict], language: str = "en", arabic: dict | None = None
+    data: dict,
+    detail: dict,
+    actions: list[dict],
+    language: str = "en",
+    arabic: dict | None = None,
+    texts: dict | None = None,
 ) -> dict:
-    """Template values from the insights payload. ``arabic``: {instrument_id: {title, topics}}."""
+    """Template values from the insights answer and the detail of the same month.
+
+    ``arabic``: {instrument_id: {title, topics}}; ``texts``: the AI readings per
+    scope. The people are printed when ``detail["named"]`` is there; without
+    them every figure that could point to one person goes first.
+    """
     language = "ar" if language == "ar" else "en"
     labels = LABELS[language]
     arabic = (arabic or {}) if language == "ar" else {}
-    teams = {team["key"]: team["name"] for team in data["teams"]}
+    named = detail["named"] is not None
+    if not named:
+        data, detail, actions = detail_view.shareable(data, detail, actions)
+    teams = {**detail["teams"], **{team["key"]: team["name"] for team in data["teams"]}}
+    order = sorted(
+        detail["teams"], key=lambda key: (key == NO_TEAM, detail["teams"][key].casefold())
+    )
 
     def name(key: str) -> str:
         if key in (COMPANY, NO_TEAM):
@@ -372,27 +415,34 @@ def report_context(
     }
     before = month_text(data["compare"], language)
     movers = data["movers"]
+    tests = _company_tests(data, topic)
     tables = _team_tables(data, topic, name, labels)
+    personal = detail_view.as_insights(detail, ("checkin", "profile"))
+    personal["tests"] = [
+        {**test, "title": arabic.get(test["instrument_id"], {}).get("title") or test["title"]}
+        for test in personal["tests"]
+    ]
+    personal["teams"] = [{"key": key, "name": teams[key]} for key in order]
+    person_tables = _team_tables(personal, topic, name, labels)
+    title = labels["people_title" if named else "title"]
     return {
+        **detail_view.context(detail, texts or {}, labels, language, arabic, name, order),
+        "heading": title,
         "language": language,
         "dir": "rtl" if language == "ar" else "ltr",
         "labels": labels,
-        "title": f"{labels['title']} - {month_text(data['period'], language)}",
+        "title": f"{title} - {month_text(data['period'], language)}",
         "month": month_text(data["period"], language),
         "before": before,
         "state": labels["final" if data["frozen"] else "open"],
         "as_of": render.day_text(data["as_of"], language),
         "prepared": render.day_text(date.today(), language),
-        "participation": _participation(data, name),
-        "tests": _company_tests(data, topic),
+        "participation": _participation(detail, name),
+        "tests": tests,
         "team_tables": tables,
-        "any_small": any(
-            cell and cell["small"]
-            for table in tables
-            for group in table["groups"]
-            for row in group["rows"]
-            for cell in row["cells"]
-        ),
+        "person_tables": person_tables,
+        "any_small": named and _marks([*tables, *person_tables], tests, "small"),
+        "any_hidden": _marks([*tables, *person_tables], tests, "hidden"),
         "small_note": labels["small_note"].format(n=data["small_group_below"]),
         "small_moves": labels["small_moves"].format(n=data["small_group_below"]),
         "rises": _moves(movers["rises"], topics, name, labels),
@@ -401,17 +451,22 @@ def report_context(
         "tdir": text_dir,
         "logo_uri": logo_data_uri(),
         "font_css": font_face_css(),
-        "footer_line": labels["footer"],
+        "footer_line": labels["people_footer" if named else "footer"],
         "page_label": labels["page"],
         "of_label": labels["of"],
     }
 
 
 def report_html(
-    data: dict, actions: list[dict], language: str = "en", arabic: dict | None = None
+    data: dict,
+    detail: dict,
+    actions: list[dict],
+    language: str = "en",
+    arabic: dict | None = None,
+    texts: dict | None = None,
 ) -> str:
     template = render._env.get_template("month_report.html.j2")
-    return template.render(**report_context(data, actions, language, arabic))
+    return template.render(**report_context(data, detail, actions, language, arabic, texts))
 
 
 def _arabic_texts(db: Session, company_id: UUID, instrument_ids: list[str]) -> dict:
@@ -439,9 +494,12 @@ def _arabic_texts(db: Session, company_id: UUID, instrument_ids: list[str]) -> d
 
 
 def download(
-    db: Session, access: AssessmentAccess, period: date | None, language: str
+    db: Session, access: AssessmentAccess, period: date | None, language: str, named: bool = False
 ) -> tuple[bytes, str]:
-    """(PDF, file name) of one month; 404 when the month has no results."""
+    """(PDF, file name) of one month; 404 when the month has no results.
+
+    ``named`` prints the people too. Well-being follows the viewer's own grant.
+    """
     access.require_hr()
     company = access.admin.company_id
     data = insights.build(db, company, period)
@@ -449,19 +507,29 @@ def download(
         raise ApiError("ASSESSMENT_PERIOD_NOT_FOUND", "There are no results for this month.", 404)
     month = insights.parse_period(data["period"])
     actions = insights.actions(db, company, month)
+    detail = assessment_report_detail.build(
+        db, company, month, wellbeing=can_view_wellbeing(db, access), named=named
+    )
+    texts = assessment_period_reading.report_texts(db, company, data, language)
     arabic = (
-        _arabic_texts(db, company, [test["instrument_id"] for test in data["tests"]])
+        _arabic_texts(
+            db,
+            company,
+            list({test["instrument_id"] for test in [*data["tests"], *detail["tests"]]}),
+        )
         if language == "ar"
         else None
     )
     db.commit()  # Do not hold a database connection while the file is laid out.
-    content = render.render_pdf(report_html(data, actions, language, arabic))
+    content = render.render_pdf(report_html(data, detail, actions, language, arabic, texts))
     record_audit_log(
         db,
         access.admin,
-        "assessment_month_report_downloaded",
+        "assessment_month_names_report_downloaded"
+        if named
+        else "assessment_month_report_downloaded",
         "assessment_period",
         details={"period": data["period"], "language": language, "frozen": data["frozen"]},
     )
     commit(db)
-    return content, file_name(data["period"])
+    return content, file_name(data["period"], named)

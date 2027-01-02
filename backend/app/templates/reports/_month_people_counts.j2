@@ -1,0 +1,11 @@
+{% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}{% macro n(text) %}<bdi dir="ltr">{{ text }}</bdi>{% endmacro %}
+<table class="mt one" style="margin-top: 5mm">
+  <thead><tr><th class="l">{{ labels.people_row }}</th><th>{{ labels.people_done }}</th><th>{{ labels.people_part }}</th><th>{{ labels.people_none }}</th><th>{{ labels.people_never }}</th></tr></thead>
+  <tbody>
+  {# By team only in the report with names: a team of one would say who has not started. #}
+  {% for row in people_rows if named or row.company %}
+  <tr><td class="l">{{ t(row.name) }} <small>({{ n(row.people) }})</small></td><td>{{ n(row.done) }}</td><td>{{ n(row.part) }}</td><td>{{ n(row.none) }}</td><td>{{ n(row.never) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="scale-note">{{ labels.people_note }}</p>

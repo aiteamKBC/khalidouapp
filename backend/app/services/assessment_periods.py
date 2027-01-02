@@ -361,6 +361,12 @@ def _assigned(db: Session, scope: _Scope) -> set[tuple]:
     return {(instrument, employee) for instrument, employee in db.execute(query)}
 
 
+def assigned_people(db: Session, company_id: UUID, period: date) -> set[tuple]:
+    """(test, person) pairs who had a test of a family open in the month; active people only."""
+    bounds = month_bounds(period, company_timezone(db, company_id))
+    return _assigned(db, _Scope(company_id, period, *bounds))
+
+
 def _participation_rows(scope: _Scope):
     query = select(AssessmentPeriodParticipation).where(
         AssessmentPeriodParticipation.company_id == scope.company_id,

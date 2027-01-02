@@ -10,15 +10,29 @@ export type Family = "company" | "person";
 export type FamilyGroup = "profile" | "checkin";
 export type FamilyChoice = "none" | "company" | "profile" | "checkin";
 
+/** What a high score means in the monthly report. */
+export const DIRECTIONS = ["higher", "lower", "neutral"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+export type ReportSettings = {
+  direction: Direction;
+  /** On a 1 to 10 scale where 10 is good: at or under it a result needs attention. */
+  line: number;
+  /** Topics that differ from their test. */
+  topics: Record<string, Direction>;
+};
+export type ReportSettingsView = ReportSettings & { chosen: boolean; topic_names: string[] };
+
 export type FamilySettings = {
   family: Family | null;
   family_group: FamilyGroup | null;
   ai_excluded: boolean;
   /** The server keeps "never sent to the AI" on for this test. */
   ai_excluded_locked: boolean;
+  report?: ReportSettingsView;
 };
 export type FamilyBody = Pick<FamilySettings, "family" | "family_group" | "ai_excluded"> & {
   expected_revision: number;
+  report?: ReportSettings;
 };
 export type FamilySaved = FamilySettings & { revision: number };
 
@@ -36,12 +50,31 @@ export const familyBody = (
   choice: FamilyChoice,
   aiExcluded: boolean,
   revision: number,
+  report?: ReportSettings,
 ): FamilyBody => ({
   family: choice === "none" ? null : choice === "company" ? "company" : "person",
   family_group: choice === "profile" || choice === "checkin" ? choice : null,
   ai_excluded: aiExcluded,
   expected_revision: revision,
+  ...(report ? { report } : {}),
 });
+
+export const LINE_LIMITS = { min: 2, max: 9 } as const;
+
+/** The typed line, or null when it can't be saved. One decimal at most. */
+export function attentionLine(text: string): number | null {
+  const clean = text.trim();
+  if (!/^\d(\.\d)?$/.test(clean)) return null;
+  const value = Number(clean);
+  return value >= LINE_LIMITS.min && value <= LINE_LIMITS.max ? value : null;
+}
+
+/** Only the topics that differ from their test are kept. */
+export const differingTopics = (
+  direction: Direction,
+  topics: Record<string, Direction>,
+): Record<string, Direction> =>
+  Object.fromEntries(Object.entries(topics).filter(([, value]) => value !== direction));
 
 // ---- care, quality, AI features -------------------------------------------------------
 

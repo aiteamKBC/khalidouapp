@@ -44,10 +44,10 @@ export const requestMonthReading = (body: {
   language: Lang;
 }) => apiFetch<Reading<MonthReadingResult>>(`${base}/reading`, jsonBody("POST", body));
 
-export const downloadMonthReport = (period: Period, language: Lang) =>
+export const downloadMonthReport = (period: Period, language: Lang, named = false) =>
   downloadFile(
-    withQuery(`${base}/report.pdf`, { period, language }),
-    `khaliduo-questionnaires-${period}.pdf`,
+    withQuery(`${base}/${named ? "report-with-names" : "report"}.pdf`, { period, language }),
+    `khaliduo-questionnaires-${period}${named ? "-with-names" : ""}.pdf`,
   );
 
 export const getTeamAnalysis = (

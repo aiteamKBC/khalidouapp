@@ -245,6 +245,42 @@ def view(
     return _view(rows, language, payload, mark)
 
 
+def report_texts(db: Session, company_id: UUID, insights: dict, language: str) -> dict[str, dict]:
+    """The newest finished reading per scope ("company" or a team) for the printed month.
+
+    Only readings that compare with the same month as the report. One query, and
+    the model is never asked: a month without a reading prints without one.
+    """
+    from app.services import assessment_company_insights
+
+    period, compare = (
+        assessment_company_insights.parse_period(insights[key]) for key in ("period", "compare")
+    )
+    excluded = excluded_tests(db, company_id)
+    found: dict[str, dict] = {}
+    for row in db.scalars(
+        select(AssessmentPeriodReading)
+        .where(
+            AssessmentPeriodReading.company_id == company_id,
+            AssessmentPeriodReading.kind.in_((COMPANY_MONTH, TEAM_MONTH)),
+            AssessmentPeriodReading.period == period,
+            AssessmentPeriodReading.language == language,
+            AssessmentPeriodReading.state == "ready",
+        )
+        .order_by(AssessmentPeriodReading.created_at, AssessmentPeriodReading.id)
+    ):
+        if row.compare_period != compare:
+            continue
+        team = None if row.scope_key == period_figures.COMPANY else row.scope_key
+        payload = rules.month_payload(insights, excluded, team)
+        if payload is not None:  # too few answers left to show a text about them
+            found[row.scope_key] = {
+                "result": row.result,
+                "stale": row.fingerprint != _mark(payload, None),
+            }
+    return found
+
+
 def request(
     db: Session,
     company_id: UUID,

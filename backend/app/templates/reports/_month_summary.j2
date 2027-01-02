@@ -1,0 +1,28 @@
+{% macro t(text) %}<span dir="{{ tdir(text) }}">{{ text }}</span>{% endmacro %}{% macro n(text) %}<bdi dir="ltr">{{ text }}</bdi>{% endmacro %}
+{% macro reading(text) %}
+<p class="lead">{{ t(text.result.summary) }}</p>
+{% for key, heading in (('changes', labels.ai_changes), ('stands_out', labels.ai_stands), ('watch', labels.ai_watch)) %}
+{% if text.result[key] %}<h3 class="sub">{{ heading }}</h3><ul class="plain">{% for point in text.result[key] %}<li>{{ t(point.text) }}</li>{% endfor %}</ul>{% endif %}
+{% endfor %}
+{% if text.stale %}<p class="scale-note">{{ labels.ai_stale }}</p>{% endif %}
+{% endmacro %}
+<section class="part">
+  <h2 class="part-title">{{ labels.summary }}</h2>
+  {% if strongest %}
+  <p class="scale-note">{{ labels.summary_note }}</p>
+  <table class="moves"><tbody><tr>
+    {% for heading, rows in ((labels.strongest, strongest), (labels.weakest, weakest)) %}
+    <td><h3>{{ heading }}</h3>
+      {% for row in rows %}<div class="move"><span class="d">{{ n(row.mean) }}</span><div><p>{{ t(row.topic) }}</p></div></div>{% else %}<p class="empty">{{ labels.no_move }}</p>{% endfor %}
+    </td>
+    {% endfor %}
+  </tr></tbody></table>
+  {% endif %}
+  <h3 class="sub">{{ labels.follow }}</h3>
+  <p class="scale-note">{{ labels.follow_note }}</p>
+  {% if follow_ups %}<ul class="plain">{% for text in follow_ups %}<li>{{ t(text) }}</li>{% endfor %}</ul>
+  {% else %}<p class="empty">{{ labels.follow_none }}</p>{% endif %}
+  <h3 class="sub">{{ labels.ai_title }}</h3>
+  {% if reading_text %}<p class="scale-note">{{ labels.ai_note }}</p>{{ reading(reading_text) }}
+  {% else %}<p class="empty">{{ labels.ai_missing }}</p>{% endif %}
+</section>

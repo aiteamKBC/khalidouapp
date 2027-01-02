@@ -37,7 +37,7 @@ well-being and turnover intention. For those two HR cannot switch it off, and a 
 4. **Own results.** One backend source for portal, tracker and the HR tab; trends, statistics,
    profile, AI personal analysis against HR-editable criteria.
 5. **Team analysis.** Mix of traits, check-in trends, AI team summary, comparisons.
-6. **Monthly report.** One PDF per month, nobody named.
+6. **Monthly report.** One PDF per month, nobody named. Phase 8 adds a second one with names, for HR and General Admin only, and every questionnaire to both (contracts.md, "Detailed report").
 7. **AI marking fallback** and an "AI features" status block.
 
 ## Rules that hold in every phase
